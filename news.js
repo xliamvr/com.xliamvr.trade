@@ -1,6 +1,6 @@
 /**
  * Liamvtrade Quant Terminal v3.0 — news.js (FULL INSTITUTIONAL + LIVE CALENDAR SYNC + ENGINE BRIDGE)
- * Kalender Ekonomi Live (ff_calendar_thisweek.json) + Fallback 11 Agenda Lengkap
+ * Kalender Ekonomi Live (ff_calendar_thisweek.json) + Fallback Agenda Lengkap
  * + Live Macro Wire + Scan Peluang News Terbaik + Analisa Sementara & Fundamental
  * + Dual Zona POI (Entry/SL/TP) + News Lock Warning Detector + Engine Event Bridge
  */
@@ -36,6 +36,19 @@
   }
 
   function resolveEffectivePrices(prices) {
+    let bridgePrices = null;
+    try {
+      const bridge = global.__LIAM_TERMINAL_BRIDGE__;
+      if (bridge && typeof bridge.getCalibratedPrice === 'function') {
+        bridgePrices = {
+          XAUUSD: bridge.getCalibratedPrice('XAUUSD'),
+          US100: bridge.getCalibratedPrice('US100'),
+          BTCUSDT: bridge.getCalibratedPrice('BTCUSDT'),
+          EURUSD: bridge.getCalibratedPrice('EURUSD')
+        };
+      }
+    } catch (_) {}
+
     let cached = null;
     try {
       if (global.LiamPriceFeed && typeof global.LiamPriceFeed.loadCache === 'function') {
@@ -46,19 +59,19 @@
     const base =
       (global.LiamPriceFeed && global.LiamPriceFeed.BASELINE_PRICES) || FALLBACK_DEFAULT_PRICES;
 
-    const numOr = (val, alt, def) => {
-      const n1 = Number(val);
-      if (Number.isFinite(n1) && n1 > 0) return n1;
-      const n2 = Number(alt);
-      if (Number.isFinite(n2) && n2 > 0) return n2;
+    const numOr = (v1, v2, v3, def) => {
+      for (const candidate of [v1, v2, v3]) {
+        const n = Number(candidate);
+        if (Number.isFinite(n) && n > 0) return n;
+      }
       return def;
     };
 
     return {
-      XAUUSD: numOr(prices?.XAUUSD, cached?.XAUUSD, base.XAUUSD),
-      US100: numOr(prices?.US100, cached?.US100, base.US100),
-      BTCUSDT: numOr(prices?.BTCUSDT, cached?.BTCUSDT, base.BTCUSDT),
-      EURUSD: numOr(prices?.EURUSD, cached?.EURUSD, base.EURUSD)
+      XAUUSD: numOr(prices?.XAUUSD, bridgePrices?.XAUUSD, cached?.XAUUSD, base.XAUUSD),
+      US100: numOr(prices?.US100, bridgePrices?.US100, cached?.US100, base.US100),
+      BTCUSDT: numOr(prices?.BTCUSDT, bridgePrices?.BTCUSDT, cached?.BTCUSDT, base.BTCUSDT),
+      EURUSD: numOr(prices?.EURUSD, bridgePrices?.EURUSD, cached?.EURUSD, base.EURUSD)
     };
   }
 
@@ -114,7 +127,7 @@
     } catch (_) {}
   }
 
-  function parseIsoDateToWib(isoStr) {
+  function parseIsoDateToWib(isoStr, rawTimeStr) {
     if (!isoStr || typeof isoStr !== 'string') return null;
     const dt = new Date(isoStr);
     if (!Number.isFinite(dt.getTime())) return null;
@@ -125,19 +138,25 @@
     const day = String(wib.getDate()).padStart(2, '0');
     const hh = String(wib.getHours()).padStart(2, '0');
     const mm = String(wib.getMinutes()).padStart(2, '0');
+    const isAllDayOrTentative = /all\s*day|tentative/i.test(String(rawTimeStr || ''));
+    const hasExplicitClock = /T\d{2}:\d{2}/.test(isoStr) && !isAllDayOrTentative;
+
     return {
       dateStr: `${y}-${m}-${day}`,
-      timeWib: `${hh}:${mm} WIB`,
-      timestampMs: dt.getTime()
+      timeWib: hasExplicitClock ? `${hh}:${mm} WIB` : (rawTimeStr ? `${String(rawTimeStr).trim()} WIB` : 'Tentatif WIB'),
+      timestampMs: hasExplicitClock ? dt.getTime() : null,
+      hasExactTime: hasExplicitClock
     };
   }
 
   function parseWibDateTimeMs(dateStr, timeWibStr) {
     try {
+      if (/tentatif|all\s*day/i.test(String(timeWibStr || ''))) return null;
       const [y, m, d] = String(dateStr).split('-').map(Number);
-      const cleanTime = String(timeWibStr || '').replace(/[^0-9:]/g, '');
-      if (!y || !m || !d || !cleanTime.includes(':')) return null;
-      const [hh, mm] = cleanTime.split(':').map(Number);
+      const match = String(timeWibStr || '').match(/(\d{1,2}):(\d{2})/);
+      if (!y || !m || !d || !match) return null;
+      const hh = Number(match[1]);
+      const mm = Number(match[2]);
       if (!Number.isFinite(hh) || !Number.isFinite(mm)) return null;
       return Date.UTC(y, m - 1, d, hh - 7, mm, 0);
     } catch (_) {
@@ -156,8 +175,8 @@
     const title = String(raw.title || 'Macro Economic Data');
     const tLow = title.toLowerCase();
     const impact = String(raw.impact || '').toLowerCase() === 'high' ? 'high' : 'medium';
-    const wibInfo = parseIsoDateToWib(raw.date);
-    const hasExactTime = Boolean(wibInfo && !/all\s*day|tentative/i.test(String(raw.time || '')));
+    const wibInfo = parseIsoDateToWib(raw.date, raw.time);
+    const hasExactTime = Boolean(wibInfo && wibInfo.hasExactTime);
     const resolvedWib = wibInfo || {
       dateStr: getWibTodayStrings().today,
       timeWib: raw.time ? `${String(raw.time).trim()} WIB` : 'Tentatif WIB',
