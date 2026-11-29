@@ -1,18 +1,17 @@
 /**
- * Liamvtrade Quant Terminal — candles.js
+ * Liamvtrade Quant Terminal — candles.js (v3.2.0)
  * Fetcher OHLC Candle Nyata (Binance Klines & TwelveData Time Series)
  * dengan Cache per Pair/Timeframe, Deduplikasi Request, dan Fallback Cache Lokal.
  */
-
 (function (global) {
   'use strict';
 
   const CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
   const DEFAULT_TTL_MS = {
-    M5: 30 * 1000,
-    M15: 60 * 1000,
-    H1: 3 * 60 * 1000,
-    H4: 5 * 60 * 1000
+    M5: 25 * 1000,
+    M15: 45 * 1000,
+    H1: 2 * 60 * 1000,
+    H4: 4 * 60 * 1000
   };
 
   const TF_TO_BINANCE = {
@@ -35,7 +34,7 @@
   function normalizePair(pair) {
     const clean = String(pair || 'XAUUSD').trim().toUpperCase();
     if (clean === 'BTC' || clean === 'BTCUSD' || clean === 'BTCUSDT') return 'BTCUSDT';
-    if (clean === 'NDX' || clean === 'NASDAQ' || clean === 'US100') return 'US100';
+    if (clean === 'NDX' || clean === 'NASDAQ' || clean === 'NAS100' || clean === 'US100') return 'US100';
     if (clean === 'GOLD' || clean === 'XAU' || clean === 'XAUUSD') return 'XAUUSD';
     if (clean === 'EUR' || clean === 'EURUSD') return 'EURUSD';
     return clean;
@@ -65,11 +64,18 @@
       return global.TWELVEDATA_API_KEY.trim();
     }
     try {
-      const saved = global.localStorage && global.localStorage.getItem('liamvtrade_twelvedata_key');
-      if (saved && saved.trim()) return saved.trim();
-    } catch (_) {
-      // Abaikan error akses localStorage
-    }
+      const storage = global.localStorage;
+      if (storage) {
+        const direct = storage.getItem('liamvtrade_twelvedata_key') || storage.getItem('liamvtrade_td_apikey') || '';
+        if (direct && direct.trim()) return direct.trim();
+        const cfgRaw = storage.getItem('liamvtrade_api_config_v1') || storage.getItem('liamvtrade_cfg_v1');
+        if (cfgRaw) {
+          const parsed = JSON.parse(cfgRaw);
+          const fromCfg = parsed && (parsed.tdApiKey || parsed.twelvedataApiKey || parsed.twelveDataKey);
+          if (typeof fromCfg === 'string' && fromCfg.trim()) return fromCfg.trim();
+        }
+      }
+    } catch (_) {}
     return '';
   }
 
@@ -84,12 +90,43 @@
           global.localStorage.removeItem('liamvtrade_twelvedata_key');
         }
       }
-    } catch (_) {
-      // Abaikan error akses localStorage
-    }
+    } catch (_) {}
   }
 
   function normalizeCandles(rawList) {
+    if (global.LiamMethods && typeof global.LiamMethods.normalizeCandleArray === 'function') {
+      const base = global.LiamMethods.normalizeCandleArray(rawList);
+      if (Array.isArray(base) && base.length > 0) {
+        const out = [];
+        for (let i = 0; i < base.length; i += 1) {
+          const c = base[i];
+          const srcItem = Array.isArray(rawList) ? null : rawList[i];
+          const vol = srcItem && Number.isFinite(Number(srcItem.volume !== undefined ? srcItem.volume : srcItem.v))
+            ? Number(srcItem.volume !== undefined ? srcItem.volume : srcItem.v)
+            : 0;
+          out.push({
+            ts: c.ts,
+            timestampMs: c.ts,
+            open: c.open,
+            high: c.high,
+            low: c.low,
+            close: c.close,
+            volume: vol
+          });
+        }
+        out.sort((a, b) => a.ts - b.ts);
+        const deduped = [];
+        for (let i = 0; i < out.length; i += 1) {
+          if (deduped.length > 0 && deduped[deduped.length - 1].ts === out[i].ts) {
+            deduped[deduped.length - 1] = out[i];
+          } else {
+            deduped.push(out[i]);
+          }
+        }
+        return deduped;
+      }
+    }
+
     if (!Array.isArray(rawList)) return [];
     const normalized = [];
 
@@ -142,7 +179,8 @@
     normalized.sort((a, b) => a.ts - b.ts);
 
     const deduped = [];
-    for (const c of normalized) {
+    for (let i = 0; i < normalized.length; i += 1) {
+      const c = normalized[i];
       if (deduped.length > 0 && deduped[deduped.length - 1].ts === c.ts) {
         deduped[deduped.length - 1] = c;
       } else {
@@ -177,9 +215,7 @@
     try {
       if (!global.localStorage) return;
       global.localStorage.setItem(cacheKey, JSON.stringify(payload));
-    } catch (_) {
-      // Abaikan jika quota penuh atau storage diblokir
-    }
+    } catch (_) {}
   }
 
   function getCachedCandles(pair, timeframe, options) {
@@ -189,7 +225,7 @@
     const key = getCacheKey(p, tf);
     const ttlMs = Number.isFinite(Number(opts.ttlMs))
       ? Number(opts.ttlMs)
-      : (DEFAULT_TTL_MS[tf] || 60000);
+      : (DEFAULT_TTL_MS[tf] || 45000);
     const now = Date.now();
 
     let entry = memoryCache.get(key);
@@ -259,22 +295,32 @@
     const tf = normalizeTimeframe(timeframe);
     const interval = TF_TO_BINANCE[tf];
     const safeLimit = Math.min(500, Math.max(20, Number(limit) || 150));
-    const url = `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(p)}&interval=${encodeURIComponent(interval)}&limit=${safeLimit}`;
+    const endpoints = [
+      `https://data-api.binance.vision/api/v3/klines?symbol=${encodeURIComponent(p)}&interval=${encodeURIComponent(interval)}&limit=${safeLimit}`,
+      `https://api.binance.com/api/v3/klines?symbol=${encodeURIComponent(p)}&interval=${encodeURIComponent(interval)}&limit=${safeLimit}`
+    ];
 
-    const resp = await fetch(url, { cache: 'no-store' });
-    if (!resp.ok) {
-      throw new Error(`Binance klines HTTP ${resp.status}`);
+    let lastErr = null;
+    for (let i = 0; i < endpoints.length; i += 1) {
+      try {
+        const resp = await fetch(endpoints[i], { cache: 'no-store' });
+        if (!resp.ok) {
+          throw new Error(`Binance klines HTTP ${resp.status}`);
+        }
+        const json = await resp.json();
+        if (!Array.isArray(json)) {
+          throw new Error('Format respons Binance klines tidak valid');
+        }
+        const candles = normalizeCandles(json);
+        if (candles.length === 0) {
+          throw new Error('Candle Binance kosong');
+        }
+        return candles;
+      } catch (err) {
+        lastErr = err;
+      }
     }
-    const json = await resp.json();
-    if (!Array.isArray(json)) {
-      throw new Error('Format respons Binance klines tidak valid');
-    }
-
-    const candles = normalizeCandles(json);
-    if (candles.length === 0) {
-      throw new Error('Candle Binance kosong');
-    }
-    return candles;
+    throw lastErr || new Error('Gagal mengambil candle Binance');
   }
 
   async function fetchTwelveDataSeries(pair, timeframe, limit, apiKeyOverride) {
@@ -289,7 +335,7 @@
       throw new Error('TwelveData API key belum diatur');
     }
 
-    const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}&apikey=${encodeURIComponent(apiKey)}`;
+    const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}&timezone=UTC&apikey=${encodeURIComponent(apiKey)}`;
     const resp = await fetch(url, { cache: 'no-store' });
     if (!resp.ok) {
       throw new Error(`TwelveData HTTP ${resp.status}`);
@@ -435,13 +481,14 @@
         const k = global.localStorage.key(i);
         if (k && k.startsWith(CACHE_PREFIX)) keysToRemove.push(k);
       }
-      for (const k of keysToRemove) {
-        global.localStorage.removeItem(k);
+      for (let i = 0; i < keysToRemove.length; i += 1) {
+        global.localStorage.removeItem(keysToRemove[i]);
       }
     } catch (_) {}
   }
 
   global.LiamCandles = {
+    version: '3.2.0',
     DEFAULT_TTL_MS,
     normalizePair,
     normalizeTimeframe,
@@ -454,4 +501,4 @@
     fetchMultiTimeframeBundle,
     clearCandleCache
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);
