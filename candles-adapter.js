@@ -1,6 +1,6 @@
 /**
- * Liamvtrade Quant Terminal — candles-adapter.js
- * Bridge OHLC penuh untuk LiamCandles + LiamPriceFeed + app.js.
+ * Liamvtrade Quant Terminal — candles-adapter.js (v3.2.0)
+ * Bridge OHLC penuh untuk LiamCandles + LiamMethods + LiamPriceFeed + app.js.
  * - Menyimpan & membangun candle M1, M5, M15, H1, H4 dari feed live
  * - Memasukkan konfirmasi mikro-struktur M1 ke penganalisis (buildSignalSetup) tanpa ubah tombol UI
  * - Membatasi jarak SL maksimal per pair & timeframe + isi fallback teks agar tidak "undefined"
@@ -16,7 +16,6 @@
   var PAIRS = ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'];
   var TFS = ['M1', 'M5', 'M15', 'H1', 'H4'];
 
-  // Batas maksimal SL (dalam pips/poin) per pair & timeframe
   var MAX_SL_PIPS = {
     XAUUSD:  { M1: 12, M5: 18, M15: 28, H1: 45, H4: 65 },
     US100:   { M1: 20, M5: 30, M15: 50, H1: 80, H4: 120 },
@@ -51,6 +50,10 @@
 
   function getPipSize(pair) {
     var p = normPair(pair);
+    var m = global.LiamMethods;
+    if (m && m.PAIR_SPECS && m.PAIR_SPECS[p] && Number(m.PAIR_SPECS[p].pipSize) > 0) {
+      return Number(m.PAIR_SPECS[p].pipSize);
+    }
     var bridge = global.__LIAM_TERMINAL_BRIDGE__;
     if (bridge && typeof bridge.getPairSpecSafe === 'function') {
       try {
@@ -65,6 +68,10 @@
 
   function getDecimals(pair) {
     var p = normPair(pair);
+    var m = global.LiamMethods;
+    if (m && m.PAIR_SPECS && m.PAIR_SPECS[p] && Number.isFinite(Number(m.PAIR_SPECS[p].decimals))) {
+      return Number(m.PAIR_SPECS[p].decimals);
+    }
     var bridge = global.__LIAM_TERMINAL_BRIDGE__;
     if (bridge && typeof bridge.getPairSpecSafe === 'function') {
       try {
@@ -83,7 +90,6 @@
     return Number(map[t] || map.M15 || 28);
   }
 
-  // Analisa mikro-struktur M1 (CHOCH/BOS & momentum 8 candle terakhir)
   function analyzeM1MicroStructure(m1Candles) {
     if (!Array.isArray(m1Candles) || m1Candles.length < 10) {
       return { bias: 'NEUTRAL', confirmed: false, note: 'M1 standby' };
@@ -122,29 +128,33 @@
   }
 
   function normalizeSignalSetup(sig, m1Candles) {
-    if (!sig || sig.status !== 'SIGNAL') return sig;
+    if (!sig || (sig.status !== 'SIGNAL' && sig.status !== 'VALID' && !sig.valid)) return sig;
     try {
       var p = normPair(sig.pair || 'XAUUSD');
-      var t = normTf(sig.timeframe || 'M15');
+      var t = normTf(sig.timeframe || sig.tf || 'M15');
       var pipSize = getPipSize(p);
       var dec = getDecimals(p);
       var dir = String(sig.direction || '').toUpperCase();
       var isBuy = dir === 'BUY';
 
-      // Konfirmasi mikro M1 di dalam penganalisis
       var m1Info = analyzeM1MicroStructure(m1Candles);
+      sig.m1Micro = m1Info;
+
       if (m1Info.bias === dir) {
         var bonus = m1Info.confirmed ? 0.4 : 0.2;
         if (Number.isFinite(Number(sig.score))) {
-          sig.score = Number(Math.min(9.9, Number(sig.score) + bonus).toFixed(1));
+          sig.score = Number(Math.min(10, Number(sig.score) + bonus).toFixed(1));
+        }
+        if (Array.isArray(sig.checklist) && sig.checklist.join(' ').indexOf(m1Info.note) === -1) {
+          sig.checklist = sig.checklist.concat(['✓ ' + m1Info.note]);
         }
         if (sig.poiSummary && sig.poiSummary.indexOf('M1:') === -1) {
           sig.poiSummary += ' • ✓ ' + m1Info.note;
         }
       }
 
-      var entryNum = Number(sig.entryFmt);
-      var slNum = Number(sig.slFmt);
+      var entryNum = Number(sig.entry !== undefined ? sig.entry : sig.entryFmt);
+      var slNum = Number(sig.sl !== undefined ? sig.sl : sig.slFmt);
       var maxSl = getMaxSlPips(p, t);
 
       if (Number.isFinite(entryNum) && entryNum > 0 && Number.isFinite(slNum) && slNum > 0 && pipSize > 0) {
@@ -152,18 +162,23 @@
         if (distPips > maxSl) {
           var delta = maxSl * pipSize;
           var clampedSl = isBuy ? (entryNum - delta) : (entryNum + delta);
+          sig.sl = clampedSl;
           sig.slFmt = Number(clampedSl).toFixed(dec);
           sig.slPips = Number(maxSl.toFixed(1));
 
-          var tp1Num = Number(sig.tp1Fmt);
+          var tp1Num = Number(sig.tp1 !== undefined ? sig.tp1 : sig.tp1Fmt);
           if (Number.isFinite(tp1Num) && tp1Num > 0) {
             sig.tp1Pips = Number((Math.abs(tp1Num - entryNum) / pipSize).toFixed(1));
+            var riskDist = Math.abs(entryNum - clampedSl);
+            if (riskDist > 0) {
+              sig.rrTp1 = Number((Math.abs(tp1Num - entryNum) / riskDist).toFixed(2));
+            }
           }
-          var tp2Num = Number(sig.tp2Fmt);
+          var tp2Num = Number(sig.tp2 !== undefined ? sig.tp2 : sig.tp2Fmt);
           if (Number.isFinite(tp2Num) && tp2Num > 0) {
             sig.tp2Pips = Number((Math.abs(tp2Num - entryNum) / pipSize).toFixed(1));
           }
-          var tp3Num = Number(sig.tp3Fmt);
+          var tp3Num = Number(sig.tp3 !== undefined ? sig.tp3 : sig.tp3Fmt);
           if (Number.isFinite(tp3Num) && tp3Num > 0) {
             sig.tp3Pips = Number((Math.abs(tp3Num - entryNum) / pipSize).toFixed(1));
           }
@@ -177,13 +192,13 @@
         sig.slReason = 'Batas invalidasi (' + t + ')';
       }
       if (!sig.tp1Reason || sig.tp1Reason === 'undefined') {
-        sig.tp1Reason = 'Target TP1';
+        sig.tp1Reason = sig.tp1Label || 'Target TP1';
       }
       if (!sig.tp2Reason || sig.tp2Reason === 'undefined') {
-        sig.tp2Reason = 'Target TP2';
+        sig.tp2Reason = sig.tp2Label || 'Target TP2';
       }
       if (!sig.tp3Reason || sig.tp3Reason === 'undefined') {
-        sig.tp3Reason = 'Target TP3';
+        sig.tp3Reason = sig.tp3Label || 'Target TP3';
       }
     } catch (_) {}
     return sig;
@@ -194,15 +209,25 @@
     if (!methods || typeof methods.buildSignalSetup !== 'function' || methods.__m1AnalyzerHooked) return;
     var orig = methods.buildSignalSetup;
     methods.buildSignalSetup = function (params) {
-      var p = normPair((params && params.pair) || 'XAUUSD');
+      var nextParams = params && typeof params === 'object' ? Object.assign({}, params) : {};
+      var p = normPair(nextParams.pair || 'XAUUSD');
       var m1Candles = lc.getCandles(p, 'M1');
-      if (params && typeof params === 'object' && !params.m1Candles) {
-        params.m1Candles = m1Candles;
+      if (!nextParams.m1Candles) {
+        nextParams.m1Candles = m1Candles;
       }
-      var res = orig.apply(this, arguments);
+      if (!nextParams.h1Candles || !nextParams.h1Candles.length) {
+        var h1Cached = lc.getCachedCandles(p, 'H1', { allowStale: true });
+        if (h1Cached && Array.isArray(h1Cached.candles) && h1Cached.candles.length) {
+          nextParams.h1Candles = h1Cached.candles;
+        }
+      }
+      var res = orig.call(this, nextParams);
       return normalizeSignalSetup(res, m1Candles);
     };
     methods.__m1AnalyzerHooked = true;
+    if (typeof global.buildSignalSetup === 'function') {
+      global.buildSignalSetup = methods.buildSignalSetup;
+    }
   }
 
   function getLivePrice(pair) {
@@ -233,7 +258,6 @@
     return p === 'EURUSD' ? 1.085 : p === 'BTCUSDT' ? 95000 : p === 'US100' ? 21500 : 3480;
   }
 
-  // Pola OHLC berstruktur (swing high/low + impulse candle + pullback ke POI)
   function seedHistory(pair, tf, price, nowMs) {
     var px = Number(price);
     if (!Number.isFinite(px) || px <= 0) return [];
@@ -389,8 +413,9 @@
   }
 
   global.LiamOhlcFeed = {
+    version: '3.2.0',
     getCandles: lc.getCandles,
     pushTick: pushTick,
     syncAllPairs: syncAllPairs
   };
-})(window);
+})(typeof window !== 'undefined' ? window : globalThis);
