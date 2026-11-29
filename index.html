@@ -1,15 +1,15 @@
 <!DOCTYPE html>
-<html lang="id" class="dark">
+<html lang="id" class="dark" data-theme="gold-noir" data-motion-tier="normal">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <meta name="theme-color" content="#060b16" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
+  <meta name="theme-color" content="#07080b" />
   <meta name="mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal v3.1 — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json" />
+  <title>Liamvtrade Quant Terminal v3.2 — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=3.2.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,48 +27,145 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css" />
+  <link rel="stylesheet" href="./style.css?v=3.2.0" />
 
-  <!-- GSAP + ScrollTrigger, Lenis Smooth Scroll & Motion (Progressive Enhancement) -->
+  <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/ScrollTrigger.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/lenis@1.1.18/dist/lenis.min.js" defer></script>
-  <script src="https://cdn.jsdelivr.net/npm/motion@11.11.13/dist/motion.js" defer></script>
+
+  <!-- DETEKSI AWAL TEMA & TINGKAT KUALITAS ANIMASI (ANTI-FLASH) -->
+  <script>
+    (function () {
+      try {
+        var root = document.documentElement;
+        var savedTheme = localStorage.getItem('liamvtrade_ui_theme') || 'gold-noir';
+        var legacyLight = localStorage.getItem('liamvtrade_theme_mode') === 'light';
+        if (legacyLight && savedTheme !== 'classic') {
+          root.classList.remove('dark');
+          root.setAttribute('data-theme', 'zenith-light');
+        } else {
+          root.setAttribute('data-theme', savedTheme);
+          if (savedTheme === 'zenith-light') {
+            root.classList.remove('dark');
+          } else {
+            root.classList.add('dark');
+          }
+        }
+
+        var savedTier = localStorage.getItem('liamvtrade_motion_tier');
+        var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        var saveData = navigator.connection && navigator.connection.saveData;
+        var lowMem = typeof navigator.deviceMemory === 'number' && navigator.deviceMemory <= 3;
+        var lowCpu = typeof navigator.hardwareConcurrency === 'number' && navigator.hardwareConcurrency <= 4;
+
+        if (savedTier) {
+          root.setAttribute('data-motion-tier', savedTier);
+        } else if (reduced) {
+          root.setAttribute('data-motion-tier', 'off');
+        } else if (saveData || lowMem || lowCpu) {
+          root.setAttribute('data-motion-tier', 'hemat');
+        } else {
+          root.setAttribute('data-motion-tier', 'normal');
+        }
+      } catch (_) {}
+    })();
+  </script>
 
   <style>
+    :root {
+      --lt-bg: #07080b;
+      --lt-surface: rgba(17, 19, 26, 0.94);
+      --lt-surface-2: rgba(24, 27, 36, 0.92);
+      --lt-border: rgba(212, 175, 55, 0.24);
+      --lt-border-subtle: rgba(148, 163, 184, 0.16);
+      --lt-text: #f8fafc;
+      --lt-text-muted: #94a3b8;
+      --lt-accent: #eab308;
+      --lt-accent-2: #f59e0b;
+      --lt-accent-glow: rgba(234, 179, 8, 0.22);
+      --lt-ease-spring: cubic-bezier(0.22, 1, 0.36, 1);
+      --lt-dur-micro: 160ms;
+      --lt-dur-trans: 280ms;
+    }
+
+    html[data-theme="obsidian-violet"] {
+      --lt-bg: #0a0b10;
+      --lt-surface: rgba(20, 22, 32, 0.95);
+      --lt-surface-2: rgba(28, 31, 44, 0.92);
+      --lt-border: rgba(168, 85, 247, 0.28);
+      --lt-accent: #a855f7;
+      --lt-accent-2: #6366f1;
+      --lt-accent-glow: rgba(168, 85, 247, 0.24);
+    }
+
+    html[data-theme="sakura-koi"] {
+      --lt-bg: #0c0a12;
+      --lt-surface: rgba(23, 18, 30, 0.94);
+      --lt-surface-2: rgba(34, 26, 44, 0.92);
+      --lt-border: rgba(244, 114, 182, 0.28);
+      --lt-accent: #f472b6;
+      --lt-accent-2: #fbbf24;
+      --lt-accent-glow: rgba(244, 114, 182, 0.22);
+    }
+
+    html[data-theme="classic"] {
+      --lt-bg: #060b16;
+      --lt-surface: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(9, 15, 29, 0.96));
+      --lt-surface-2: rgba(15, 23, 42, 0.85);
+      --lt-border: rgba(51, 65, 85, 0.55);
+      --lt-accent: #38bdf8;
+      --lt-accent-2: #0ea5e9;
+      --lt-accent-glow: rgba(56, 189, 248, 0.2);
+    }
+
     * {
       -webkit-tap-highlight-color: transparent;
       box-sizing: border-box;
     }
 
     body {
-      background-color: #060b16;
-      color: #f1f5f9;
+      background-color: var(--lt-bg);
+      color: var(--lt-text);
       font-family: 'Inter', system-ui, sans-serif;
       overflow-x: hidden;
-      transition: background-color 0.2s ease, color 0.2s ease;
+      padding-bottom: calc(6.5rem + env(safe-area-inset-bottom, 0px));
+      transition: background-color var(--lt-dur-trans) ease, color var(--lt-dur-trans) ease;
+    }
+
+    .tabular-nums {
+      font-variant-numeric: tabular-nums;
     }
 
     .glass-card {
-      background: linear-gradient(145deg, rgba(15, 23, 42, 0.92), rgba(9, 15, 29, 0.96));
-      border: 1px solid rgba(51, 65, 85, 0.55);
-      box-shadow: 0 10px 30px -10px rgba(0, 0, 0, 0.65);
-      transition: background 0.2s ease, border-color 0.2s ease, transform 0.2s ease;
+      background: var(--lt-surface);
+      border: 1px solid var(--lt-border);
+      box-shadow: 0 12px 32px -12px rgba(0, 0, 0, 0.72);
+      transition: background var(--lt-dur-trans) ease, border-color var(--lt-dur-trans) ease, transform var(--lt-dur-micro) var(--lt-ease-spring);
+    }
+
+    html[data-theme="gold-noir"] .glass-card {
+      background: linear-gradient(155deg, rgba(20, 22, 30, 0.96), rgba(10, 11, 16, 0.98));
+    }
+
+    html[data-theme="obsidian-violet"] .glass-card {
+      background: linear-gradient(155deg, rgba(22, 24, 35, 0.96), rgba(12, 13, 20, 0.98));
+      box-shadow: 8px 8px 20px rgba(0, 0, 0, 0.55), -3px -3px 10px rgba(255, 255, 255, 0.02);
     }
 
     .tab-pane {
       display: none;
-      animation: fadeSlideIn 0.18s ease-out;
     }
 
     .tab-pane.active {
       display: block;
+      animation: fadeSlideIn var(--lt-dur-trans) var(--lt-ease-spring);
     }
 
     @keyframes fadeSlideIn {
       from {
         opacity: 0;
-        transform: translateY(4px);
+        transform: translateY(6px);
       }
       to {
         opacity: 1;
@@ -76,25 +173,86 @@
       }
     }
 
-    .gsap-word {
-      display: inline-block;
-      will-change: transform, opacity;
+    /* TINGKAT ANIMASI HEMAT & MATI */
+    html[data-motion-tier="hemat"] *,
+    html[data-motion-tier="off"] * {
+      backdrop-filter: none !important;
+      -webkit-backdrop-filter: none !important;
+    }
+
+    html[data-motion-tier="hemat"] .animate-pulse,
+    html[data-motion-tier="hemat"] .animate-ping,
+    html[data-motion-tier="hemat"] .animate-spin,
+    html[data-motion-tier="off"] .animate-pulse,
+    html[data-motion-tier="off"] .animate-ping,
+    html[data-motion-tier="off"] .animate-spin {
+      animation: none !important;
+    }
+
+    html[data-motion-tier="off"] .tab-pane.active,
+    html[data-motion-tier="off"] .glass-card,
+    html[data-motion-tier="off"] button {
+      animation: none !important;
+      transition: none !important;
+      transform: none !important;
+    }
+
+    /* INTERAKSI TEKAN SATISFYING (HANYA TRANSFORM & OPACITY) */
+    .tap-spring {
+      transition: transform var(--lt-dur-micro) var(--lt-ease-spring), opacity var(--lt-dur-micro) ease;
+    }
+    .tap-spring:active {
+      transform: scale(0.96);
     }
 
     .active\:scale-98:active {
       transform: scale(0.98);
     }
 
+    /* TOMBOL TENGAH BERLOGO & NAVIGASI BAWAH */
+    .center-orb-btn {
+      background: linear-gradient(135deg, var(--lt-accent), var(--lt-accent-2));
+      box-shadow: 0 8px 24px var(--lt-accent-glow);
+    }
+    html[data-theme="classic"] .center-orb-btn {
+      background: linear-gradient(135deg, #38bdf8, #2563eb);
+      box-shadow: 0 8px 24px rgba(56, 189, 248, 0.35);
+    }
+
+    /* INTRO COLD START OVERLAY */
+    #app-cold-intro {
+      position: fixed;
+      inset: 0;
+      z-index: 90;
+      background: radial-gradient(circle at 50% 42%, #151822 0%, #07080b 75%);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      transition: opacity 0.35s ease, transform 0.35s ease;
+    }
+    #app-cold-intro.intro-hidden {
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(1.02);
+    }
+    .intro-ring-spin {
+      animation: introSpin 8s linear infinite;
+    }
+    @keyframes introSpin {
+      to { transform: rotate(360deg); }
+    }
+
     /* =======================================================================
-       LIGHT MODE HIGH-CONTRAST OVERRIDES (100% READABLE ON MOBILE & DESKTOP)
+       ZENITH LIGHT / LIGHT MODE HIGH-CONTRAST OVERRIDES (WCAG AA)
        ======================================================================= */
     html:not(.dark) body {
-      background-color: #eef2f7 !important;
+      background-color: #f2f4fa !important;
       color: #0f172a !important;
     }
 
     html:not(.dark) header {
-      background-color: rgba(255, 255, 255, 0.95) !important;
+      background-color: rgba(255, 255, 255, 0.96) !important;
       border-bottom-color: #cbd5e1 !important;
     }
 
@@ -103,14 +261,14 @@
     }
 
     html:not(.dark) nav {
-      background-color: rgba(255, 255, 255, 0.96) !important;
+      background-color: rgba(255, 255, 255, 0.97) !important;
       border-top-color: #cbd5e1 !important;
     }
 
     html:not(.dark) .glass-card {
       background: #ffffff !important;
-      border: 1px solid #cbd5e1 !important;
-      box-shadow: 0 6px 20px -6px rgba(15, 23, 42, 0.1) !important;
+      border: 1px solid #d8deeb !important;
+      box-shadow: 0 8px 24px -8px rgba(30, 41, 59, 0.12) !important;
     }
 
     html:not(.dark) .text-white {
@@ -128,7 +286,8 @@
     html:not(.dark) .bg-indigo-600,
     html:not(.dark) .bg-indigo-600 *,
     html:not(.dark) .bg-amber-600,
-    html:not(.dark) .bg-amber-600 * {
+    html:not(.dark) .bg-amber-600 *,
+    html:not(.dark) .center-orb-btn * {
       color: #ffffff !important;
     }
 
@@ -174,14 +333,17 @@
     }
 
     html:not(.dark) .bg-slate-950,
+    html:not(.dark) .bg-slate-950\/75,
     html:not(.dark) .bg-slate-950\/80,
     html:not(.dark) .bg-slate-950\/85,
     html:not(.dark) .bg-slate-950\/90,
     html:not(.dark) .bg-slate-900,
+    html:not(.dark) .bg-slate-900\/60,
     html:not(.dark) .bg-slate-900\/75,
     html:not(.dark) .bg-slate-900\/80,
     html:not(.dark) .bg-slate-900\/85,
-    html:not(.dark) .bg-slate-900\/90 {
+    html:not(.dark) .bg-slate-900\/90,
+    html:not(.dark) .bg-slate-900\/95 {
       background-color: #f8fafc !important;
     }
 
@@ -198,11 +360,15 @@
 
     html:not(.dark) .bg-rose-950\/35,
     html:not(.dark) .bg-rose-950\/40,
+    html:not(.dark) .bg-rose-950\/50,
     html:not(.dark) .bg-rose-950\/55,
-    html:not(.dark) .bg-rose-950\/60 {
+    html:not(.dark) .bg-rose-950\/60,
+    html:not(.dark) .bg-rose-950\/70,
+    html:not(.dark) .bg-rose-950\/75 {
       background-color: #fff1f2 !important;
     }
 
+    html:not(.dark) .bg-amber-950\/35,
     html:not(.dark) .bg-amber-950\/50,
     html:not(.dark) .bg-amber-500\/10,
     html:not(.dark) .bg-amber-500\/15 {
@@ -235,57 +401,103 @@
     }
   </style>
 </head>
-<body class="min-h-screen pb-28 selection:bg-cyan-500 selection:text-slate-950">
+<body class="min-h-screen selection:bg-amber-400 selection:text-slate-950">
 
-  <!-- TOAST NOTIFICATION -->
-  <div id="toast-container" class="fixed top-16 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+  <!-- INTRO COLD START (DAPAT DILEWATI 1 KETUKAN, NON-BLOCKING DATA) -->
+  <div id="app-cold-intro" onclick="dismissColdIntro()" role="button" tabindex="0" aria-label="Lewati Intro">
+    <div class="relative w-24 h-24 flex items-center justify-center">
+      <svg class="w-24 h-24 intro-ring-spin text-amber-400/70" viewBox="0 0 100 100" fill="none">
+        <circle cx="50" cy="50" r="44" stroke="currentColor" stroke-width="1.5" stroke-dasharray="18 10" />
+      </svg>
+      <div class="absolute w-14 h-14 rounded-2xl rotate-45 bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shadow-lg shadow-amber-500/30">
+        <svg class="w-7 h-7 -rotate-45 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4" />
+        </svg>
+      </div>
+    </div>
+    <div class="mt-4 text-center space-y-1">
+      <div class="text-sm font-extrabold tracking-widest uppercase text-amber-300">LIAMVTRADE</div>
+      <div class="text-[11px] font-mono text-slate-400">Quant Terminal v3.2 &bull; Ketuk untuk masuk</div>
+    </div>
+  </div>
+
+  <!-- DEVELOPER FPS & ACTIVE LOOP OVERLAY (OWNER ONLY) -->
+  <div id="dev-fps-overlay" class="hidden fixed bottom-24 right-3 z-50 px-2.5 py-1.5 rounded-xl bg-black/85 border border-amber-400/40 text-[10px] font-mono text-amber-300 pointer-events-none tabular-nums">
+    <span id="dev-fps-value">60 FPS</span> &bull; <span id="dev-motion-tier-label">NORMAL</span>
+  </div>
+
+  <!-- TOAST NOTIFICATION (MAKSIMAL 2 BERTUMPUK) -->
+  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+
+  <!-- BANNER PERMANEN ENGINE ERROR (TERPISAH TOTAL DARI NO_SETUP) -->
+  <div id="engine-error-banner" class="hidden sticky top-0 z-50 bg-rose-950 border-b-2 border-rose-500 px-3.5 py-2.5 text-white shadow-xl">
+    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="min-w-0">
+        <div class="text-[11px] font-extrabold uppercase tracking-wider text-rose-200">🚨 ENGINE ERROR — MODUL SINYAL BERMASALAH</div>
+        <div id="engine-error-detail" class="text-xs font-mono text-rose-100 truncate">Memeriksa integritas modul LiamMethods...</div>
+      </div>
+      <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="copyEngineErrorLog()" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-900 border border-rose-400/50 text-[11px] font-bold text-white tap-spring">
+          Salin Log
+        </button>
+        <button type="button" onclick="window.location.reload()" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-white text-rose-950 text-[11px] font-extrabold tap-spring">
+          Muat Ulang Modul
+        </button>
+      </div>
+    </div>
+  </div>
 
   <!-- STICKY TOP HEADER -->
-  <header class="sticky top-0 z-40 bg-[#070d19]/95 backdrop-blur-md border-b border-slate-800/80 px-3.5 py-2.5">
+  <header class="sticky top-0 z-40 bg-[#07080b]/95 backdrop-blur-md border-b border-slate-800/80 px-3.5 py-2.5">
     <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-sky-500/25 to-cyan-400/10 border border-sky-400/40 flex items-center justify-center shrink-0">
-          <svg class="w-4 h-4 text-sky-400" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400/25 to-sky-400/10 border border-amber-400/40 flex items-center justify-center shrink-0">
+          <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M17 7h4v4" />
           </svg>
         </div>
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
-            <span class="font-extrabold text-xs tracking-wide text-white truncate">XLIAMVR</span>
-            <span class="px-1.5 py-0.5 rounded bg-blue-600 text-[9px] font-extrabold tracking-wider text-white">OWNER</span>
+            <span class="font-extrabold text-xs tracking-wide text-white shrink-0">XLIAMVR</span>
+            <span class="px-1.5 py-0.5 rounded bg-blue-600 text-[9px] font-extrabold tracking-wider text-white shrink-0">OWNER</span>
           </div>
-          <div id="header-wib-clock" class="text-[10px] font-mono text-slate-400 truncate">Rab, 09:20:00 WIB</div>
+          <div id="header-wib-clock" class="text-[10px] font-mono tabular-nums text-slate-400 truncate">Min, 22:39:00 WIB</div>
         </div>
       </div>
 
       <button type="button" onclick="openCalibrationModal()" title="Ketuk untuk Kalibrasi Harga Broker"
-        class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 active:scale-95 transition shrink-0">
+        class="min-h-[38px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 tap-spring shrink-0">
         <span id="header-feed-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
-        <span id="header-ticker-text" class="text-[11px] font-mono font-bold text-emerald-300">XAUUSD --</span>
+        <span id="header-ticker-text" class="text-[11px] font-mono tabular-nums font-bold text-emerald-300">XAUUSD --</span>
         <span id="header-feed-status-badge" class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-mono font-bold text-slate-300">INIT</span>
       </button>
 
       <div class="flex items-center gap-1.5 shrink-0">
+        <button type="button" onclick="openModal('modal-system-health')" aria-label="Kesehatan Sistem" title="Kesehatan Sistem & Telemetri"
+          class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-emerald-300 text-xs font-bold flex items-center justify-center tap-spring">
+          🩺
+        </button>
         <button type="button" onclick="openGuideModal()" aria-label="Panduan"
-          class="w-8 h-8 rounded-full bg-slate-900 border border-slate-700/80 text-slate-300 text-xs font-bold flex items-center justify-center active:scale-95">
+          class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-slate-300 text-xs font-bold flex items-center justify-center tap-spring">
           ?
         </button>
         <button type="button" onclick="toggleThemeMode()" id="btn-theme-toggle" aria-label="Ganti Tema"
-          class="w-8 h-8 rounded-full bg-slate-900 border border-slate-700/80 text-amber-300 text-xs flex items-center justify-center active:scale-95">
+          class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-amber-300 text-xs flex items-center justify-center tap-spring">
           ☀️
         </button>
       </div>
     </div>
 
-    <!-- Data Integrity Timestamp Strip -->
-    <div class="max-w-lg mx-auto mt-1.5 flex items-center justify-between text-[10px] font-mono text-slate-400 px-0.5">
-      <span id="header-feed-source">Sumber: Memverifikasi feed...</span>
-      <span id="header-feed-timestamp">Sync: --:--:-- WIB</span>
-    </div>
+    <!-- Data Integrity Timestamp Strip (Ketuk untuk Kesehatan Sistem) -->
+    <button type="button" onclick="openModal('modal-system-health')"
+      class="w-full max-w-lg mx-auto mt-1.5 flex items-center justify-between text-[10px] font-mono tabular-nums text-slate-400 px-0.5 text-left hover:text-slate-200 transition">
+      <span id="header-feed-source" class="truncate">Sumber: Memverifikasi feed...</span>
+      <span id="header-feed-timestamp" class="shrink-0 ml-2">Sync: --:--:-- WIB</span>
+    </button>
 
     <div id="global-broadcast-bar" class="hidden max-w-lg mx-auto mt-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] flex items-center justify-between gap-2">
       <span id="global-broadcast-text" class="truncate"></span>
-      <button type="button" onclick="dismissBroadcastBanner()" class="text-amber-300 font-bold text-xs">✕</button>
+      <button type="button" onclick="dismissBroadcastBanner()" class="text-amber-300 font-bold text-xs px-1">✕</button>
     </div>
   </header>
 
@@ -294,12 +506,21 @@
 
     <!-- TAB 1: BERANDA -->
     <section id="tab-beranda" class="tab-pane active space-y-4">
+      <!-- MODE RINGKAS / COCKPIT OPSIONAL (DEFAULT: LENGKAP SEPERTI SEKARANG) -->
+      <div class="flex items-center justify-between px-1">
+        <span class="text-[11px] font-mono text-slate-400">Tampilan Beranda</span>
+        <button type="button" id="btn-beranda-cockpit-toggle" onclick="toggleBerandaCockpitMode && toggleBerandaCockpitMode()"
+          class="min-h-[32px] px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[11px] font-bold text-amber-300 tap-spring">
+          🧭 Mode: Lengkap
+        </button>
+      </div>
+
       <div class="glass-card motion-card rounded-2xl p-4 space-y-2.5">
         <div class="flex items-center justify-between gap-2">
           <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">ICT KILLZONE &amp; SESSION WIB</span>
           <div class="flex items-center gap-1.5">
             <button type="button" id="btn-weekend-btc" onclick="toggleWeekendBtcMode()"
-              class="px-2.5 py-1 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 transition">
+              class="min-h-[32px] px-2.5 py-1 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 transition tap-spring">
               ₿ Weekend BTC: OFF
             </button>
             <span id="session-badge" class="px-2.5 py-1 rounded-full bg-blue-600 text-[10px] font-extrabold text-white">
@@ -311,7 +532,7 @@
         <p id="session-desc" class="text-xs text-slate-300 leading-relaxed">
           Pembentukan Asia High &amp; Asia Low sebagai kolam likuiditas (liquidity pool) untuk sesi London.
         </p>
-        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono">
+        <div class="pt-2 border-t border-slate-800/80 flex items-center justify-between text-[11px] font-mono tabular-nums">
           <span id="session-action-tip" class="text-amber-300">Tandai High/Low Asia untuk Judas Swing</span>
           <span id="next-kz-countdown" class="text-slate-400">Next KZ: 3j 40m</span>
         </div>
@@ -329,18 +550,18 @@
           </span>
         </summary>
         <div class="px-4 pb-4 pt-1 border-t border-slate-800/80 space-y-2.5 text-xs">
-          <div class="grid grid-cols-3 gap-2 font-mono text-center">
+          <div class="grid grid-cols-3 gap-2 font-mono tabular-nums text-center">
             <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2">
               <span class="text-[9px] text-slate-400 block">REGIME</span>
-              <strong id="intel-market-regime" class="text-[11px] text-sky-300">--</strong>
+              <strong id="intel-market-regime" class="text-[11px] text-sky-300">MEMUAT</strong>
             </div>
             <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2">
               <span class="text-[9px] text-slate-400 block">ATR / VOL</span>
-              <strong id="intel-atr-vol" class="text-[11px] text-amber-300">--</strong>
+              <strong id="intel-atr-vol" class="text-[11px] text-amber-300">MEMUAT</strong>
             </div>
             <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2">
               <span class="text-[9px] text-slate-400 block">DXY / US10Y</span>
-              <strong id="intel-macro-bias" class="text-[11px] text-slate-300">UNAVAILABLE</strong>
+              <strong id="intel-macro-bias" class="text-[11px] text-slate-300">TIDAK TERSEDIA</strong>
             </div>
           </div>
           <p id="intel-regime-advice" class="text-[11px] text-slate-300 leading-relaxed">
@@ -352,9 +573,13 @@
       <!-- CIRCUIT BREAKER HARIAN -->
       <div class="glass-card motion-card rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between gap-2">
-          <span class="text-[10px] font-extrabold tracking-wider uppercase text-rose-400">CIRCUIT BREAKER HARIAN</span>
+          <div class="flex items-center gap-1.5">
+            <span class="text-[10px] font-extrabold tracking-wider uppercase text-rose-400">CIRCUIT BREAKER HARIAN</span>
+            <span title="Menghitung entri berstatus diambil/filled per akun pada hari trading aktif (reset 05:00 WIB)."
+              class="w-4 h-4 rounded-full bg-slate-800 text-[10px] font-mono text-slate-300 inline-flex items-center justify-center cursor-help">?</span>
+          </div>
           <button type="button" onclick="resetAllAccountsDailyTrackers()"
-            class="text-[11px] font-semibold text-sky-400 hover:underline">
+            class="min-h-[32px] px-2 text-[11px] font-semibold text-sky-400 hover:underline tap-spring">
             Reset Harian
           </button>
         </div>
@@ -362,7 +587,7 @@
         <div class="space-y-1">
           <label for="active-account-select" class="text-[11px] text-slate-400">Akun Aktif Dipantau:</label>
           <select id="active-account-select" onchange="switchActiveAccount(this.value)"
-            class="w-full rounded-xl bg-slate-900 border border-slate-700/90 px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-sky-500">
+            class="w-full min-h-[44px] rounded-xl bg-slate-900 border border-slate-700/90 px-3 py-2.5 text-sm font-bold text-white focus:outline-none focus:border-sky-500">
           </select>
         </div>
 
@@ -374,50 +599,50 @@
         <div id="cooldown-banner" class="hidden rounded-xl bg-rose-950/60 border border-rose-500/50 p-3 flex items-center justify-between gap-2">
           <div>
             <div class="text-[10px] font-extrabold uppercase tracking-wider text-rose-300">🧊 ANTI-REVENGE COOLDOWN AKTIF</div>
-            <div class="text-xs text-rose-100 mt-0.5">Jeda wajib pasca-SL: <strong id="cooldown-timer-text" class="font-mono text-amber-300">20:00</strong></div>
+            <div class="text-xs text-rose-100 mt-0.5">Jeda wajib pasca-SL: <strong id="cooldown-timer-text" class="font-mono tabular-nums text-amber-300">20:00</strong></div>
           </div>
-          <button type="button" onclick="clearCooldownManual()" class="px-2.5 py-1 rounded-lg bg-rose-800/70 text-[10px] font-bold text-white">
+          <button type="button" onclick="clearCooldownManual()" class="min-h-[36px] px-2.5 py-1 rounded-lg bg-rose-800/70 text-[10px] font-bold text-white tap-spring">
             Lewati
           </button>
         </div>
 
         <div class="grid grid-cols-2 gap-2.5">
-          <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2">
+          <div id="cb-entry-card" class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2 transition-colors">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-extrabold uppercase text-slate-400">MAX ENTRY / HARI</span>
               <div class="flex items-center gap-1">
-                <button type="button" onclick="adjustAccountLimit('maxEntry', -1)" class="w-5 h-5 rounded bg-slate-800 text-xs font-bold text-slate-300">-</button>
-                <span id="disp-max-entry" class="text-xs font-mono font-bold text-sky-400 px-1">2</span>
-                <button type="button" onclick="adjustAccountLimit('maxEntry', 1)" class="w-5 h-5 rounded bg-slate-800 text-xs font-bold text-slate-300">+</button>
+                <button type="button" onclick="adjustAccountLimit('maxEntry', -1)" class="w-7 h-7 rounded-lg bg-slate-800 text-xs font-bold text-slate-300 tap-spring">-</button>
+                <span id="disp-max-entry" class="text-xs font-mono tabular-nums font-bold text-sky-400 px-1">2</span>
+                <button type="button" onclick="adjustAccountLimit('maxEntry', 1)" class="w-7 h-7 rounded-lg bg-slate-800 text-xs font-bold text-slate-300 tap-spring">+</button>
               </div>
             </div>
             <div class="flex items-center justify-between pt-1">
-              <div class="font-mono text-xl font-extrabold text-white">
+              <div class="font-mono tabular-nums text-xl font-extrabold text-white">
                 <span id="disp-cur-entry">0</span> <span class="text-sm text-slate-400">/ <span id="disp-max-entry-2">2</span></span>
               </div>
               <div class="flex items-center gap-1.5">
-                <button type="button" onclick="adjustAccountCounter('curEntry', -1)" class="w-7 h-7 rounded-full bg-slate-800 text-sm font-bold text-slate-200 active:scale-90">-</button>
-                <button type="button" onclick="adjustAccountCounter('curEntry', 1)" class="w-7 h-7 rounded-full bg-blue-600 text-sm font-bold text-white active:scale-90">+</button>
+                <button type="button" onclick="adjustAccountCounter('curEntry', -1)" class="w-9 h-9 rounded-full bg-slate-800 text-sm font-bold text-slate-200 tap-spring">-</button>
+                <button type="button" onclick="adjustAccountCounter('curEntry', 1)" class="w-9 h-9 rounded-full bg-blue-600 text-sm font-bold text-white tap-spring">+</button>
               </div>
             </div>
           </div>
 
-          <div class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2">
+          <div id="cb-sl-card" class="rounded-xl bg-slate-900/75 border border-slate-800 p-3 space-y-2 transition-colors">
             <div class="flex items-center justify-between">
               <span class="text-[10px] font-extrabold uppercase text-slate-400">MAX SL / HARI</span>
               <div class="flex items-center gap-1">
-                <button type="button" onclick="adjustAccountLimit('maxSl', -1)" class="w-5 h-5 rounded bg-slate-800 text-xs font-bold text-slate-300">-</button>
-                <span id="disp-max-sl" class="text-xs font-mono font-bold text-rose-400 px-1">2</span>
-                <button type="button" onclick="adjustAccountLimit('maxSl', 1)" class="w-5 h-5 rounded bg-slate-800 text-xs font-bold text-slate-300">+</button>
+                <button type="button" onclick="adjustAccountLimit('maxSl', -1)" class="w-7 h-7 rounded-lg bg-slate-800 text-xs font-bold text-slate-300 tap-spring">-</button>
+                <span id="disp-max-sl" class="text-xs font-mono tabular-nums font-bold text-rose-400 px-1">2</span>
+                <button type="button" onclick="adjustAccountLimit('maxSl', 1)" class="w-7 h-7 rounded-lg bg-slate-800 text-xs font-bold text-slate-300 tap-spring">+</button>
               </div>
             </div>
             <div class="flex items-center justify-between pt-1">
-              <div class="font-mono text-xl font-extrabold text-white">
+              <div class="font-mono tabular-nums text-xl font-extrabold text-white">
                 <span id="disp-cur-sl">0</span> <span class="text-sm text-slate-400">/ <span id="disp-max-sl-2">2</span></span>
               </div>
               <div class="flex items-center gap-1.5">
-                <button type="button" onclick="adjustAccountCounter('curSl', -1)" class="w-7 h-7 rounded-full bg-slate-800 text-sm font-bold text-slate-200 active:scale-90">-</button>
-                <button type="button" onclick="adjustAccountCounter('curSl', 1)" class="w-7 h-7 rounded-full bg-rose-600 text-sm font-bold text-white active:scale-90">+</button>
+                <button type="button" onclick="adjustAccountCounter('curSl', -1)" class="w-9 h-9 rounded-full bg-slate-800 text-sm font-bold text-slate-200 tap-spring">-</button>
+                <button type="button" onclick="adjustAccountCounter('curSl', 1)" class="w-9 h-9 rounded-full bg-rose-600 text-sm font-bold text-white tap-spring">+</button>
               </div>
             </div>
           </div>
@@ -436,10 +661,10 @@
             <h3 class="gsap-scroll-title text-base font-extrabold text-white">Checklist Validasi Struktur</h3>
           </div>
           <div class="flex items-center gap-1.5">
-            <span id="sop-score-boost" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-mono font-bold text-sky-400">
+            <span id="sop-score-boost" class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-mono tabular-nums font-bold text-sky-400">
               +0.0 Score
             </span>
-            <span id="sop-percent-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-xs font-mono font-extrabold text-emerald-300">
+            <span id="sop-percent-badge" class="px-2.5 py-1 rounded-full bg-emerald-500/20 border border-emerald-400/40 text-xs font-mono tabular-nums font-extrabold text-emerald-300">
               0%
             </span>
           </div>
@@ -453,13 +678,13 @@
 
         <div class="flex items-center gap-2 pt-1">
           <input id="new-sop-input" type="text" placeholder="Tambah aturan SOP kustom..."
-            class="flex-1 rounded-xl bg-slate-900 border border-slate-700/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
+            class="flex-1 min-h-[44px] rounded-xl bg-slate-900 border border-slate-700/80 px-3 py-2 text-xs text-white placeholder-slate-500 focus:outline-none focus:border-sky-500" />
           <button type="button" onclick="addCustomSopItem()"
-            class="px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] px-3.5 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold tap-spring">
             + Tambah
           </button>
           <button type="button" onclick="resetSopChecklist()"
-            class="px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 active:scale-95">
+            class="min-h-[44px] px-3 py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-semibold text-slate-300 tap-spring">
             Reset
           </button>
         </div>
@@ -477,18 +702,18 @@
           </span>
         </div>
 
-        <div class="grid grid-cols-3 gap-2">
+        <div class="grid grid-cols-3 gap-2 font-mono tabular-nums">
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-            <div class="text-[9px] font-bold uppercase text-slate-400">TOTAL EKUITAS</div>
-            <div id="portfolio-total-equity" class="text-sm font-mono font-extrabold text-white mt-0.5">$16,449.64</div>
+            <div class="text-[9px] font-sans font-bold uppercase text-slate-400">TOTAL EKUITAS</div>
+            <div id="portfolio-total-equity" class="text-sm font-extrabold text-white mt-0.5">$16,449.64</div>
           </div>
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-            <div class="text-[9px] font-bold uppercase text-slate-400">NET PROFIT/LOSS</div>
-            <div id="portfolio-net-profit" class="text-sm font-mono font-extrabold text-emerald-400 mt-0.5">+$449.64</div>
+            <div class="text-[9px] font-sans font-bold uppercase text-slate-400">NET PROFIT/LOSS</div>
+            <div id="portfolio-net-profit" class="text-sm font-extrabold text-emerald-400 mt-0.5">+$449.64</div>
           </div>
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2.5">
-            <div class="text-[9px] font-bold uppercase text-slate-400">AVG WINRATE</div>
-            <div id="portfolio-avg-winrate" class="text-sm font-mono font-extrabold text-sky-400 mt-0.5">74%</div>
+            <div class="text-[9px] font-sans font-bold uppercase text-slate-400">AVG WINRATE</div>
+            <div id="portfolio-avg-winrate" class="text-sm font-extrabold text-sky-400 mt-0.5">74%</div>
           </div>
         </div>
 
@@ -496,7 +721,7 @@
 
         <div class="rounded-xl border border-slate-800 bg-slate-900/60 overflow-hidden">
           <button type="button" onclick="toggleAddAccountDrawer()"
-            class="w-full px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-sky-400">
+            class="w-full min-h-[44px] px-3.5 py-2.5 flex items-center justify-between text-xs font-bold text-sky-400">
             <span>+ Tambah Akun Prop Firm Baru</span>
             <span id="add-account-arrow" class="text-slate-400">Buka</span>
           </button>
@@ -504,57 +729,57 @@
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Nama Akun</label>
-                <input id="new-acc-name" type="text" placeholder="Contoh: The5ers #2" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
+                <input id="new-acc-name" type="text" placeholder="Contoh: The5ers #2" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Prop Firm</label>
-                <input id="new-acc-firm" type="text" placeholder="The5ers / FTMO" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
+                <input id="new-acc-firm" type="text" placeholder="The5ers / FTMO" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
               </div>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Modal ($)</label>
-                <input id="new-acc-balance" type="number" value="5000" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-balance" type="number" value="5000" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Risk / Trade (%)</label>
-                <input id="new-acc-risk" type="number" step="0.1" value="0.5" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-risk" type="number" step="0.1" value="0.5" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Hard Lot Max</label>
-                <input id="new-acc-maxlot" type="number" step="0.01" value="0.50" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-maxlot" type="number" step="0.01" value="0.50" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
             </div>
             <div class="grid grid-cols-3 gap-2">
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Daily DD (%)</label>
-                <input id="new-acc-dailydd" type="number" step="0.5" value="4" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-dailydd" type="number" step="0.5" value="4" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Max DD (%)</label>
-                <input id="new-acc-maxdd" type="number" step="0.5" value="8" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-maxdd" type="number" step="0.5" value="8" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Target (%)</label>
-                <input id="new-acc-target" type="number" step="0.5" value="8" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-target" type="number" step="0.5" value="8" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
             </div>
             <div class="grid grid-cols-2 gap-2">
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Max Entry / Hari</label>
-                <input id="new-acc-maxentry" type="number" value="2" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-maxentry" type="number" value="2" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
               <div>
                 <label class="text-[10px] text-slate-400 block mb-1">Max SL / Hari</label>
-                <input id="new-acc-maxsl" type="number" value="2" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+                <input id="new-acc-maxsl" type="number" value="2" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
               </div>
             </div>
             <div>
               <label class="text-[10px] text-slate-400 block mb-1">Catatan Aturan Akun</label>
-              <input id="new-acc-notes" type="text" placeholder="Contoh: Dilarang hold saat NFP" class="w-full rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
+              <input id="new-acc-notes" type="text" placeholder="Contoh: Dilarang hold saat NFP" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs text-white" />
             </div>
             <button type="button" onclick="saveNewPropAccount()"
-              class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-98">
+              class="w-full min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-98">
               Simpan Akun Baru
             </button>
           </div>
@@ -562,8 +787,32 @@
       </div>
     </section>
 
-    <!-- TAB 2: NEWS -->
+    <!-- TAB 2: NEWS (NEWS CENTER DINAMIS 5 MODE) -->
     <section id="tab-news" class="tab-pane space-y-4">
+      <!-- PANEL STATUS FASE NEWS DINAMIS (TENANG / PRA-BERITA / RILIS / PASCA-BERITA / PIDATO) -->
+      <div id="news-dynamic-stage-card" class="glass-card motion-card rounded-2xl p-4 space-y-2.5 border border-amber-400/35">
+        <div class="flex items-center justify-between gap-2">
+          <div class="flex items-center gap-1.5">
+            <span id="news-stage-badge" class="px-2.5 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono font-extrabold text-cyan-300">
+              MODE: TENANG
+            </span>
+            <span id="news-stage-countdown" class="text-xs font-mono tabular-nums font-bold text-amber-300">--:--</span>
+          </div>
+          <select id="news-stage-lock-select" onchange="setNewsStageModeLock && setNewsStageModeLock(this.value)"
+            class="min-h-[32px] rounded-lg bg-slate-900 border border-slate-700 px-2 py-1 text-[10px] font-mono text-slate-300">
+            <option value="auto">Mode: Otomatis</option>
+            <option value="calm">Kunci: Tenang</option>
+            <option value="pre">Kunci: Pra-Berita</option>
+            <option value="release">Kunci: Rilis</option>
+            <option value="post">Kunci: Pasca-Berita</option>
+            <option value="speech">Kunci: Pidato</option>
+          </select>
+        </div>
+        <div id="news-stage-live-panel" class="text-xs text-slate-300 leading-relaxed">
+          Memantau jadwal rilis ekonomi berdampak tinggi &amp; pidato bank sentral dalam waktu WIB.
+        </div>
+      </div>
+
       <div class="glass-card motion-card rounded-2xl p-4 space-y-3">
         <div class="flex items-start justify-between gap-2">
           <div>
@@ -572,30 +821,30 @@
             <p id="news-sync-status" class="text-[11px] font-mono text-emerald-400 mt-0.5">● Kalender Terverifikasi + Live Wire</p>
           </div>
           <button type="button" onclick="syncNewsEngine(true)"
-            class="px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-bold active:scale-95 shrink-0">
+            class="min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-bold tap-spring shrink-0">
             🔄 Sync News
           </button>
         </div>
 
         <div class="grid grid-cols-4 gap-1.5">
-          <button type="button" data-news-period="today" onclick="setNewsPeriodFilter('today')" class="news-period-btn py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Hari Ini</button>
-          <button type="button" data-news-period="week" onclick="setNewsPeriodFilter('week')" class="news-period-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Minggu Ini</button>
-          <button type="button" data-news-period="month" onclick="setNewsPeriodFilter('month')" class="news-period-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Bulan Ini</button>
-          <button type="button" data-news-period="all" onclick="setNewsPeriodFilter('all')" class="news-period-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Semua</button>
+          <button type="button" data-news-period="today" onclick="setNewsPeriodFilter('today')" class="news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Hari Ini</button>
+          <button type="button" data-news-period="week" onclick="setNewsPeriodFilter('week')" class="news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Minggu Ini</button>
+          <button type="button" data-news-period="month" onclick="setNewsPeriodFilter('month')" class="news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Bulan Ini</button>
+          <button type="button" data-news-period="all" onclick="setNewsPeriodFilter('all')" class="news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Semua</button>
         </div>
 
         <div class="grid grid-cols-3 gap-1.5">
-          <button type="button" data-news-impact="all" onclick="setNewsImpactFilter('all')" class="news-impact-btn py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Semua Dampak</button>
-          <button type="button" data-news-impact="high" onclick="setNewsImpactFilter('high')" class="news-impact-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-rose-300">🔴 High</button>
-          <button type="button" data-news-impact="medium" onclick="setNewsImpactFilter('medium')" class="news-impact-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-amber-300">🟠 Medium</button>
+          <button type="button" data-news-impact="all" onclick="setNewsImpactFilter('all')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Semua Dampak</button>
+          <button type="button" data-news-impact="high" onclick="setNewsImpactFilter('high')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-rose-300">🔴 High</button>
+          <button type="button" data-news-impact="medium" onclick="setNewsImpactFilter('medium')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-amber-300">🟠 Medium</button>
         </div>
 
         <div class="grid grid-cols-5 gap-1">
-          <button type="button" data-news-pair="ALL" onclick="setNewsPairFilter('ALL')" class="news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-sky-500/20 border border-sky-400/50 text-sky-300">ALL</button>
-          <button type="button" data-news-pair="XAUUSD" onclick="setNewsPairFilter('XAUUSD')" class="news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">XAUUSD</button>
-          <button type="button" data-news-pair="US100" onclick="setNewsPairFilter('US100')" class="news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">US100</button>
-          <button type="button" data-news-pair="EURUSD" onclick="setNewsPairFilter('EURUSD')" class="news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EURUSD</button>
-          <button type="button" data-news-pair="BTCUSDT" onclick="setNewsPairFilter('BTCUSDT')" class="news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
+          <button type="button" data-news-pair="ALL" onclick="setNewsPairFilter('ALL')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-sky-500/20 border border-sky-400/50 text-sky-300">ALL</button>
+          <button type="button" data-news-pair="XAUUSD" onclick="setNewsPairFilter('XAUUSD')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">XAUUSD</button>
+          <button type="button" data-news-pair="US100" onclick="setNewsPairFilter('US100')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">US100</button>
+          <button type="button" data-news-pair="EURUSD" onclick="setNewsPairFilter('EURUSD')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EURUSD</button>
+          <button type="button" data-news-pair="BTCUSDT" onclick="setNewsPairFilter('BTCUSDT')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
         </div>
 
         <div id="news-summary-banner" class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
@@ -616,7 +865,7 @@
       <div class="glass-card motion-card rounded-2xl p-4 space-y-2.5">
         <div class="flex items-center justify-between">
           <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">🌐 LIVE NEWS WIRE &amp; GEOPOLITIK</span>
-          <span class="text-[10px] font-mono text-slate-400">MACRO DESK</span>
+          <span class="text-[10px] font-mono text-slate-400">MACRO DESK (WIB)</span>
         </div>
         <div id="breaking-wire-list" class="space-y-2.5"></div>
       </div>
@@ -631,88 +880,101 @@
           <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">ICT / SMC &amp; POLA N ENGINE</span>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="openCalibrationModal()"
-              class="px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold active:scale-95">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold tap-spring">
               ⚖️ Lot
             </button>
             <button type="button" onclick="toggleSignalFilterDrawer()"
-              class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold active:scale-95">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold tap-spring">
               🎛️ Filter
             </button>
             <button type="button" id="btn-signal-alert-toggle" onclick="toggleSignalAlertMode()"
-              class="px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-extrabold active:scale-95">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-emerald-500/20 border border-emerald-400/40 text-emerald-300 text-[11px] font-extrabold tap-spring">
               ● ALERT: ON
             </button>
           </div>
         </div>
 
-        <div id="signal-filter-drawer" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2 text-xs">
-          <div class="font-bold text-slate-200">Filter Perlindungan Eksekusi Prop Firm:</div>
-          <label class="flex items-center justify-between text-slate-300">
+        <div id="signal-filter-drawer" class="hidden rounded-xl bg-slate-900/90 border border-slate-800 p-3 space-y-2.5 text-xs">
+          <div class="font-bold text-slate-200">Filter &amp; Mode Mesin SL/TP:</div>
+          <div class="space-y-1">
+            <label for="sel-sltp-mode" class="text-[11px] text-slate-400 block">Mode Kalkulasi SL / TP Engine:</label>
+            <select id="sel-sltp-mode" onchange="setSltpEngineMode && setSltpEngineMode(this.value)"
+              class="w-full min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-bold text-amber-300">
+              <option value="hybrid">Hybrid (Struktur + Buffer ATR + Fallback R)</option>
+              <option value="structure">Level Struktur Murni (Klasik)</option>
+              <option value="fixed_rr">Fixed RR (1:2 / 1:3)</option>
+            </select>
+          </div>
+          <label class="flex items-center justify-between text-slate-300 min-h-[32px]">
             <span>Wajib SOP 100% sebelum Ambil Setup</span>
             <input type="checkbox" id="chk-require-sop" onchange="saveTerminalGuardPrefs()" class="w-4 h-4 accent-sky-500" />
           </label>
-          <label class="flex items-center justify-between text-slate-300">
+          <label class="flex items-center justify-between text-slate-300 min-h-[32px]">
             <span>Blokir Ambil Setup saat Cooldown SL aktif</span>
             <input type="checkbox" id="chk-require-cooldown" onchange="saveTerminalGuardPrefs()" checked class="w-4 h-4 accent-sky-500" />
           </label>
-          <label class="flex items-center justify-between text-slate-300">
+          <label class="flex items-center justify-between text-slate-300 min-h-[32px]">
             <span>Gerbang Ketat NO SETUP jika Skor &lt; 7.0</span>
             <input type="checkbox" id="chk-strict-no-setup" onchange="saveTerminalGuardPrefs()" checked class="w-4 h-4 accent-sky-500" />
+          </label>
+          <label class="flex items-center justify-between text-slate-300 min-h-[32px]">
+            <span>Blokir aksi saat harga STALE (&gt;30 dtk)</span>
+            <input type="checkbox" id="chk-block-stale-action" onchange="saveTerminalGuardPrefs()" class="w-4 h-4 accent-sky-500" />
           </label>
         </div>
 
         <div class="flex flex-wrap gap-1.5">
           <button type="button" id="btn-news-shield" onclick="toggleTerminalFlag('newsShield')"
-            class="px-2.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold">
+            class="min-h-[34px] px-2.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold tap-spring">
             🛡️ News Shield: ON
           </button>
           <button type="button" id="btn-news-lock-warning" onclick="toggleNewsLockWarning()"
-            class="px-2.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold">
+            class="min-h-[34px] px-2.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold tap-spring">
             🔔 News Lock Warn: ON
           </button>
           <button type="button" id="btn-monday-filter" onclick="toggleTerminalFlag('mondayFilter')"
-            class="px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold">
+            class="min-h-[34px] px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold tap-spring">
             📅 Monday Filter: OFF
           </button>
           <button type="button" id="btn-morning-filter" onclick="toggleTerminalFlag('morningFilter')"
-            class="px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold">
+            class="min-h-[34px] px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold tap-spring">
             🌅 Filter Pagi: OFF
           </button>
         </div>
 
         <div class="grid grid-cols-4 gap-1.5">
           <button type="button" data-pair="XAUUSD" onclick="selectSignalPair('XAUUSD')"
-            class="pair-select-btn rounded-xl p-2 bg-blue-600 text-white text-center border border-blue-400/60 transition active:scale-95">
+            class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-blue-600 text-white text-center border border-blue-400/60 transition tap-spring">
             <div class="text-xs font-extrabold">🥇 XAU</div>
-            <div id="pair-btn-price-XAUUSD" class="text-[10px] font-mono mt-0.5 opacity-95">--</div>
+            <div id="pair-btn-price-XAUUSD" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-95">--</div>
           </button>
           <button type="button" data-pair="US100" onclick="selectSignalPair('US100')"
-            class="pair-select-btn rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition active:scale-95">
+            class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition tap-spring">
             <div class="text-xs font-extrabold">📈 US100</div>
-            <div id="pair-btn-price-US100" class="text-[10px] font-mono mt-0.5 opacity-90">--</div>
+            <div id="pair-btn-price-US100" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-90">--</div>
           </button>
           <button type="button" data-pair="BTCUSDT" onclick="selectSignalPair('BTCUSDT')"
-            class="pair-select-btn rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition active:scale-95">
+            class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition tap-spring">
             <div class="text-xs font-extrabold">₿ BTC</div>
-            <div id="pair-btn-price-BTCUSDT" class="text-[10px] font-mono mt-0.5 opacity-90">--</div>
+            <div id="pair-btn-price-BTCUSDT" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-90">--</div>
           </button>
           <button type="button" data-pair="EURUSD" onclick="selectSignalPair('EURUSD')"
-            class="pair-select-btn rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition active:scale-95">
+            class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition tap-spring">
             <div class="text-xs font-extrabold">💱 EUR</div>
-            <div id="pair-btn-price-EURUSD" class="text-[10px] font-mono mt-0.5 opacity-90">--</div>
+            <div id="pair-btn-price-EURUSD" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-90">--</div>
           </button>
         </div>
 
         <div class="grid grid-cols-4 gap-1.5">
-          <button type="button" data-tf="M5" onclick="selectSignalTimeframe('M5')" class="tf-select-btn py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400">M5</button>
-          <button type="button" data-tf="M15" onclick="selectSignalTimeframe('M15')" class="tf-select-btn py-2 rounded-xl text-xs font-extrabold bg-cyan-500 text-slate-950">M15</button>
-          <button type="button" data-tf="H1" onclick="selectSignalTimeframe('H1')" class="tf-select-btn py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400">H1</button>
-          <button type="button" data-tf="H4" onclick="selectSignalTimeframe('H4')" class="tf-select-btn py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400">H4</button>
+          <button type="button" data-tf="M5" onclick="selectSignalTimeframe('M5')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400 tap-spring">M5</button>
+          <button type="button" data-tf="M15" onclick="selectSignalTimeframe('M15')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-cyan-500 text-slate-950 tap-spring">M15</button>
+          <button type="button" data-tf="H1" onclick="selectSignalTimeframe('H1')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400 tap-spring">H1</button>
+          <button type="button" data-tf="H4" onclick="selectSignalTimeframe('H4')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400 tap-spring">H4</button>
         </div>
 
         <div class="flex items-center gap-2">
           <select id="signal-method-select" onchange="selectSignalMethod(this.value)"
-            class="flex-1 min-w-0 rounded-xl bg-blue-600 text-white text-xs font-extrabold px-3 py-2.5 border border-blue-400/50 focus:outline-none">
+            class="flex-1 min-w-0 min-h-[44px] rounded-xl bg-blue-600 text-white text-xs font-extrabold px-3 py-2.5 border border-blue-400/50 focus:outline-none">
             <option value="auto">AUTO • Auto Sniper (Multi-Confluence + Pola N)</option>
             <option value="n_pattern">STRUKTUR • Pola N (Impulse-Pullback-Break)</option>
             <option value="judas">ICT • Judas Swing (Session Manipulation)</option>
@@ -723,12 +985,12 @@
           </select>
 
           <button type="button" onclick="forceRescanSignal()" title="Scan Ulang Struktur"
-            class="px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-extrabold active:scale-95 shrink-0">
+            class="min-h-[44px] px-3 py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-xs font-extrabold tap-spring shrink-0">
             🔄 Scan
           </button>
 
           <button type="button" onclick="openMappingFromSignals()" title="Screening + Generate Gambar Mapping"
-            class="px-3 py-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-xs font-extrabold active:scale-95 shrink-0">
+            class="min-h-[44px] px-3 py-2.5 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-300 text-xs font-extrabold tap-spring shrink-0">
             🗺️ Map
           </button>
         </div>
@@ -742,7 +1004,7 @@
             <div class="text-[11px] text-slate-400">Sinyal Buy/Sell otomatis + notif saat rilis news</div>
           </div>
           <button type="button" id="btn-news-sniper-toggle" onclick="toggleNewsSniperMode()"
-            class="px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[11px] font-extrabold shrink-0 active:scale-95">
+            class="min-h-[38px] px-3 py-1.5 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-[11px] font-extrabold shrink-0 tap-spring">
             News Sniper: OFF
           </button>
         </div>
@@ -753,7 +1015,7 @@
             <span id="news-sniper-direction-badge" class="px-2 py-0.5 rounded-full text-[10px] font-extrabold bg-rose-500 text-white">SELL XAUUSD</span>
           </div>
           <p id="news-sniper-rationale" class="text-[11px] text-slate-200 leading-relaxed"></p>
-          <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-[11px]">
+          <div class="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[11px]">
             <div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800">
               <span class="text-[9px] text-slate-400 block">ENTRY NEWS</span>
               <strong id="news-sniper-entry" class="text-sky-400">--</strong>
@@ -768,7 +1030,7 @@
             </div>
           </div>
           <button type="button" onclick="dispatchNewsSniperTelegram()"
-            class="w-full py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold active:scale-98">
+            class="w-full min-h-[42px] py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold active:scale-98">
             📨 Kirim Sinyal News Sniper ke VIP Telegram
           </button>
         </div>
@@ -786,7 +1048,7 @@
           <div>
             <div class="flex items-center gap-2 flex-wrap">
               <h2 id="sig-pair-tf" class="gsap-scroll-title text-xl font-extrabold text-white">XAUUSD • M15</h2>
-              <span id="sig-expiry-timer" class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono text-amber-300">
+              <span id="sig-expiry-timer" title="Sisa masa berlaku struktur sinyal" class="px-2 py-0.5 rounded-lg bg-slate-900 border border-slate-800 text-[11px] font-mono tabular-nums text-amber-300">
                 ⏳ 45:00
               </span>
               <span id="sig-live-status-badge" class="px-2.5 py-1 rounded-full border border-slate-700 bg-slate-800 text-[10px] font-mono font-extrabold text-slate-300">
@@ -816,7 +1078,6 @@
           </p>
           <div id="sig-score-breakdown" class="hidden pt-1.5 border-t border-slate-800/80 grid grid-cols-2 gap-1 text-[10px] font-mono text-slate-400"></div>
 
-          <!-- SLOT METADATA TAMBAHAN (TRIGGER, INVALIDATION, VALID UNTIL, RR TP1, SCORE, CHECKLIST & POLA N) -->
           <div id="sig-signal-meta-extra" class="pt-1.5 border-t border-slate-800/80 grid grid-cols-2 gap-1.5 text-[10px] font-mono text-slate-300">
             <div class="truncate">Trigger: <strong id="sig-trigger-text" class="text-cyan-300">--</strong></div>
             <div class="truncate">RR TP1: <strong id="sig-rr-tp1-text" class="text-emerald-300">--</strong></div>
@@ -828,7 +1089,18 @@
           </div>
         </div>
 
-        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-mono">
+        <!-- TANGGA HARGA VISUAL (SL -> ENTRY ZONE -> LIVE -> TP1 -> TP2 -> TP3) -->
+        <div id="sig-price-ladder-box" class="rounded-xl bg-slate-950/85 border border-slate-800 p-3 space-y-1.5">
+          <div class="flex items-center justify-between text-[10px] font-mono text-slate-400">
+            <span>TANGGA LEVEL &amp; JARAK STRUKTUR</span>
+            <span id="sig-ladder-quality-tag" class="text-cyan-300 font-bold">HYBRID SL/TP</span>
+          </div>
+          <div id="sig-price-ladder-visual" class="space-y-1 text-[10px] font-mono tabular-nums text-slate-300">
+            <div class="text-slate-400">Menunggu level valid dari engine...</div>
+          </div>
+        </div>
+
+        <div class="rounded-xl bg-slate-950/75 border border-slate-800/90 px-3 py-2 flex items-center justify-between gap-2 text-[11px] font-mono tabular-nums">
           <span id="sig-live-delta-pips" class="text-cyan-300 font-bold">--</span>
           <span id="sig-live-floating-usd" class="text-slate-300 font-bold">--</span>
         </div>
@@ -838,18 +1110,18 @@
             ⚡ KONTROL POSISI RUNNING (MANUAL TP / SL→BE / CUT)
           </div>
           <div class="flex items-center gap-1.5">
-            <input id="sig-manual-tp-input" type="number" step="any" placeholder="Input TP manual..."
-              class="flex-1 min-w-0 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono text-white" />
+            <input id="sig-manual-tp-input" type="number" inputmode="decimal" step="any" placeholder="Input TP manual..."
+              class="flex-1 min-w-0 min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs font-mono text-white" />
             <button type="button" onclick="applyManualTpHitForLog()"
-              class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold active:scale-95 shrink-0">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold tap-spring shrink-0">
               ✅ Hit TP
             </button>
             <button type="button" onclick="moveActiveTradeToBreakeven()"
-              class="px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold active:scale-95 shrink-0">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-amber-500/20 border border-amber-400/40 text-amber-300 text-[11px] font-extrabold tap-spring shrink-0">
               SL→BE
             </button>
             <button type="button" onclick="cutActiveTradeNow()"
-              class="px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[11px] font-extrabold active:scale-95 shrink-0">
+              class="min-h-[38px] px-2.5 py-1.5 rounded-lg bg-rose-500/20 border border-rose-400/40 text-rose-300 text-[11px] font-extrabold tap-spring shrink-0">
               ✂️ Cut
             </button>
           </div>
@@ -858,10 +1130,10 @@
         <div class="rounded-xl bg-slate-900/90 border border-sky-500/35 p-3 flex items-center justify-between gap-2">
           <div>
             <span class="text-[9px] font-extrabold uppercase tracking-wider text-sky-400 block">ZONA RANGE AREA ENTRY POI</span>
-            <span id="sig-entry-zone-range" class="text-sm font-mono font-extrabold text-white">-- – --</span>
+            <span id="sig-entry-zone-range" class="text-sm font-mono tabular-nums font-extrabold text-white">-- – --</span>
           </div>
           <button type="button" onclick="copyTextValue(document.getElementById('sig-entry-zone-range').textContent, 'Zona POI')"
-            class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 active:scale-95">
+            class="min-h-[36px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-[11px] font-bold text-slate-200 tap-spring">
             Copy Zona
           </button>
         </div>
@@ -871,11 +1143,11 @@
             <div class="flex items-center justify-between gap-1">
               <span id="sig-entry-type-label" class="text-[10px] font-extrabold uppercase text-slate-400">BUY LIMIT</span>
               <button type="button" onclick="copySignalField('entry')"
-                class="px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 active:scale-90">
+                class="min-h-[30px] px-2 py-0.5 rounded bg-slate-800 border border-slate-700 text-[10px] font-bold text-slate-300 tap-spring">
                 Copy
               </button>
             </div>
-            <div id="sig-entry-price" class="text-lg font-mono font-extrabold text-sky-400">--</div>
+            <div id="sig-entry-price" class="text-lg font-mono tabular-nums font-extrabold text-sky-400">--</div>
             <div id="sig-entry-note" class="text-[10px] text-slate-400 leading-tight">Midpoint Bullish OB / FVG</div>
           </div>
 
@@ -883,47 +1155,52 @@
             <div class="flex items-center justify-between gap-1">
               <span id="sig-sl-pips-label" class="text-[10px] font-extrabold uppercase text-rose-300">STOP LOSS (-0 pips)</span>
               <button type="button" onclick="copySignalField('sl')"
-                class="px-2 py-0.5 rounded bg-rose-900/60 border border-rose-500/40 text-[10px] font-bold text-rose-200 active:scale-90">
+                class="min-h-[30px] px-2 py-0.5 rounded bg-rose-900/60 border border-rose-500/40 text-[10px] font-bold text-rose-200 tap-spring">
                 Copy
               </button>
             </div>
-            <div id="sig-sl-price" class="text-lg font-mono font-extrabold text-rose-400">--</div>
-            <div id="sig-sl-reason" class="text-[10px] text-rose-200/80 leading-tight">Di bawah Swing Low</div>
+            <div id="sig-sl-price" class="text-lg font-mono tabular-nums font-extrabold text-rose-400">--</div>
+            <div id="sig-sl-reason" class="text-[10px] text-rose-200/80 leading-tight">Di luar invalidasi struktur</div>
           </div>
+        </div>
+
+        <!-- BADGE TP TUNGGAL BILA SEMUA TARGET RUNTUH KE 1 LEVEL KUNCI -->
+        <div id="sig-single-tp-banner" class="hidden rounded-xl bg-amber-500/15 border border-amber-400/40 px-3 py-2 text-[11px] text-amber-200">
+          🎯 <strong>TP TUNGGAL — LEVEL KUNCI:</strong> <span id="sig-single-tp-reason">Tidak ada struktur terpisah tambahan; kelola BE setelah +1R.</span>
         </div>
 
         <div class="grid grid-cols-3 gap-2">
           <div class="rounded-xl bg-emerald-950/35 border border-emerald-500/35 p-2.5 space-y-1">
             <div class="flex items-center justify-between gap-1">
               <span id="sig-tp1-pips" class="text-[10px] font-extrabold text-emerald-300">TP 1 (+0)</span>
-              <button type="button" onclick="copySignalField('tp1')" class="px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 active:scale-90">Copy</button>
+              <button type="button" onclick="copySignalField('tp1')" class="min-h-[28px] px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 tap-spring">Copy</button>
             </div>
-            <div id="sig-tp1-price" class="text-sm font-mono font-extrabold text-emerald-400">--</div>
-            <div id="sig-tp1-reason" class="text-[9px] text-slate-400 leading-tight">1:1.3 Internal High</div>
+            <div id="sig-tp1-price" class="text-sm font-mono tabular-nums font-extrabold text-emerald-400">--</div>
+            <div id="sig-tp1-reason" class="text-[9px] text-slate-400 leading-tight">Internal Liquidity</div>
           </div>
 
           <div class="rounded-xl bg-emerald-950/35 border border-emerald-500/35 p-2.5 space-y-1">
             <div class="flex items-center justify-between gap-1">
               <span id="sig-tp2-pips" class="text-[10px] font-extrabold text-emerald-300">TP 2 (+0)</span>
-              <button type="button" onclick="copySignalField('tp2')" class="px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 active:scale-90">Copy</button>
+              <button type="button" onclick="copySignalField('tp2')" class="min-h-[28px] px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 tap-spring">Copy</button>
             </div>
-            <div id="sig-tp2-price" class="text-sm font-mono font-extrabold text-emerald-400">--</div>
-            <div id="sig-tp2-reason" class="text-[9px] text-slate-400 leading-tight">1:2.2 Equilibrium</div>
+            <div id="sig-tp2-price" class="text-sm font-mono tabular-nums font-extrabold text-emerald-400">--</div>
+            <div id="sig-tp2-reason" class="text-[9px] text-slate-400 leading-tight">Swing / OB Lawan</div>
           </div>
 
           <div class="rounded-xl bg-emerald-950/35 border border-emerald-500/35 p-2.5 space-y-1">
             <div class="flex items-center justify-between gap-1">
               <span id="sig-tp3-pips" class="text-[10px] font-extrabold text-emerald-300">TP 3 (+0)</span>
-              <button type="button" onclick="copySignalField('tp3')" class="px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 active:scale-90">Copy</button>
+              <button type="button" onclick="copySignalField('tp3')" class="min-h-[28px] px-1.5 py-0.5 rounded bg-emerald-900/60 text-[9px] font-bold text-emerald-200 tap-spring">Copy</button>
             </div>
-            <div id="sig-tp3-price" class="text-sm font-mono font-extrabold text-emerald-400">--</div>
-            <div id="sig-tp3-reason" class="text-[9px] text-slate-400 leading-tight">1:3.2+ HTF Pool</div>
+            <div id="sig-tp3-price" class="text-sm font-mono tabular-nums font-extrabold text-emerald-400">--</div>
+            <div id="sig-tp3-reason" class="text-[9px] text-slate-400 leading-tight">External Pool / 1.618</div>
           </div>
         </div>
 
         <div class="rounded-xl bg-slate-900/85 border border-slate-800 overflow-hidden">
           <button type="button" onclick="togglePoiEducationDrawer()"
-            class="w-full p-3 text-left flex items-start justify-between gap-2 active:bg-slate-800/60 transition">
+            class="w-full min-h-[44px] p-3 text-left flex items-start justify-between gap-2 active:bg-slate-800/60 transition">
             <div id="sig-poi-summary" class="text-xs text-slate-300 leading-relaxed">
               📐 <strong class="text-amber-300">Struktur POI:</strong> Memuat analisis struktur pasar...
             </div>
@@ -942,11 +1219,11 @@
             <div class="text-xs font-extrabold text-white">
               <span id="sig-account-name">BrightFunded #4</span> • <span id="sig-lot-risk" class="text-cyan-400">Lot: 0.02 (Risk 0.4%)</span>
             </div>
-            <div id="sig-dollar-metrics" class="text-[11px] font-mono text-slate-400 mt-0.5">
+            <div id="sig-dollar-metrics" class="text-[11px] font-mono tabular-nums text-slate-400 mt-0.5">
               Risk: -$3.94 | TP2: +$8.86
             </div>
           </div>
-          <span id="sig-sop-readiness" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-mono font-extrabold text-emerald-400 shrink-0">
+          <span id="sig-sop-readiness" class="px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-xs font-mono tabular-nums font-extrabold text-emerald-400 shrink-0">
             SOP: 0%
           </span>
         </div>
@@ -955,22 +1232,22 @@
           ⚠️ Lot dibatasi otomatis sesuai Hard Lot Max akun agar aturan Prop Firm tetap aman.
         </div>
 
-        <button type="button" onclick="takeSetupAndSendTelegram()"
-          class="w-full py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 active:scale-98 transition">
+        <button type="button" id="btn-take-setup-main" onclick="takeSetupAndSendTelegram()"
+          class="w-full min-h-[48px] py-3 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 font-extrabold text-sm shadow-lg shadow-cyan-500/20 active:scale-98 transition">
           ⚡ Ambil Setup &amp; Kirim Tele
         </button>
 
         <div class="grid grid-cols-3 gap-2">
           <button type="button" onclick="sendCurrentSignalToTelegramOnly()"
-            class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 tap-spring">
             📨 Kirim Saja
           </button>
           <button type="button" onclick="copyFullSignalSetup()"
-            class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 tap-spring">
             📋 Copy Setup
           </button>
           <button type="button" onclick="toggleStandardFormatBox()"
-            class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 tap-spring">
             📄 Standar
           </button>
         </div>
@@ -985,20 +1262,20 @@
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">PERFORMANCE RECAP &amp; JOURNAL</span>
             <h3 class="gsap-scroll-title text-base font-extrabold text-white">Statistik Winrate &amp; Pips</h3>
           </div>
-          <span id="journal-count-pill" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono font-bold text-slate-300">
+          <span id="journal-count-pill" class="px-2.5 py-1 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono tabular-nums font-bold text-slate-300">
             0 JURNAL
           </span>
         </div>
 
         <div class="grid grid-cols-5 gap-1">
-          <button type="button" data-recap-period="today" onclick="setRecapPeriod('today')" class="recap-period-btn py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white">Hari Ini</button>
-          <button type="button" data-recap-period="week" onclick="setRecapPeriod('week')" class="recap-period-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Minggu</button>
-          <button type="button" data-recap-period="month" onclick="setRecapPeriod('month')" class="recap-period-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Bulan</button>
-          <button type="button" data-recap-period="year" onclick="setRecapPeriod('year')" class="recap-period-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Tahun</button>
-          <button type="button" data-recap-period="all" onclick="setRecapPeriod('all')" class="recap-period-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Semua</button>
+          <button type="button" data-recap-period="today" onclick="setRecapPeriod('today')" class="recap-period-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white">Hari Ini</button>
+          <button type="button" data-recap-period="week" onclick="setRecapPeriod('week')" class="recap-period-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Minggu</button>
+          <button type="button" data-recap-period="month" onclick="setRecapPeriod('month')" class="recap-period-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Bulan</button>
+          <button type="button" data-recap-period="year" onclick="setRecapPeriod('year')" class="recap-period-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Tahun</button>
+          <button type="button" data-recap-period="all" onclick="setRecapPeriod('all')" class="recap-period-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">Semua</button>
         </div>
 
-        <div class="grid grid-cols-4 gap-1.5 text-center font-mono">
+        <div class="grid grid-cols-4 gap-1.5 text-center font-mono tabular-nums">
           <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-2">
             <div class="text-[9px] text-slate-400">TP HIT</div>
             <div id="stat-tp-hit" class="text-sm font-extrabold text-emerald-400 mt-0.5">0</div>
@@ -1034,12 +1311,12 @@
         </div>
 
         <details class="rounded-xl bg-slate-900/75 border border-slate-800 overflow-hidden">
-          <summary class="list-none cursor-pointer px-3 py-2.5 flex items-center justify-between text-xs font-bold text-cyan-300">
-            <span>🧠 Analitik Lanjutan &amp; AI Trade Review</span>
+          <summary class="list-none cursor-pointer min-h-[42px] px-3 py-2.5 flex items-center justify-between text-xs font-bold text-cyan-300">
+            <span>🧠 Analitik Lanjutan (R-Multiple, Kurva &amp; AI Review)</span>
             <span class="text-[10px] text-slate-400">Buka</span>
           </summary>
           <div id="ai-trade-review-box" class="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2 text-xs text-slate-300">
-            <div class="grid grid-cols-3 gap-1.5 text-center font-mono text-[11px]">
+            <div class="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[11px]">
               <div class="rounded-lg bg-slate-950/80 p-2 border border-slate-800">
                 <span class="text-[9px] text-slate-400 block">EXPECTANCY</span>
                 <strong id="stat-expectancy" class="text-sky-300">0.00R</strong>
@@ -1053,6 +1330,9 @@
                 <strong id="stat-loss-streak" class="text-amber-300">0x</strong>
               </div>
             </div>
+            <div id="journal-equity-curve-slot" class="rounded-lg bg-slate-950/80 border border-slate-800 p-2 text-[10px] font-mono text-slate-400">
+              Kurva R-Multiple &amp; pecahan per pair/sesi akan tergambar dari jurnal nyata.
+            </div>
             <p id="ai-trade-review-summary" class="text-[11px] text-slate-300 leading-relaxed">
               Evaluasi otomatis berbasis jurnal nyata akan merangkum kepatuhan SOP, winrate per pair/sesi, dan deteksi overtrading.
             </p>
@@ -1061,43 +1341,43 @@
 
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="copyPerformanceRecap()"
-            class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 tap-spring">
             📋 Copy Rekap
           </button>
           <button type="button" onclick="exportJournalCsv()"
-            class="py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-bold text-emerald-300 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-bold text-emerald-300 tap-spring">
             📥 Export Excel (.CSV)
           </button>
         </div>
 
         <div class="grid grid-cols-2 gap-1.5 bg-slate-950/80 p-1 rounded-2xl border border-slate-800">
           <button type="button" data-log-tab="signals" onclick="switchLogSubTab('signals')"
-            class="log-subtab-btn py-2 rounded-xl text-xs font-extrabold bg-blue-600 text-white">
+            class="log-subtab-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-blue-600 text-white">
             Jurnal Sinyal (<span id="journal-tab-count">0</span>)
           </button>
           <button type="button" data-log-tab="history" onclick="switchLogSubTab('history')"
-            class="log-subtab-btn py-2 rounded-xl text-xs font-extrabold text-slate-400">
+            class="log-subtab-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold text-slate-400">
             Riwayat Eksekusi
           </button>
         </div>
 
         <div class="flex items-center justify-between gap-2">
           <div class="flex gap-1.5">
-            <button type="button" data-log-status="all" onclick="setLogStatusFilter('all')" class="log-status-btn px-3 py-1.5 rounded-full text-xs font-bold bg-cyan-500 text-slate-950">Semua</button>
-            <button type="button" data-log-status="done" onclick="setLogStatusFilter('done')" class="log-status-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Selesai</button>
-            <button type="button" data-log-status="cancel" onclick="setLogStatusFilter('cancel')" class="log-status-btn px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Batal</button>
+            <button type="button" data-log-status="all" onclick="setLogStatusFilter('all')" class="log-status-btn min-h-[34px] px-3 py-1.5 rounded-full text-xs font-bold bg-cyan-500 text-slate-950">Semua</button>
+            <button type="button" data-log-status="done" onclick="setLogStatusFilter('done')" class="log-status-btn min-h-[34px] px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Selesai</button>
+            <button type="button" data-log-status="cancel" onclick="setLogStatusFilter('cancel')" class="log-status-btn min-h-[34px] px-3 py-1.5 rounded-full text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300">Batal</button>
           </div>
-          <button type="button" onclick="resetTradeLogs()" class="text-xs font-bold text-rose-400 hover:underline">
+          <button type="button" onclick="resetTradeLogs()" class="min-h-[34px] px-2 text-xs font-bold text-rose-400 hover:underline">
             Reset Log
           </button>
         </div>
 
         <div class="grid grid-cols-5 gap-1">
-          <button type="button" data-log-pair="ALL" onclick="setLogPairFilter('ALL')" class="log-pair-btn py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white">ALL</button>
-          <button type="button" data-log-pair="XAUUSD" onclick="setLogPairFilter('XAUUSD')" class="log-pair-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">XAUUSD</button>
-          <button type="button" data-log-pair="US100" onclick="setLogPairFilter('US100')" class="log-pair-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">US100</button>
-          <button type="button" data-log-pair="BTCUSDT" onclick="setLogPairFilter('BTCUSDT')" class="log-pair-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
-          <button type="button" data-log-pair="EURUSD" onclick="setLogPairFilter('EURUSD')" class="log-pair-btn py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EURUSD</button>
+          <button type="button" data-log-pair="ALL" onclick="setLogPairFilter('ALL')" class="log-pair-btn min-h-[34px] py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white">ALL</button>
+          <button type="button" data-log-pair="XAUUSD" onclick="setLogPairFilter('XAUUSD')" class="log-pair-btn min-h-[34px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">XAUUSD</button>
+          <button type="button" data-log-pair="US100" onclick="setLogPairFilter('US100')" class="log-pair-btn min-h-[34px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">US100</button>
+          <button type="button" data-log-pair="BTCUSDT" onclick="setLogPairFilter('BTCUSDT')" class="log-pair-btn min-h-[34px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
+          <button type="button" data-log-pair="EURUSD" onclick="setLogPairFilter('EURUSD')" class="log-pair-btn min-h-[34px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EURUSD</button>
         </div>
 
         <div id="trade-logs-container" class="space-y-2.5"></div>
@@ -1114,18 +1394,18 @@
           </div>
           <div class="flex items-center gap-1.5">
             <button type="button" onclick="scanChartStructure(true)"
-              class="px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-95 shrink-0">
+              class="min-h-[38px] px-3 py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold tap-spring shrink-0">
               🔍 Scan Struktur
             </button>
             <button type="button" onclick="generateTechnicalMappingBoard(true)"
-              class="px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 text-slate-950 text-xs font-extrabold active:scale-95 shrink-0">
+              class="min-h-[38px] px-3 py-2 rounded-xl bg-gradient-to-r from-cyan-500 to-sky-400 text-slate-950 text-xs font-extrabold tap-spring shrink-0">
               🗺️ Screening &amp; Mapping
             </button>
           </div>
         </div>
 
         <select id="chart-pair-select" onchange="changeChartPair(this.value)"
-          class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-xs font-extrabold text-white focus:outline-none focus:border-sky-500">
+          class="w-full min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-xs font-extrabold text-white focus:outline-none focus:border-sky-500">
           <option value="XAUUSD">🥇 XAUUSD (OANDA:XAUUSD)</option>
           <option value="US100">📈 US100 / NASDAQ (CAPITALCOM:US100)</option>
           <option value="BTCUSDT">₿ BTCUSDT (BINANCE:BTCUSDT)</option>
@@ -1133,7 +1413,7 @@
         </select>
 
         <div id="mtf-screening-grid" class="grid grid-cols-4 gap-1.5">
-          <button type="button" onclick="focusChartTimeframe('5')" class="rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left active:scale-95">
+          <button type="button" onclick="focusChartTimeframe('5')" class="min-h-[54px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
             <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
               <span>M5</span>
               <span id="mtf-dot-M5" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
@@ -1141,7 +1421,7 @@
             <div id="mtf-bias-M5" class="text-[11px] font-extrabold text-white mt-0.5">--</div>
             <div id="mtf-note-M5" class="text-[9px] text-slate-400 truncate">Entry Trigger</div>
           </button>
-          <button type="button" onclick="focusChartTimeframe('15')" class="rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left active:scale-95">
+          <button type="button" onclick="focusChartTimeframe('15')" class="min-h-[54px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
             <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
               <span>M15</span>
               <span id="mtf-dot-M15" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
@@ -1149,7 +1429,7 @@
             <div id="mtf-bias-M15" class="text-[11px] font-extrabold text-white mt-0.5">--</div>
             <div id="mtf-note-M15" class="text-[9px] text-slate-400 truncate">Setup POI</div>
           </button>
-          <button type="button" onclick="focusChartTimeframe('60')" class="rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left active:scale-95">
+          <button type="button" onclick="focusChartTimeframe('60')" class="min-h-[54px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
             <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
               <span>H1</span>
               <span id="mtf-dot-H1" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
@@ -1157,7 +1437,7 @@
             <div id="mtf-bias-H1" class="text-[11px] font-extrabold text-white mt-0.5">--</div>
             <div id="mtf-note-H1" class="text-[9px] text-slate-400 truncate">Directional</div>
           </button>
-          <button type="button" onclick="focusChartTimeframe('240')" class="rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left active:scale-95">
+          <button type="button" onclick="focusChartTimeframe('240')" class="min-h-[54px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
             <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
               <span>H4</span>
               <span id="mtf-dot-H4" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
@@ -1169,7 +1449,7 @@
 
         <div id="tv-chart-wrapper" class="w-full h-[380px] rounded-2xl overflow-hidden border border-slate-800 bg-slate-950"></div>
 
-        <div class="grid grid-cols-3 gap-2 text-center font-mono">
+        <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
           <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5">
             <span class="text-[9px] text-slate-400 block">SWING HIGH</span>
             <strong id="chart-swing-high" class="text-xs text-rose-400">--</strong>
@@ -1207,15 +1487,15 @@
 
           <div class="grid grid-cols-3 gap-2">
             <button type="button" onclick="downloadMappingPng()"
-              class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 active:scale-95">
+              class="min-h-[40px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-slate-200 tap-spring">
               💾 Simpan PNG
             </button>
             <button type="button" onclick="copyMappingSummary()"
-              class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 active:scale-95">
+              class="min-h-[40px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-[11px] font-bold text-sky-300 tap-spring">
               📋 Copy Analisa
             </button>
             <button type="button" onclick="sendMappingToTelegram()"
-              class="py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold active:scale-95">
+              class="min-h-[40px] py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold tap-spring">
               📨 Kirim Tele
             </button>
           </div>
@@ -1237,7 +1517,7 @@
             Menguji expectancy berdasarkan data jurnal &amp; candle terverifikasi dengan memperhitungkan spread, komisi, dan slippage.
           </p>
           <button type="button" onclick="runStrategyLabAudit()"
-            class="w-full py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-sky-300 active:scale-95">
+            class="w-full min-h-[42px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-sky-300 tap-spring">
             🧪 Jalankan Audit Strategy Lab
           </button>
           <div id="strategy-lab-results" class="space-y-2"></div>
@@ -1248,6 +1528,54 @@
     <!-- TAB 5: PROFIL -->
     <section id="tab-profil" class="tab-pane space-y-4">
 
+      <!-- TAMPILAN PREMIUM, TEMA & ANGGARAN PERFORMA HP -->
+      <div class="glass-card motion-card rounded-2xl p-4 space-y-3 border border-amber-400/35">
+        <div class="flex items-center justify-between gap-2">
+          <div>
+            <span class="text-[10px] font-extrabold tracking-wider uppercase text-amber-300">TAMPILAN &amp; PERFORMA HP</span>
+            <h2 class="gsap-scroll-title text-base font-extrabold text-white">Tema Terminal &amp; Tingkat Animasi</h2>
+          </div>
+          <span id="profil-fps-badge" class="px-2.5 py-1 rounded-full bg-slate-900 border border-slate-700 text-[10px] font-mono tabular-nums font-bold text-emerald-300">
+            FPS: --
+          </span>
+        </div>
+
+        <div class="grid grid-cols-2 gap-2">
+          <div>
+            <label for="sel-ui-theme" class="text-[11px] text-slate-400 block mb-1">Tema Visual:</label>
+            <select id="sel-ui-theme" onchange="applyTerminalTheme && applyTerminalTheme(this.value)"
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white">
+              <option value="gold-noir">Gold Noir (Default Baru)</option>
+              <option value="obsidian-violet">Obsidian Violet</option>
+              <option value="zenith-light">Zenith Light</option>
+              <option value="sakura-koi">Sakura Koi</option>
+              <option value="classic">Tampilan Klasik (v3.1)</option>
+            </select>
+          </div>
+          <div>
+            <label for="sel-motion-tier" class="text-[11px] text-slate-400 block mb-1">Kualitas Animasi:</label>
+            <select id="sel-motion-tier" onchange="setMotionQualityTier && setMotionQualityTier(this.value, true)"
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white">
+              <option value="ultra">Ultra (3D &amp; Penuh)</option>
+              <option value="normal">Normal (60 FPS)</option>
+              <option value="hemat">Hemat (Anti-Lag)</option>
+              <option value="off">Mati (Statis)</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="space-y-2 pt-1 text-xs">
+          <label class="flex items-center justify-between text-slate-300 min-h-[34px]">
+            <span>Animasi Intro saat Buka Aplikasi (Cold Start)</span>
+            <input type="checkbox" id="chk-cold-intro" checked onchange="saveVisualPrefs && saveVisualPrefs()" class="w-4 h-4 accent-amber-400" />
+          </label>
+          <label class="flex items-center justify-between text-slate-300 min-h-[34px]">
+            <span>Overlay Pengukur FPS Developer (Owner)</span>
+            <input type="checkbox" id="chk-dev-fps-overlay" onchange="toggleDevFpsOverlay && toggleDevFpsOverlay(this.checked)" class="w-4 h-4 accent-amber-400" />
+          </label>
+        </div>
+      </div>
+
       <!-- CLOUD SCANNER 24/7 REMOTE SWITCH PANEL -->
       <div class="glass-card motion-card rounded-2xl p-4 space-y-3.5 border border-cyan-500/40">
         <div class="flex items-start justify-between gap-2">
@@ -1256,7 +1584,7 @@
             <h2 class="gsap-scroll-title text-lg font-extrabold text-white">Bot Sinyal Otomatis (App Tertutup)</h2>
             <p id="cloudSyncStatus" class="text-[11px] font-mono text-emerald-400 mt-0.5">Menghubungkan ke Cloudflare KV...</p>
           </div>
-          <label class="inline-flex items-center gap-2 cursor-pointer shrink-0 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-full">
+          <label class="min-h-[38px] inline-flex items-center gap-2 cursor-pointer shrink-0 bg-slate-900 border border-slate-700 px-3 py-1.5 rounded-full">
             <input type="checkbox" id="cloudEnabledToggle" checked onchange="saveCloudSettings(true)" class="w-4 h-4 accent-emerald-500" />
             <span class="text-xs font-extrabold text-white">AKTIF</span>
           </label>
@@ -1272,29 +1600,29 @@
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-sky-400">1. Pair Dipantau</span>
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="toggleAllGroup('data-cloud-pair', true)"
-                class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold tap-spring">
                 ALL ON
               </button>
               <button type="button" onclick="toggleAllGroup('data-cloud-pair', false)"
-                class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold tap-spring">
                 OFF
               </button>
             </div>
           </div>
           <div class="grid grid-cols-2 gap-2 text-xs">
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="font-bold text-white">🥇 XAUUSD</span>
               <input type="checkbox" data-cloud-pair="XAUUSD" checked class="w-4 h-4 accent-sky-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="font-bold text-white">📈 US100</span>
               <input type="checkbox" data-cloud-pair="US100" checked class="w-4 h-4 accent-sky-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="font-bold text-white">💱 EURUSD</span>
               <input type="checkbox" data-cloud-pair="EURUSD" checked class="w-4 h-4 accent-sky-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="font-bold text-white">₿ BTCUSDT</span>
               <input type="checkbox" data-cloud-pair="BTCUSDT" checked class="w-4 h-4 accent-sky-500" />
             </label>
@@ -1307,29 +1635,29 @@
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-cyan-400">2. Timeframe Scan</span>
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="toggleAllGroup('data-cloud-tf', true)"
-                class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold tap-spring">
                 ALL ON
               </button>
               <button type="button" onclick="toggleAllGroup('data-cloud-tf', false)"
-                class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold tap-spring">
                 OFF
               </button>
             </div>
           </div>
           <div class="grid grid-cols-4 gap-1.5 text-xs font-mono">
-            <label class="flex flex-col items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
+            <label class="min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
               <span class="font-extrabold text-white">M5</span>
               <input type="checkbox" data-cloud-tf="M5" checked class="w-4 h-4 accent-cyan-500" />
             </label>
-            <label class="flex flex-col items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
+            <label class="min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
               <span class="font-extrabold text-white">M15</span>
               <input type="checkbox" data-cloud-tf="M15" checked class="w-4 h-4 accent-cyan-500" />
             </label>
-            <label class="flex flex-col items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
+            <label class="min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
               <span class="font-extrabold text-white">H1</span>
               <input type="checkbox" data-cloud-tf="H1" checked class="w-4 h-4 accent-cyan-500" />
             </label>
-            <label class="flex flex-col items-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
+            <label class="min-h-[52px] flex flex-col items-center justify-center gap-1 rounded-lg bg-slate-950/80 border border-slate-800 py-2 cursor-pointer">
               <span class="font-extrabold text-white">H4</span>
               <input type="checkbox" data-cloud-tf="H4" checked class="w-4 h-4 accent-cyan-500" />
             </label>
@@ -1342,41 +1670,41 @@
             <span class="text-[11px] font-extrabold uppercase tracking-wider text-emerald-400">3. Metode Strategi</span>
             <div class="flex items-center gap-1.5">
               <button type="button" onclick="toggleAllGroup('data-cloud-method', true)"
-                class="px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-blue-600 text-white text-[10px] font-extrabold tap-spring">
                 ALL ON
               </button>
               <button type="button" onclick="toggleAllGroup('data-cloud-method', false)"
-                class="px-2 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold active:scale-95">
+                class="min-h-[32px] px-2.5 py-1 rounded-lg bg-slate-800 border border-slate-700 text-slate-300 text-[10px] font-bold tap-spring">
                 OFF
               </button>
             </div>
           </div>
           <div class="space-y-1.5 text-xs">
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="font-bold text-sky-300">AUTO • Auto Sniper (Multi-Confluence + Pola N)</span>
               <input type="checkbox" data-cloud-method="auto" checked class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">STRUKTUR • Pola N (Impulse-Pullback-Break)</span>
               <input type="checkbox" data-cloud-method="n_pattern" class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">LIQ • Liquidity Sweep + MSS</span>
               <input type="checkbox" data-cloud-method="sweep" class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">ICT • Judas Swing (Asia Range)</span>
               <input type="checkbox" data-cloud-method="judas" class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">SMC • Order Block + FVG Confluence</span>
               <input type="checkbox" data-cloud-method="smc_ob" class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">ICT • Silver Bullet (Time-Window FVG)</span>
               <input type="checkbox" data-cloud-method="silver_bullet" class="w-4 h-4 accent-emerald-500" />
             </label>
-            <label class="flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
+            <label class="min-h-[42px] flex items-center justify-between rounded-lg bg-slate-950/80 border border-slate-800 px-3 py-2 cursor-pointer">
               <span class="text-slate-200">FIB • OTE (0.62–0.79 / Entry 0.705)</span>
               <input type="checkbox" data-cloud-method="ote" class="w-4 h-4 accent-emerald-500" />
             </label>
@@ -1388,30 +1716,30 @@
           <div>
             <label for="minScoreInput" class="text-[11px] text-slate-400 block mb-1">Minimal Skor Konfirmasi:</label>
             <input id="minScoreInput" type="number" step="0.5" min="2" max="10" value="4"
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
           </div>
           <div>
             <label for="lotInput" class="text-[11px] text-slate-400 block mb-1">Lot Default Notif Tele:</label>
             <input id="lotInput" type="number" step="0.01" min="0.01" value="0.02"
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
           </div>
         </div>
 
         <!-- TOMBOL SIMPAN & TES SCAN -->
         <div class="grid grid-cols-2 gap-2 pt-0.5">
           <button type="button" onclick="saveCloudSettings()"
-            class="py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-gradient-to-r from-sky-500 to-cyan-400 text-slate-950 text-xs font-extrabold tap-spring">
             ☁️ Simpan &amp; Sinkron Cloud
           </button>
           <button type="button" id="btnCloudTestScan" onclick="triggerCloudScanNow()"
-            class="py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-cyan-300 text-xs font-extrabold tap-spring">
             ⚡ Tes Scan Sekarang
           </button>
         </div>
 
         <div class="flex items-center justify-between pt-1 text-[10px] text-slate-400">
           <span>Dilindungi ADMIN_SECRET Cloudflare</span>
-          <button type="button" onclick="resetAdminSecret()" class="text-amber-300 font-bold hover:underline">
+          <button type="button" onclick="resetAdminSecret()" class="min-h-[32px] px-2 text-amber-300 font-bold hover:underline">
             Ganti Secret
           </button>
         </div>
@@ -1434,36 +1762,41 @@
           <label class="text-[11px] font-bold text-slate-300 block">Pesan Global Broadcast (Tampil di Header):</label>
           <div class="flex gap-2">
             <input id="owner-broadcast-input" type="text" placeholder="Contoh: Fokus sesi New York 19:30 WIB..."
-              class="flex-1 rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white" />
+              class="flex-1 min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs text-white" />
             <button type="button" onclick="saveOwnerBroadcast()"
-              class="px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold active:scale-95">
+              class="min-h-[42px] px-3.5 py-2 rounded-xl bg-amber-400 text-slate-950 text-xs font-extrabold tap-spring">
               Siarkan
             </button>
           </div>
         </div>
 
         <button type="button" id="btn-engine-master-toggle" onclick="toggleSignalEngineMaster()"
-          class="w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold active:scale-95 transition">
+          class="w-full min-h-[44px] py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold tap-spring transition">
           🟢 Mesin Sinyal: AKTIF (Ketuk untuk Jeda)
         </button>
 
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="pushDataToSupabase()"
-            class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold tap-spring">
             ☁️ Sync ke Cloud (Push)
           </button>
           <button type="button" onclick="pullDataFromSupabase()"
-            class="py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sky-300 text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-sky-300 text-xs font-extrabold tap-spring">
             📥 Muat dari Cloud (Pull)
           </button>
         </div>
 
+        <div class="text-[10px] font-mono text-slate-400 flex items-center justify-between px-1">
+          <span id="sb-last-sync-label">Sync Cloud Terakhir: Belum tercatat</span>
+          <span id="sb-queue-badge" class="text-cyan-300">Antrean: 0</span>
+        </div>
+
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="exportBackupJson()"
-            class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 active:scale-95">
+            class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 tap-spring">
             💾 Backup (.JSON)
           </button>
-          <label class="py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 text-center cursor-pointer active:scale-95">
+          <label class="min-h-[42px] py-2 rounded-xl bg-slate-900 border border-slate-700 text-xs font-bold text-slate-200 flex items-center justify-center cursor-pointer tap-spring">
             📂 Restore (.JSON)
             <input type="file" accept=".json" onchange="importBackupJson(event)" class="hidden" />
           </label>
@@ -1472,12 +1805,12 @@
         <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-2">
           <div class="flex items-center justify-between">
             <span class="text-xs font-bold text-slate-200">🔑 Manajemen Kode Member VIP</span>
-            <button type="button" onclick="toggleMemberCodeDrawer()" class="text-[11px] font-bold text-sky-400">Buka</button>
+            <button type="button" onclick="toggleMemberCodeDrawer()" class="min-h-[32px] px-2 text-[11px] font-bold text-sky-400">Buka</button>
           </div>
           <div id="member-code-drawer" class="hidden space-y-2 pt-1">
             <div class="flex gap-2">
-              <input id="member-label-input" type="text" placeholder="Nama / Label VIP" class="flex-1 rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs text-white" />
-              <button type="button" onclick="generateCommercialMemberCode()" class="px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">Buat Kode</button>
+              <input id="member-label-input" type="text" placeholder="Nama / Label VIP" class="flex-1 min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2.5 py-1.5 text-xs text-white" />
+              <button type="button" onclick="generateCommercialMemberCode()" class="min-h-[38px] px-3 py-1.5 rounded-lg bg-indigo-600 text-white text-xs font-bold">Buat Kode</button>
             </div>
             <div id="generated-member-code-box" class="text-[11px] font-mono text-emerald-400"></div>
           </div>
@@ -1490,11 +1823,11 @@
         <p id="push-permission-status" class="text-xs font-mono text-amber-300">Status izin browser: DEFAULT</p>
         <div class="grid grid-cols-2 gap-2">
           <button type="button" onclick="requestNativePushPermission()"
-            class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-95">
+            class="min-h-[42px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold tap-spring">
             🔔 Aktifkan Alert HP
           </button>
           <button type="button" onclick="sendTestPushNotification()"
-            class="py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 active:scale-95">
+            class="min-h-[42px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-xs font-bold text-slate-200 tap-spring">
             📲 Tes Notif HP
           </button>
         </div>
@@ -1506,24 +1839,24 @@
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-cyan-400">LIVE DATA &amp; CLOUD CONFIG</span>
             <h3 class="gsap-scroll-title text-base font-extrabold text-white">Twelve Data &amp; Supabase</h3>
           </div>
-          <span id="td-quota-badge" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono text-slate-300">Kuota TD: 0 / 800</span>
+          <span id="td-quota-badge" class="px-2 py-0.5 rounded bg-slate-800 text-[10px] font-mono tabular-nums text-slate-300">Kuota TD: 0 / 800</span>
         </div>
 
         <div class="space-y-2">
           <div>
             <label class="text-[11px] text-slate-400 block mb-1">Twelve Data API Key (Opsional — Presisi Gold/Forex/US100):</label>
             <input id="cfg-td-apikey" type="text" placeholder="Tempel Twelve Data API Key (bukan URL)..."
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
           </div>
           <div>
             <label class="text-[11px] text-slate-400 block mb-1">Supabase Project URL:</label>
             <input id="cfg-sb-url" type="text" placeholder="https://xxxx.supabase.co"
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
           </div>
           <div>
             <label class="text-[11px] text-slate-400 block mb-1">Supabase Publishable / Anon Key:</label>
-            <input id="cfg-sb-key" type="password" placeholder="sb_publishable_..."
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+            <input id="cfg-sb-key" type="password" placeholder="eyJ... atau sb_publishable_..."
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
           </div>
         </div>
       </div>
@@ -1538,25 +1871,25 @@
           <div>
             <label class="text-[11px] text-slate-400 block mb-1">Telegram Bot Token (dari @BotFather):</label>
             <input id="cfg-tg-token" type="password" placeholder="123456789:AAH..."
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
           </div>
           <div>
             <label class="text-[11px] text-slate-400 block mb-1">Chat ID / Channel ID VIP (Contoh: -100123456789):</label>
             <input id="cfg-tg-chatid" type="text" placeholder="-100..."
-              class="w-full rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+              class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
           </div>
         </div>
 
         <div class="space-y-2 pt-1 text-xs">
-          <label class="flex items-center justify-between text-slate-300">
+          <label class="min-h-[34px] flex items-center justify-between text-slate-300">
             <span>Auto-Kirim Sinyal Baru saat Pair/TF berubah</span>
             <input type="checkbox" id="cfg-tg-auto-signal" class="w-4 h-4 accent-sky-500" />
           </label>
-          <label class="flex items-center justify-between text-slate-300">
+          <label class="min-h-[34px] flex items-center justify-between text-slate-300">
             <span>Auto-Kirim Sinyal News Sniper saat rilis news</span>
             <input type="checkbox" id="cfg-tg-auto-news" checked class="w-4 h-4 accent-sky-500" />
           </label>
-          <label class="flex items-center justify-between text-slate-300">
+          <label class="min-h-[34px] flex items-center justify-between text-slate-300">
             <span>Auto-Kirim Laporan Hasil TP/SL dari Jurnal</span>
             <input type="checkbox" id="cfg-tg-auto-result" checked class="w-4 h-4 accent-sky-500" />
           </label>
@@ -1564,11 +1897,11 @@
 
         <div class="grid grid-cols-2 gap-2 pt-1">
           <button type="button" onclick="saveApiAndCloudSettings()"
-            class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold tap-spring">
             💾 Simpan Semua Pengaturan
           </button>
           <button type="button" onclick="testTelegramVipBot()"
-            class="py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold active:scale-95">
+            class="min-h-[44px] py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold tap-spring">
             📨 Tes Bot VIP
           </button>
         </div>
@@ -1576,16 +1909,16 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal v3.1</div>
-      <div>Crafted by <span class="font-semibold text-sky-400">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal v3.2</div>
+      <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
     </footer>
   </main>
 
-  <!-- BOTTOM NAVIGATION BAR -->
-  <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#070d19]/95 backdrop-blur-lg border-t border-slate-800/90 px-2 py-1.5">
+  <!-- BOTTOM NAVIGATION BAR (4 TAB + TOMBOL TENGAH BERLOGO & LABEL) -->
+  <nav class="fixed bottom-0 inset-x-0 z-40 bg-[#07080b]/95 backdrop-blur-lg border-t border-slate-800/90 px-2 pt-1.5" style="padding-bottom: calc(0.45rem + env(safe-area-inset-bottom, 0px));">
     <div class="max-w-lg mx-auto grid grid-cols-5 items-center">
       <button type="button" data-nav="beranda" onclick="switchMainTab('beranda')"
-        class="nav-item-btn flex flex-col items-center gap-1 py-1 text-sky-400">
+        class="nav-item-btn min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-amber-300 tap-spring">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M3 10.5L12 3l9 7.5V20a1 1 0 01-1 1h-5v-6H9v6H4a1 1 0 01-1-1v-9.5z" />
         </svg>
@@ -1593,7 +1926,7 @@
       </button>
 
       <button type="button" data-nav="news" onclick="switchMainTab('news')"
-        class="nav-item-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        class="nav-item-btn min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-slate-400 tap-spring">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M19 20H5a2 2 0 01-2-2V6a2 2 0 012-2h10l6 6v8a2 2 0 01-2 2zM14 4v6h6M7 10h4M7 14h10M7 18h6" />
         </svg>
@@ -1603,15 +1936,16 @@
       <div class="flex flex-col items-center -mt-6">
         <button type="button" data-nav="signals" onclick="switchMainTab('signals')"
           aria-label="Signals Terminal"
-          class="w-14 h-14 p-3.5 rounded-2xl rotate-45 bg-gradient-to-br from-sky-400 to-blue-600 text-white shadow-lg shadow-sky-500/35 border-2 border-slate-950 active:scale-95 transition">
-          <svg class="w-6 h-6 -rotate-45 text-white" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
+          class="center-orb-btn w-14 h-14 p-3.5 rounded-2xl rotate-45 text-slate-950 border-2 border-slate-950 tap-spring">
+          <svg class="w-6 h-6 -rotate-45" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
             <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4" />
           </svg>
         </button>
+        <span class="text-[9px] font-extrabold text-amber-300 mt-1">Sinyal</span>
       </div>
 
       <button type="button" data-nav="chart" onclick="switchMainTab('chart')"
-        class="nav-item-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        class="nav-item-btn min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-slate-400 tap-spring">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M7 16V10M12 16V6M17 16v-4M4 20h16" />
         </svg>
@@ -1619,7 +1953,7 @@
       </button>
 
       <button type="button" data-nav="profil" onclick="switchMainTab('profil')"
-        class="nav-item-btn flex flex-col items-center gap-1 py-1 text-slate-400">
+        class="nav-item-btn min-h-[46px] flex flex-col items-center justify-center gap-0.5 py-1 text-slate-400 tap-spring">
         <svg class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
           <path stroke-linecap="round" stroke-linejoin="round" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM4 20a8 8 0 0116 0" />
         </svg>
@@ -1636,12 +1970,12 @@
           <span class="text-[10px] font-extrabold uppercase text-amber-400">KALIBRASI HARGA BROKER &amp; LOT</span>
           <h3 class="text-base font-extrabold text-white">Selaraskan Harga Live <span id="cal-pair-name">XAUUSD</span></h3>
         </div>
-        <button type="button" onclick="closeModal('modal-calibration')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+        <button type="button" onclick="closeModal('modal-calibration')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed">
         Jika harga MT5/cTrader atau TradingView kamu berbeda beberapa poin dari feed spot global, masukkan harga broker saat ini untuk mengunci selisih (offset) otomatis.
       </p>
-      <div class="grid grid-cols-2 gap-2 text-xs font-mono">
+      <div class="grid grid-cols-2 gap-2 text-xs font-mono tabular-nums">
         <div class="rounded-xl bg-slate-900 p-2.5 border border-slate-800">
           <span class="text-[10px] text-slate-400 block">HARGA FEED GLOBAL</span>
           <strong id="cal-raw-price" class="text-sky-400">--</strong>
@@ -1653,17 +1987,17 @@
       </div>
       <div>
         <label class="text-xs font-bold text-slate-300 block mb-1">Harga Broker / TradingView Kamu Sekarang:</label>
-        <input id="cal-broker-price-input" type="number" step="any" placeholder="Masukkan harga..."
-          class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm font-mono font-bold text-white" />
+        <input id="cal-broker-price-input" type="number" inputmode="decimal" step="any" placeholder="Masukkan harga..."
+          class="w-full min-h-[44px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2.5 text-sm font-mono font-bold text-white" />
       </div>
       <div id="cal-lot-breakdown" class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-300 space-y-1"></div>
       <div class="grid grid-cols-2 gap-2">
         <button type="button" onclick="resetBrokerPriceCalibration()"
-          class="py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">
+          class="min-h-[44px] py-2.5 rounded-xl bg-slate-800 text-slate-300 text-xs font-bold">
           Reset Offset (0)
         </button>
         <button type="button" onclick="applyBrokerPriceCalibration()"
-          class="py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
+          class="min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
           Terapkan Kalibrasi
         </button>
       </div>
@@ -1678,7 +2012,7 @@
           <span class="text-[10px] font-extrabold uppercase text-cyan-400">MANAJEMEN AKUN PROP FIRM</span>
           <h3 class="text-base font-extrabold text-white">Edit Saldo &amp; Aturan Risiko</h3>
         </div>
-        <button type="button" onclick="closeModal('modal-edit-account')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+        <button type="button" onclick="closeModal('modal-edit-account')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
 
       <input type="hidden" id="edit-acc-id" />
@@ -1686,69 +2020,69 @@
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Nama Akun</label>
-          <input id="edit-acc-name" type="text" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
+          <input id="edit-acc-name" type="text" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Prop Firm</label>
-          <input id="edit-acc-firm" type="text" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
+          <input id="edit-acc-firm" type="text" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-bold text-white" />
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Modal Awal / Balance ($)</label>
-          <input id="edit-acc-balance" type="number" step="any" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
+          <input id="edit-acc-balance" type="number" step="any" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Ekuitas Sekarang ($)</label>
-          <input id="edit-acc-equity" type="number" step="any" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-emerald-400" />
+          <input id="edit-acc-equity" type="number" step="any" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono font-bold text-emerald-400" />
         </div>
       </div>
 
       <div class="grid grid-cols-3 gap-2">
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Risk / Trade (%)</label>
-          <input id="edit-acc-risk" type="number" step="0.05" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-risk" type="number" step="0.05" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Hard Lot Max</label>
-          <input id="edit-acc-maxlot" type="number" step="0.01" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-maxlot" type="number" step="0.01" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Daily DD (%)</label>
-          <input id="edit-acc-dailydd" type="number" step="0.5" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-dailydd" type="number" step="0.5" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
       </div>
 
       <div class="grid grid-cols-3 gap-2">
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Max DD (%)</label>
-          <input id="edit-acc-maxdd" type="number" step="0.5" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-maxdd" type="number" step="0.5" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Profit Target (%)</label>
-          <input id="edit-acc-target" type="number" step="0.5" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-target" type="number" step="0.5" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Min Buffer ($)</label>
-          <input id="edit-acc-buffer" type="number" step="1" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-buffer" type="number" step="1" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-2.5 py-2 text-xs font-mono text-white" />
         </div>
       </div>
 
       <div class="grid grid-cols-2 gap-2">
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Max Entry / Hari</label>
-          <input id="edit-acc-maxentry" type="number" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-maxentry" type="number" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
         </div>
         <div>
           <label class="text-[10px] text-slate-400 block mb-1">Max SL / Hari</label>
-          <input id="edit-acc-maxsl" type="number" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+          <input id="edit-acc-maxsl" type="number" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
         </div>
       </div>
 
       <div>
         <label class="text-[10px] text-slate-400 block mb-1">Myfxbook / Account ID (Opsional)</label>
-        <input id="edit-acc-myfxbook" type="text" placeholder="Contoh: 11049281" class="w-full rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
+        <input id="edit-acc-myfxbook" type="text" placeholder="Contoh: 11049281" class="w-full min-h-[40px] rounded-xl bg-slate-950 border border-slate-700 px-3 py-2 text-xs font-mono text-white" />
       </div>
 
       <div>
@@ -1758,11 +2092,11 @@
 
       <div class="grid grid-cols-3 gap-2 pt-1">
         <button type="button" onclick="deleteEditedAccount()"
-          class="py-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-300 text-xs font-bold">
+          class="min-h-[44px] py-2.5 rounded-xl bg-rose-950/70 border border-rose-500/40 text-rose-300 text-xs font-bold">
           Hapus Akun
         </button>
         <button type="button" onclick="saveEditedAccount()"
-          class="col-span-2 py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
+          class="col-span-2 min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
           Simpan Perubahan
         </button>
       </div>
@@ -1773,50 +2107,238 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade v3.1</h3>
-        <button type="button" onclick="closeModal('modal-guide')" class="w-8 h-8 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade v3.2</h3>
+        <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
         <li><strong class="text-sky-400">1. Kalibrasi Harga:</strong> Ketuk pill harga live di header atas kapan saja untuk menyamakan harga terminal dengan broker MT5/cTrader/TradingView kamu.</li>
         <li><strong class="text-emerald-400">2. Checklist SOP:</strong> Centang SOP di Beranda untuk menaikkan skor kesiapan sinyal hingga +0.6 sebelum mengeksekusi setup.</li>
-        <li><strong class="text-amber-300">3. Screening, Pola N &amp; Auto-Mapping:</strong> Pilih metode <em>AUTO</em> atau <em>Pola N</em> di tab Signals, atau buka tab Chart lalu tekan <em>Screening &amp; Mapping</em> untuk memeriksa 4 sudut timeframe (M5–H4) dan peta teknikal otomatis.</li>
+        <li><strong class="text-amber-300">3. Screening, Pola N &amp; Auto-Mapping:</strong> Pilih metode <em>AUTO</em> atau <em>Pola N</em> di tab Sinyal, atau buka tab Chart lalu tekan <em>Screening &amp; Mapping</em> untuk memeriksa 4 sudut timeframe (M5–H4) dan peta teknikal otomatis.</li>
         <li><strong class="text-rose-400">4. Gerbang NO SETUP:</strong> Terminal mengunci maksimal 1 arah bias dan akan menyatakan <em>NO SETUP</em> apabila syarat struktur atau risiko prop firm belum lolos.</li>
       </ul>
-      <button type="button" onclick="closeModal('modal-guide')" class="w-full py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
+      <button type="button" onclick="closeModal('modal-guide')" class="w-full min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
         Mengerti
       </button>
     </div>
   </div>
 
-  <!-- CORE SCRIPTS (URUTAN WAJIB + CANDLES + NPATTERN + INTEGRASI PICKER, CALIBRATION, CLOUD-SYNC & SW) -->
-  <script src="./candles.js"></script>
-  <script src="./candles-adapter.js"></script>
-  <script src="./npattern.js"></script>
-  <script src="./methods.js"></script>
-  <script src="./npattern-bridge.js"></script>
-  <script src="./news.js"></script>
-  <script src="./price-feed.js"></script>
-  <script src="./app.js"></script>
-  <script src="./intelligence-upgrade.js"></script>
-  <script src="./calibration-fix.js"></script>
-  <script src="./ui-picker.js"></script>
-  <script src="./cloud-sync.js"></script>
+  <!-- MODAL 4: KESEHATAN SISTEM & TELEMETRI REAL-TIME -->
+  <div id="modal-system-health" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
+    <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
+      <div class="flex items-center justify-between">
+        <div>
+          <span class="text-[10px] font-extrabold uppercase text-emerald-400">TELEMETRI &amp; DIAGNOSTIK</span>
+          <h3 class="text-base font-extrabold text-white">Kesehatan Sistem Terminal</h3>
+        </div>
+        <button type="button" onclick="closeModal('modal-system-health')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
+      </div>
+      <div id="system-health-report" class="space-y-2 text-xs font-mono text-slate-300">
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5 flex justify-between">
+          <span>Engine Sinyal:</span>
+          <strong id="health-engine-status" class="text-amber-300">MEMERIKSA...</strong>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5 flex justify-between">
+          <span>Feed Harga:</span>
+          <strong id="health-feed-status" class="text-sky-300">MEMERIKSA...</strong>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5 flex justify-between">
+          <span>Supabase Cloud:</span>
+          <strong id="health-sb-status" class="text-slate-300">SIAP</strong>
+        </div>
+        <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5 flex justify-between">
+          <span>Performa &amp; Animasi:</span>
+          <strong id="health-perf-status" class="text-emerald-300">60 FPS • NORMAL</strong>
+        </div>
+      </div>
+      <button type="button" onclick="closeModal('modal-system-health')" class="w-full min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
+        Tutup Diagnostik
+      </button>
+    </div>
+  </div>
 
-  <!-- PROGRESSIVE SCROLL, SW & MOTION ENHANCEMENT -->
+  <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
+  <script src="./candles.js?v=3.2.0"></script>
+  <script src="./candles-adapter.js?v=3.2.0"></script>
+  <script src="./npattern.js?v=3.2.0"></script>
+  <script src="./methods.js?v=3.2.0"></script>
+  <script src="./npattern-bridge.js?v=3.2.0"></script>
+  <script src="./news.js?v=3.2.0"></script>
+  <script src="./price-feed.js?v=3.2.0"></script>
+  <script src="./app.js?v=3.2.0"></script>
+  <script src="./intelligence-upgrade.js?v=3.2.0"></script>
+  <script src="./calibration-fix.js?v=3.2.0"></script>
+  <script src="./ui-picker.js?v=3.2.0"></script>
+  <script src="./cloud-sync.js?v=3.2.0"></script>
+
+  <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
     (function () {
+      var MOTION_TIERS = ['ultra', 'normal', 'hemat', 'off'];
+      var measuredFps = 60;
+
+      window.dismissColdIntro = function () {
+        var intro = document.getElementById('app-cold-intro');
+        if (intro && !intro.classList.contains('intro-hidden')) {
+          intro.classList.add('intro-hidden');
+          setTimeout(function () {
+            if (intro && intro.parentNode) intro.parentNode.removeChild(intro);
+          }, 380);
+        }
+      };
+
+      window.setMotionQualityTier = function (tier, isManual) {
+        if (MOTION_TIERS.indexOf(tier) === -1) tier = 'normal';
+        document.documentElement.setAttribute('data-motion-tier', tier);
+        if (isManual) {
+          try { localStorage.setItem('liamvtrade_motion_tier', tier); } catch (_) {}
+        }
+        var sel = document.getElementById('sel-motion-tier');
+        if (sel) sel.value = tier;
+        var lbl = document.getElementById('dev-motion-tier-label');
+        if (lbl) lbl.textContent = tier.toUpperCase();
+        var healthPerf = document.getElementById('health-perf-status');
+        if (healthPerf) healthPerf.textContent = measuredFps + ' FPS • ' + tier.toUpperCase();
+      };
+
+      window.applyTerminalTheme = function (themeName) {
+        var root = document.documentElement;
+        root.setAttribute('data-theme', themeName);
+        if (themeName === 'zenith-light') {
+          root.classList.remove('dark');
+        } else {
+          root.classList.add('dark');
+        }
+        try { localStorage.setItem('liamvtrade_ui_theme', themeName); } catch (_) {}
+        var sel = document.getElementById('sel-ui-theme');
+        if (sel) sel.value = themeName;
+      };
+
+      window.toggleDevFpsOverlay = function (enabled) {
+        var box = document.getElementById('dev-fps-overlay');
+        if (box) box.classList.toggle('hidden', !enabled);
+        try { localStorage.setItem('liamvtrade_dev_fps', enabled ? '1' : '0'); } catch (_) {}
+      };
+
+      window.saveVisualPrefs = function () {
+        var introChk = document.getElementById('chk-cold-intro');
+        if (introChk) {
+          try { localStorage.setItem('liamvtrade_cold_intro', introChk.checked ? '1' : '0'); } catch (_) {}
+        }
+      };
+
+      window.copyEngineErrorLog = function () {
+        var detail = document.getElementById('engine-error-detail');
+        var text = detail ? detail.textContent : 'ENGINE_ERROR';
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(text).catch(function () {});
+        }
+      };
+
+      // Pengukur FPS 2 detik pertama untuk penyesuaian otomatis anggaran performa
+      function runInitialFpsBenchmark() {
+        var tier = document.documentElement.getAttribute('data-motion-tier') || 'normal';
+        if (tier === 'off') return;
+        var frames = 0;
+        var start = performance.now();
+        function step(now) {
+          frames++;
+          if (now - start < 2000) {
+            requestAnimationFrame(step);
+          } else {
+            measuredFps = Math.max(1, Math.round((frames * 1000) / (now - start)));
+            var fpsEl = document.getElementById('dev-fps-value');
+            var badgeEl = document.getElementById('profil-fps-badge');
+            var healthPerf = document.getElementById('health-perf-status');
+            if (fpsEl) fpsEl.textContent = measuredFps + ' FPS';
+            if (badgeEl) badgeEl.textContent = 'FPS: ' + measuredFps;
+            if (healthPerf) healthPerf.textContent = measuredFps + ' FPS • ' + tier.toUpperCase();
+
+            var manualTier = null;
+            try { manualTier = localStorage.getItem('liamvtrade_motion_tier'); } catch (_) {}
+            if (!manualTier && measuredFps < 50) {
+              var nextTier = measuredFps < 30 ? 'hemat' : (tier === 'ultra' ? 'normal' : 'hemat');
+              window.setMotionQualityTier(nextTier, false);
+              if (typeof showToast === 'function') {
+                showToast('Animasi dihemat agar lancar (' + measuredFps + ' FPS)', 'info');
+              }
+            }
+          }
+        }
+        requestAnimationFrame(step);
+      }
+
+      // Health Check Modul Engine saat Startup
+      function verifySignalEngineHealth() {
+        var hasEngine = typeof window.LiamMethods === 'object' && window.LiamMethods !== null && typeof window.LiamMethods.buildSignalSetup === 'function';
+        var banner = document.getElementById('engine-error-banner');
+        var detail = document.getElementById('engine-error-detail');
+        var healthEngine = document.getElementById('health-engine-status');
+        if (!hasEngine) {
+          var reason = 'window.LiamMethods.buildSignalSetup tidak terdefinisi (cek methods.js / cache SW)';
+          if (banner) banner.classList.remove('hidden');
+          if (detail) detail.textContent = reason;
+          if (healthEngine) {
+            healthEngine.textContent = 'ERROR • ' + reason;
+            healthEngine.className = 'text-rose-400';
+          }
+        } else {
+          if (banner) banner.classList.add('hidden');
+          if (healthEngine) {
+            healthEngine.textContent = 'AKTIF • v' + (window.LiamMethods.version || '3.2');
+            healthEngine.className = 'text-emerald-400';
+          }
+        }
+      }
+
+      // Intro Cold Start (non-blocking, auto tutup <= 1.8 dtk)
+      (function initColdIntro() {
+        var tier = document.documentElement.getAttribute('data-motion-tier') || 'normal';
+        var introPref = '1';
+        try { introPref = localStorage.getItem('liamvtrade_cold_intro') || '1'; } catch (_) {}
+        if (tier === 'off' || tier === 'hemat' || introPref === '0') {
+          window.dismissColdIntro();
+        } else {
+          setTimeout(window.dismissColdIntro, 1750);
+        }
+      })();
+
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=3.2.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
       }
 
       window.addEventListener('load', function () {
+        verifySignalEngineHealth();
+        runInitialFpsBenchmark();
+
+        var savedTheme = document.documentElement.getAttribute('data-theme') || 'gold-noir';
+        var selTheme = document.getElementById('sel-ui-theme');
+        if (selTheme) selTheme.value = savedTheme;
+
+        var savedTier = document.documentElement.getAttribute('data-motion-tier') || 'normal';
+        var selTier = document.getElementById('sel-motion-tier');
+        if (selTier) selTier.value = savedTier;
+
         try {
-          if (typeof Lenis === 'function') {
-            const lenis = new Lenis({ duration: 1.05, smoothWheel: true });
+          var fpsPref = localStorage.getItem('liamvtrade_dev_fps') === '1';
+          var chkFps = document.getElementById('chk-dev-fps-overlay');
+          if (chkFps) chkFps.checked = fpsPref;
+          window.toggleDevFpsOverlay(fpsPref);
+
+          var introPref = localStorage.getItem('liamvtrade_cold_intro') !== '0';
+          var chkIntro = document.getElementById('chk-cold-intro');
+          if (chkIntro) chkIntro.checked = introPref;
+        } catch (_) {}
+
+        // Lenis HANYA untuk desktop/pointer halus (di HP/touch pakai scroll bawaan)
+        try {
+          var isFinePointer = window.matchMedia && window.matchMedia('(pointer: fine)').matches;
+          var tier = document.documentElement.getAttribute('data-motion-tier') || 'normal';
+          if (isFinePointer && (tier === 'ultra' || tier === 'normal') && typeof Lenis === 'function') {
+            var lenis = new Lenis({ duration: 1.0, smoothWheel: true });
             if (typeof gsap !== 'undefined' && typeof ScrollTrigger !== 'undefined') {
               gsap.registerPlugin(ScrollTrigger);
               lenis.on('scroll', ScrollTrigger.update);
@@ -1824,22 +2346,7 @@
                 lenis.raf(time * 1000);
               });
               gsap.ticker.lagSmoothing(0);
-            } else {
-              function raf(time) {
-                lenis.raf(time);
-                requestAnimationFrame(raf);
-              }
-              requestAnimationFrame(raf);
             }
-          }
-          if (typeof gsap !== 'undefined') {
-            gsap.from('.glass-card', {
-              opacity: 0,
-              y: 10,
-              duration: 0.45,
-              stagger: 0.04,
-              clearProps: 'transform,opacity'
-            });
           }
         } catch (_) {}
       });
