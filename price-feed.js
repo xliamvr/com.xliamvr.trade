@@ -7,7 +7,7 @@
   'use strict';
 
   const CACHE_KEY = 'liamvtrade_last_live_prices_v2';
-  const MAX_REAL_AGE_MS = 5 * 60 * 1000; // dianggap fresh jika fetch <= 5 menit lalu
+  const MAX_REAL_AGE_MS = 5 * 60 * 1000;
 
   const BASELINE_PRICES = Object.freeze({
     XAUUSD: 3555.00,
@@ -36,7 +36,6 @@
       const parsed = JSON.parse(raw);
       if (!parsed || typeof parsed !== 'object') return null;
 
-      // Bersihkan timestamp korup / masa depan / > 7 hari agar tidak memicu "4583d lalu"
       const now = Date.now();
       const ts = Number(parsed.fetchedAtMs || 0);
       const isTsSane = ts > 1700000000000 && ts <= now + 60000 && (now - ts) < 7 * 86400000;
@@ -103,7 +102,7 @@
       isFresh: false
     };
 
-    // 1. TwelveData (paling dekat ke feed TV/institusional jika API Key diisi)
+    // 1. TwelveData
     if (tdApiKey && String(tdApiKey).trim().length > 8) {
       try {
         const key = encodeURIComponent(String(tdApiKey).trim());
