@@ -1,6 +1,6 @@
 /**
- * Liamvtrade Quant Terminal v3.1 — app.js (CONNECTED + POLA N UPGRADE)
- * - Kompatibel dengan index.html v3.0, intelligence-upgrade.js & methods.js v4.1
+ * Liamvtrade Quant Terminal v3.2 — app.js (CONNECTED + POLA N UPGRADE)
+ * - Kompatibel dengan index.html v3.0, intelligence-upgrade.js, candles.js, candles-adapter.js & methods.js
  * - Terhubung ke detektor Pola N (n_pattern) & auto-sniper
  * - Gerbang Ketat NO SETUP / WAIT + 1 Arah Bias Terkunci (Zero Fake Signal Fallback)
  * - Data Integrity Timestamp, Live Feed Verification & Source Badge
@@ -91,13 +91,16 @@
 
   function getTfConfig(tf) {
     const methods = global.LiamMethods || {};
-    const table = methods.TF_CONFIG || methods.TF_MULTIPLIERS || {};
+    const table = methods.TF_SPECS || methods.TF_CONFIG || methods.TF_MULTIPLIERS || {};
     return table[tf] || table.M15 || { atrMult: 0.8, expiryMin: 45, label: tf || 'M15' };
   }
 
   function getPairSpecSafe(pair) {
     const sym = String(pair || 'XAUUSD').toUpperCase();
     const methods = global.LiamMethods || {};
+    if (methods.PAIR_SPECS && methods.PAIR_SPECS[sym]) {
+      return methods.PAIR_SPECS[sym];
+    }
     if (typeof methods.getPairSpec === 'function') {
       const spec = methods.getPairSpec(sym);
       if (spec) return spec;
@@ -309,9 +312,6 @@
     } catch (_) {}
   }
 
-  // =========================================================================
-  // NOTIFIKASI ANTI-KETINGGALAN (QUEUE + RETRY + COOLDOWN + HP + TELEGRAM)
-  // =========================================================================
   function loadNotifQueue() {
     try {
       const raw = localStorage.getItem(NOTIF_QUEUE_KEY);
@@ -428,9 +428,6 @@
     }
   }
 
-  // =========================================================================
-  // TOAST & MODAL HELPERS
-  // =========================================================================
   function showToast(message, tone = 'info') {
     const container = document.getElementById('toast-container');
     if (!container) return;
@@ -504,9 +501,6 @@
     }
   }
 
-  // =========================================================================
-  // THEME & TAB NAVIGATION
-  // =========================================================================
   function applyTheme() {
     const htmlEl = document.documentElement;
     const btn = document.getElementById('btn-theme-toggle');
@@ -571,9 +565,6 @@
     }
   }
 
-  // =========================================================================
-  // WIB CLOCK, SESSIONS, WEEKEND BTC & DAILY AUTO-RESET (05:00 WIB)
-  // =========================================================================
   function getWibContextSafe() {
     if (global.LiamMethods && typeof global.LiamMethods.getWibContext === 'function') {
       return global.LiamMethods.getWibContext();
@@ -689,9 +680,6 @@
     showToast(`Weekend BTC Mode: ${state.weekendBtcMode ? 'AKTIF' : 'NONAKTIF'}`, 'info');
   }
 
-  // =========================================================================
-  // ANTI-REVENGE COOLDOWN & HARD RISK LOCK (20 MENIT PASCA-SL)
-  // =========================================================================
   function triggerAntiRevengeCooldown(minutes = 20) {
     state.cooldownUntilMs = Date.now() + minutes * 60000;
     saveState();
@@ -762,9 +750,6 @@
     return { locked: false, reason: '' };
   }
 
-  // =========================================================================
-  // LIVE MARKET PRICE FEED + DATA INTEGRITY + KALIBRASI BROKER
-  // =========================================================================
   function getCalibratedPrice(pair) {
     const sym = String(pair || 'XAUUSD').toUpperCase();
     const rawNum = Number(state.prices[sym]);
@@ -956,6 +941,16 @@
       liveVerified = false;
     }
 
+    if (!liveVerified && global.LiamCandles && typeof global.LiamCandles.getCachedCandles === 'function') {
+      const pairsList = ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'];
+      for (const p of pairsList) {
+        const cObj = global.LiamCandles.getCachedCandles(p, 'M15', { allowStale: true });
+        if (cObj && Number(cObj.lastPrice) > 0 && (!Number.isFinite(Number(state.prices[p])) || Number(state.prices[p]) <= 0)) {
+          state.prices[p] = Number(cObj.lastPrice);
+        }
+      }
+    }
+
     if (liveVerified) {
       state.feedVerifiedLive = true;
       state.lastPriceSyncMs = fetchedAtMs;
@@ -995,14 +990,15 @@
     }
   }
 
-  // =========================================================================
-  // CANDLES & NEWS BRIDGE HELPERS FOR METHODS ENGINE + POLA N
-  // =========================================================================
   function readCandlesFromSource(bucket, sym, tf) {
     if (!bucket) return [];
     if (typeof bucket.getCandles === 'function') {
       const res = bucket.getCandles(sym, tf);
       if (Array.isArray(res) && res.length > 0) return res;
+    }
+    if (typeof bucket.getCachedCandles === 'function') {
+      const cached = bucket.getCachedCandles(sym, tf, { allowStale: true });
+      if (cached && Array.isArray(cached.candles) && cached.candles.length > 0) return cached.candles;
     }
     if (bucket.cache && typeof bucket.cache === 'object') {
       const keys = [`${sym}:${tf}`, `${sym}_${tf}`, `${sym}-${tf}`, `${sym}${tf}`];
@@ -1076,9 +1072,6 @@
     }
   }
 
-  // =========================================================================
-  // LIVE RUNNING TRACKER + MANUAL TP INPUT/HIT + SL->BE + CUT NOW
-  // =========================================================================
   function evaluateTradeLiveMetrics(item) {
     const pair = String(item.pair || 'XAUUSD').toUpperCase();
     const spec = getPairSpecSafe(pair);
@@ -1149,7 +1142,6 @@
                 : (lowSpan !== null && lowSpan <= tp1Px) || livePx <= tp1Px
         );
 
-        // Urutan ketat: SL -> TP3 -> TP2 -> TP1 (BE hanya manual)
         if (hitSl) {
           autoOutcome = 'SL';
           outcomePrice = slPx;
@@ -1437,9 +1429,6 @@
     showToast(`✂️ Posisi ${item.pair} ditutup @ ${item.exitPrice} (${pSign}${diffPips} pips)`, isProfit ? 'success' : 'warn');
   }
 
-  // =========================================================================
-  // NEWS LOCK WARNING (ON/OFF — PERINGATAN SAJA, TIDAK MEMBLOKIR SETUP)
-  // =========================================================================
   function toggleNewsLockWarning() {
     state.flags.newsLockWarning = !state.flags.newsLockWarning;
     saveState();
@@ -1479,9 +1468,6 @@
     }
   }
 
-  // =========================================================================
-  // BERANDA: CIRCUIT BREAKER, SOP CHECKLIST & PROP FIRM PORTFOLIO
-  // =========================================================================
   function getActiveAccount() {
     return state.accounts.find((a) => a.id === state.activeAccountId) || state.accounts[0];
   }
@@ -1866,9 +1852,6 @@
     }
   }
 
-  // =========================================================================
-  // NEWS ENGINE: KALENDER EKONOMI FULL, SCAN PELUANG, EKSEKUSI & TELEGRAM
-  // =========================================================================
   function setNewsPeriodFilter(period) {
     state.news.period = period;
     saveState();
@@ -2315,9 +2298,6 @@
     await dispatchTelegramMessage(msg, true);
   }
 
-  // =========================================================================
-  // SIGNALS ENGINE, GERBANG NO SETUP / WAIT, NEWS SNIPER & POI EDUCATION
-  // =========================================================================
   function canExecuteNewTrade() {
     if (!state.config.engineMasterActive) {
       showToast('Mesin sinyal sedang dijeda oleh Owner di tab Profil.', 'warn');
@@ -2370,7 +2350,7 @@
     state.signal.method = methodKey;
     saveState();
     recalculateAndRenderSignal(false);
-    const label = global.LiamMethods?.METHOD_CATALOG?.[methodKey]?.name || methodKey;
+    const label = global.LiamMethods?.METHOD_LABELS?.[methodKey] || global.LiamMethods?.METHOD_CATALOG?.[methodKey]?.name || methodKey;
     showToast(`Metode: ${label}`, 'info');
   }
 
@@ -2665,6 +2645,50 @@
     };
   }
 
+  function adaptEngineSignalToApp(rawSig, pair, tf, methodKey, sopScoreBonus) {
+    const methodShortMap = {
+      auto: 'AUTO',
+      n_pattern: 'POLA N',
+      judas: 'JUDAS',
+      smc_ob: 'SMC OB',
+      sweep: 'SWEEP',
+      silver_bullet: 'SILVER BULLET',
+      ote: 'FIB OTE'
+    };
+
+    const resolvedTf = String(rawSig.timeframe || rawSig.tf || tf).toUpperCase();
+    const resolvedMethod = String(rawSig.methodKey || methodKey || 'auto');
+    const shortTag = methodShortMap[rawSig.selectedMethodKey || resolvedMethod] || String(resolvedMethod).toUpperCase();
+    const baseScore = Number(rawSig.score) || 7.2;
+    const finalScore = Math.min(10, Number((baseScore + (Number(sopScoreBonus) || 0)).toFixed(1)));
+    const checklist = Array.isArray(rawSig.checklist) ? rawSig.checklist.slice() : [];
+
+    const eduListHtml = checklist.length > 0
+      ? `<ul class="list-disc pl-4 space-y-1">${checklist.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>`
+      : `<p>${escapeHtml(rawSig.trigger || 'Struktur ICT/SMC & Pola N terkonfirmasi.')}</p>`;
+
+    return {
+      ...rawSig,
+      status: 'SIGNAL',
+      engineStatus: 'SIGNAL',
+      pair,
+      timeframe: resolvedTf,
+      methodKey: resolvedMethod,
+      methodLabel: rawSig.methodLabel || `${shortTag} (${resolvedTf})`,
+      methodShortTag: shortTag,
+      orderType: rawSig.orderType || (rawSig.direction === 'SELL' ? 'SELL LIMIT' : 'BUY LIMIT'),
+      score: finalScore,
+      zoneRangeFormatted: rawSig.zoneRangeFormatted || rawSig.zoneRangeFmt || `${rawSig.entryFmt} – ${rawSig.entryFmt}`,
+      entryNote: rawSig.entryNote || (rawSig.trigger ? `Trigger: ${rawSig.trigger}` : `Zona POI ${resolvedTf}`),
+      slReason: rawSig.slReason || rawSig.invalidation || `Batas invalidasi ${resolvedTf}`,
+      tp1Reason: rawSig.tp1Reason || rawSig.tp1Label || 'Target Likuiditas TP1',
+      tp2Reason: rawSig.tp2Reason || rawSig.tp2Label || 'Target Likuiditas TP2',
+      tp3Reason: rawSig.tp3Reason || rawSig.tp3Label || 'Target Likuiditas TP3',
+      poiSummary: rawSig.poiSummary || (checklist.length > 0 ? checklist.join(' • ') : `${shortTag} terkonfirmasi pada ${pair} ${resolvedTf}`),
+      educationHtml: rawSig.educationHtml || eduListHtml
+    };
+  }
+
   function computePositionSizeSafe(acc, sig) {
     const spec = getPairSpecSafe(sig.pair);
     const equity = Number(acc && (acc.equity !== undefined ? acc.equity : acc.balance)) || 1000;
@@ -2767,11 +2791,15 @@
           sopScoreBonus: sop.scoreBonus
         });
 
-        if (rawSig && rawSig.status === 'SIGNAL' && rawSig.entryFmt && rawSig.entryFmt !== '--') {
-          sig = {
-            ...rawSig,
-            engineStatus: 'SIGNAL'
-          };
+        const isEngineValid = Boolean(
+          rawSig &&
+          (rawSig.status === 'SIGNAL' || rawSig.status === 'VALID' || rawSig.valid === true) &&
+          rawSig.entryFmt &&
+          rawSig.entryFmt !== '--'
+        );
+
+        if (isEngineValid) {
+          sig = adaptEngineSignalToApp(rawSig, pair, tf, methodKey, sop.scoreBonus);
         } else if (rawSig) {
           sig = buildBlockedEngineState(
             pair,
@@ -3166,9 +3194,6 @@
     }
   }
 
-  // =========================================================================
-  // PERFORMANCE RECAP, AI TRADE REVIEW, JOURNAL LOGS & CSV EXPORT
-  // =========================================================================
   function setRecapPeriod(period) {
     state.recapPeriod = period;
     saveState();
@@ -3525,9 +3550,6 @@
     showToast('File Jurnal (.CSV) berhasil diunduh!', 'success');
   }
 
-  // =========================================================================
-  // CHART TAB: TRADINGVIEW RADAR + 4-TF SCREENING + STRATEGY LAB
-  // =========================================================================
   const TV_SYMBOL_MAP = {
     XAUUSD: 'OANDA:XAUUSD',
     US100: 'CAPITALCOM:US100',
@@ -3695,9 +3717,6 @@
     showToast('Audit Strategy Lab selesai!', 'success');
   }
 
-  // =========================================================================
-  // PROFIL: SUPER ADMIN, SUPABASE 2-WAY SYNC, BACKUP/RESTORE, PUSH & TELEGRAM
-  // =========================================================================
   function populateProfileInputs() {
     const bInput = document.getElementById('owner-broadcast-input');
     if (bInput) bInput.value = state.broadcastMessage || '';
@@ -3793,6 +3812,10 @@
     state.config.tgAutoSignal = Boolean(document.getElementById('cfg-tg-auto-signal')?.checked);
     state.config.tgAutoNews = Boolean(document.getElementById('cfg-tg-auto-news')?.checked);
     state.config.tgAutoResult = Boolean(document.getElementById('cfg-tg-auto-result')?.checked);
+
+    if (state.config.tdApiKey && global.LiamCandles && typeof global.LiamCandles.setTwelveDataApiKey === 'function') {
+      global.LiamCandles.setTwelveDataApiKey(state.config.tdApiKey);
+    }
 
     saveState();
     showToast('Semua pengaturan API, Supabase & Telegram disimpan!', 'success');
@@ -4043,8 +4066,8 @@
     return `${String(wib.getHours()).padStart(2, '0')}:${String(wib.getMinutes()).padStart(2, '0')} WIB`;
   }
 
-  // Expose internal state bridge for intelligence-upgrade.js & Pola N modules
   global.__LIAM_TERMINAL_BRIDGE__ = {
+    version: '3.2.0',
     getState: () => state,
     getCalibratedPrice,
     getPairSpecSafe,
