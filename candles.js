@@ -11,26 +11,82 @@
   const LEGACY_CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
   // TTL hemat kuota TwelveData: candle baru hanya terbentuk tiap batas TF,
   // jadi cache lebih lama tidak mengurangi kejujuran data.
+  const ALL_TIMEFRAMES = ['M1', 'M3', 'M5', 'M10', 'M15', 'M30', 'H1', 'H2',
+    'H4', 'H12', 'D1', 'W1', 'MN1', '1Y'];
+  // TTL hemat kuota: hanya TF yang dipilih yang diambil; TF besar cache lama.
   const DEFAULT_TTL_MS = {
-    M5: 60 * 1000,
-    M15: 2 * 60 * 1000,
-    H1: 10 * 60 * 1000,
-    H4: 30 * 60 * 1000
+    M1: 45 * 1000, M3: 60 * 1000, M5: 60 * 1000, M10: 90 * 1000,
+    M15: 2 * 60 * 1000, M30: 3 * 60 * 1000, H1: 10 * 60 * 1000,
+    H2: 15 * 60 * 1000, H4: 30 * 60 * 1000, H12: 60 * 60 * 1000,
+    D1: 2 * 3600 * 1000, W1: 6 * 3600 * 1000,
+    MN1: 12 * 3600 * 1000, '1Y': 24 * 3600 * 1000
   };
-
+  const TF_MS = {
+    M1: 60000, M3: 180000, M5: 300000, M10: 600000, M15: 900000,
+    M30: 1800000, H1: 3600000, H2: 7200000, H4: 14400000,
+    H12: 43200000, D1: 86400000, W1: 604800000, MN1: 2592000000,
+    '1Y': 31536000000
+  };
+  // Binance mendukung hampir semua; M10 & 1Y diagregasi jujur dari TF kecil.
   const TF_TO_BINANCE = {
-    M5: '5m',
-    M15: '15m',
-    H1: '1h',
-    H4: '4h'
+    M1: '1m', M3: '3m', M5: '5m', M15: '15m', M30: '30m',
+    H1: '1h', H2: '2h', H4: '4h', H12: '12h', D1: '1d', W1: '1w',
+    MN1: '1M'
   };
-
+  // TwelveData: 1/5/15/30min, 1h/2h/4h, 1day/1week/1month.
+  // M3/M10/H12/1Y tidak ada langsung -> agregasi dari candle lebih kecil.
   const TF_TO_TWELVEDATA = {
-    M5: '5min',
-    M15: '15min',
-    H1: '1h',
-    H4: '4h'
+    M1: '1min', M5: '5min', M15: '15min', M30: '30min',
+    H1: '1h', H2: '2h', H4: '4h', D1: '1day', W1: '1week',
+    MN1: '1month'
   };
+  const TF_AGGREGATE = {
+    binance: { M10: { base: 'M5', factor: 2 }, '1Y': { base: 'MN1', factor: 12 } },
+    twelvedata: {
+      M3: { base: 'M1', factor: 3 }, M10: { base: 'M5', factor: 2 },
+      H12: { base: 'H4', factor: 3 }, '1Y': { base: 'MN1', factor: 12 }
+    }
+  };
+  function timeframeSupport(pair, tf) {
+    const p = normalizePair(pair);
+    const t = normalizeTimeframe(tf);
+    const src = p === 'BTCUSDT' ? 'binance' : 'twelvedata';
+    const direct = src === 'binance' ? TF_TO_BINANCE[t] : TF_TO_TWELVEDATA[t];
+    if (direct) return { mode: 'direct', source: src, interval: direct };
+    const agg = TF_AGGREGATE[src][t];
+    if (agg) return { mode: 'aggregate', source: src, base: agg.base, factor: agg.factor };
+    return { mode: 'unavailable', source: src };
+  }
+  // Agregasi OHLCV ke bucket sejajar epoch UTC (1Y per tahun kalender UTC).
+  function aggregateCandles(candles, targetTf) {
+    const tf = normalizeTimeframe(targetTf);
+    const bucketMs = TF_MS[tf];
+    const buckets = new Map();
+    normalizeCandles(candles).forEach((c) => {
+      let key;
+      if (tf === '1Y') {
+        key = Date.UTC(new Date(c.ts).getUTCFullYear(), 0, 1);
+      } else if (tf === 'MN1') {
+        const d = new Date(c.ts);
+        key = Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
+      } else {
+        key = Math.floor(c.ts / bucketMs) * bucketMs;
+      }
+      const cur = buckets.get(key);
+      if (!cur) {
+        buckets.set(key, {
+          ts: key, timestampMs: key, open: c.open, high: c.high,
+          low: c.low, close: c.close, volume: c.volume || 0
+        });
+      } else {
+        cur.high = Math.max(cur.high, c.high);
+        cur.low = Math.min(cur.low, c.low);
+        cur.close = c.close;
+        cur.volume += c.volume || 0;
+      }
+    });
+    return [...buckets.values()].sort((a, b) => a.ts - b.ts);
+  }
 
   const memoryCache = new Map();
   const inFlightRequests = new Map();
@@ -45,8 +101,12 @@
   }
 
   function normalizeTimeframe(tf) {
-    const clean = String(tf || 'M15').trim().toUpperCase();
-    return TF_TO_BINANCE[clean] ? clean : 'M15';
+    let clean = String(tf || 'M15').trim().toUpperCase();
+    if (clean === 'MN' || clean === 'M' || clean === '1M') clean = 'MN1';
+    if (clean === 'Y1' || clean === '1Y' || clean === 'Y') clean = '1Y';
+    if (clean === 'D' || clean === '1D') clean = 'D1';
+    if (clean === 'W' || clean === '1W') clean = 'W1';
+    return ALL_TIMEFRAMES.includes(clean) ? clean : 'M15';
   }
 
   function toTwelveDataSymbol(pair) {
@@ -347,6 +407,35 @@
       if (cached) return cached;
     }
 
+    const support = timeframeSupport(p, tf);
+    if (support.mode === 'aggregate') {
+      const baseLimit = Math.min(500, Math.max(60, limit * support.factor));
+      const baseRes = await fetchCandles(p, support.base, {
+        ...opts, limit: baseLimit
+      });
+      const aggregated = aggregateCandles(baseRes.candles || [], tf).slice(-limit);
+      if (aggregated.length > 0) {
+        const saved = saveCachedCandles(p, tf, aggregated,
+          `${baseRes.source || support.source}-agg-${support.base}`);
+        if (saved) return { ...saved, aggregatedFrom: support.base };
+      }
+      const staleAgg = getCachedCandles(p, tf, { allowStale: true });
+      if (staleAgg) return { ...staleAgg, staleFallback: true, aggregatedFrom: support.base };
+      return {
+        pair: p, timeframe: tf, candles: [], lastPrice: null,
+        lastCandleTs: null, fetchedAt: null, isFresh: false, fromCache: false,
+        source: support.source, aggregatedFrom: support.base,
+        error: baseRes.error || `Candle ${tf} hasil agregasi ${support.base} kosong`
+      };
+    }
+    if (support.mode === 'unavailable') {
+      return {
+        pair: p, timeframe: tf, candles: [], lastPrice: null,
+        lastCandleTs: null, fetchedAt: null, isFresh: false, fromCache: false,
+        source: support.source, error: `Timeframe ${tf} tidak tersedia dari sumber data`
+      };
+    }
+
     const reqKey = `${p}_${tf}_${limit}`;
     if (inFlightRequests.has(reqKey)) {
       return inFlightRequests.get(reqKey);
@@ -483,8 +572,11 @@
   } catch (_) {}
 
   global.LiamCandles = {
-    version: '3.2.0',
+    version: '4.8.0',
+    ALL_TIMEFRAMES,
     DEFAULT_TTL_MS,
+    timeframeSupport,
+    aggregateCandles,
     normalizePair,
     normalizeTimeframe,
     toTwelveDataSymbol,
