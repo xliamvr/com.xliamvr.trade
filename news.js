@@ -649,6 +649,235 @@
       confidence: ctx.bias.confidence };
   }
 
+
+  // ===== Potensi spike + rantai keterkaitan + reaksi harga =====
+  // Riset volatilitas rilis (range jam pertama vs jam normal, emas):
+  // FOMC ~4,8x, NFP ~2,9-3,7x, CPI ~2,2-2,9x, PPI ~1,8x, claims ~1,6x,
+  // retail sales ~1,5x, GDP ~1,2x (studi xauusdglobal, xaucloud, keelcharts,
+  // kairotick 2024-2026). Angka persen di bawah adalah estimasi mentah
+  // peluang range 30 menit setelah rilis melewati 1x ATR M15 — patokan
+  // kasar untuk kewaspadaan, BUKAN probabilitas terkalibrasi dan bukan arah.
+  const SPIKE_BASE = {
+    fomc_rate: 85, nfp: 82, unemployment_rate: 80, core_cpi: 78, cpi: 76,
+    core_pce: 68, pce: 62, fomc_minutes: 58, speech: 52, ppi: 50,
+    avg_earnings: 55, jolts: 48, ism_manufacturing: 48, ism_services: 48,
+    retail_sales: 46, adp: 44, jobless_claims: 44, gdp: 42, michigan: 42,
+    consumer_confidence: 40, eci: 40, durable_goods: 38, employment_change: 55,
+    personal_spending: 40, building_permits: 32, housing_starts: 32,
+    home_sales: 30, industrial_production: 32, factory_orders: 30,
+    trade_balance: 28, import_prices: 30, inflation_expectations: 45,
+    current_account: 25, crude_inventories: 35, pmi: 45
+  };
+  const SPIKE_TYPICAL = {
+    fomc_rate: 'studi: range jam pertama emas median ~4,8x jam normal',
+    nfp: 'studi: range jam pertama emas median ~2,9-3,7x jam normal',
+    unemployment_rate: 'rilis bersamaan NFP; reaksi mirip laporan tenaga kerja',
+    core_cpi: 'studi: range jam pertama emas median ~2,2-2,9x jam normal',
+    cpi: 'studi: range jam pertama emas median ~2,2-2,9x jam normal',
+    ppi: 'studi: volatilitas emas ~1,8x jam sebelum rilis, jauh di bawah CPI/NFP',
+    fomc_minutes: 'studi: range jam pertama ~2,1x jam normal',
+    jobless_claims: 'studi: range jam pertama ~1,6x jam normal',
+    retail_sales: 'studi: range jam pertama ~1,5x jam normal',
+    gdp: 'studi: range jam pertama ~1,2x jam normal, sering berbalik arah'
+  };
+
+  function estimateSpikePotential(evt, allEvents, opts) {
+    if (!evt) return null;
+    const o = opts || {};
+    const guide = getIndicatorGuide(evt.title);
+    const nums = evtNums(evt);
+    const drivers = [];
+    let pct = SPIKE_BASE[guide.key];
+    if (pct === undefined) {
+      pct = evt.impact === 'high' ? 45 : 25;
+      drivers.push('Indikator tidak ada di tabel kelas volatilitas: memakai patokan umum menurut tingkat dampaknya.');
+    } else {
+      drivers.push(`Kelas indikator ${guide.label}: patokan awal sekitar ${pct}% (${SPIKE_TYPICAL[guide.key] || 'kelas volatilitas menurut riset rilis sejenis'}).`);
+    }
+    if (evt.impact !== 'high') { pct -= 12; drivers.push('Dampak medium: dikurangi 12 poin dari patokan kelasnya.'); }
+    // Selisih forecast-previous besar = pasar mengharapkan perubahan besar,
+    // ruang kejutan dan reposisi lebih lebar.
+    if (nums.forecast !== null && nums.previous !== null && nums.forecast !== nums.previous) {
+      const scale = Math.max(Math.abs(nums.previous), Math.abs(nums.forecast), 0.0001);
+      const rel = Math.abs(nums.forecast - nums.previous) / scale;
+      if (rel >= 0.25) { pct += 6; drivers.push('Prakiraan jauh dari sebelumnya: pasar mengharapkan perubahan besar, ruang reposisi lebar (+6).'); }
+      else if (rel >= 0.08) { pct += 3; drivers.push('Prakiraan cukup jauh dari sebelumnya (+3).'); }
+    } else if (nums.forecast === null) {
+      pct -= 4; drivers.push('Tidak ada prakiraan numerik: patokan diturunkan karena kejutan sulit diukur (-4).');
+    }
+    // Sesi rilis (WIB): tumpang tindih London-New York paling likuid.
+    const ts = eventTsMs(evt);
+    if (ts) {
+      const wibHour = new Date(ts + 7 * 3600 * 1000).getUTCHours();
+      if (wibHour >= 19 && wibHour <= 23) { pct += 4; drivers.push('Rilis di jam tumpang tindih London-New York yang likuid (+4).'); }
+      else if (wibHour >= 2 && wibHour <= 6) { pct -= 6; drivers.push('Rilis di jam sepi dini hari WIB: gerakan awal bisa lebih tipis/berisik (-6).'); }
+    }
+    // Konteks faktor: faktor searah yang menumpuk membuat pasar sensitif.
+    if (evt.impact === 'high' && Array.isArray(allEvents)) {
+      const ctx = analyzeNewsContext(evt, allEvents);
+      if (ctx && ctx.bias) { pct += 3; drivers.push('Konteks data sebelumnya condong satu arah: pasar sensitif terhadap kejutan yang membalik bias (+3).'); }
+    }
+    // Sudah rilis: kejutan nyata menggantikan estimasi.
+    let realized = null;
+    if (nums.actual !== null && nums.forecast !== null && nums.actual !== nums.forecast) {
+      const scale = Math.max(Math.abs(nums.forecast), Math.abs(nums.previous || 0), 0.0001);
+      const rel = Math.abs(nums.actual - nums.forecast) / scale;
+      realized = rel >= 0.1 ? 'kejutan besar' : rel >= 0.02 ? 'kejutan sedang' : 'kejutan kecil';
+      drivers.push(`Sudah rilis dengan ${realized} vs prakiraan: angka persen di bawah adalah patokan sebelum rilis, reaksi nyatanya diukur terpisah dari candle.`);
+    }
+    pct = Math.max(5, Math.min(95, Math.round(pct)));
+    const lo = Math.max(0, pct - 10), hi = Math.min(100, pct + 10);
+    const category = pct >= 75 ? 'Sangat Tinggi' : pct >= 55 ? 'Tinggi' : pct >= 35 ? 'Sedang' : 'Rendah';
+    return {
+      pct, rangeText: `±${lo}-${hi}%`, category, drivers, realized,
+      atrM15: Number.isFinite(o.atrM15) && o.atrM15 > 0 ? o.atrM15 : null,
+      definition: 'Potensi spike = estimasi mentah peluang range harga 30 menit setelah rilis melewati 1x ATR M15 (gerakan besar dua arah). Ini patokan kewaspadaan dari kelas indikator + konteks, bukan probabilitas terkalibrasi, bukan arah buy/sell, dan bukan sinyal entry. Arah tetap dibaca dari skenario aktual vs prakiraan + konfirmasi candle.'
+    };
+  }
+
+  // Rantai sebab antar-rilis: upstream memengaruhi event ini, downstream
+  // dipengaruhi event ini. Penjelasan satu kalimat tiap kaitan.
+  const NEWS_CHAINS = {
+    ppi: { up: [['import_prices', 'Harga impor naik menekan biaya produsen.'], ['crude_inventories', 'Harga energi menggerakkan biaya produksi.']],
+      down: [['cpi', 'Biaya produsen yang naik sering menular ke harga konsumen.'], ['core_pce', 'Tekanan harga di hulu bisa sampai ke inflasi favorit Fed.'], ['fomc_rate', 'Inflasi hulu yang panas membuat Fed sulit memangkas bunga.']] },
+    cpi: { up: [['ppi', 'PPI adalah petunjuk awal tekanan harga sebelum ke konsumen.'], ['avg_earnings', 'Upah naik mendorong inflasi jasa.'], ['import_prices', 'Harga impor menular ke harga barang konsumen.']],
+      down: [['core_pce', 'CPI memberi gambaran awal PCE yang dirilis sesudahnya.'], ['fomc_rate', 'CPI adalah masukan utama keputusan suku bunga Fed.'], ['michigan', 'Inflasi nyata memengaruhi ekspektasi inflasi konsumen.']] },
+    core_cpi: { up: [['ppi', 'Tekanan harga produsen mendahului inflasi inti konsumen.'], ['avg_earnings', 'Upah adalah pendorong inflasi jasa inti.']],
+      down: [['core_pce', 'Core CPI memberi gambaran awal Core PCE.'], ['fomc_rate', 'Inflasi inti menentukan seberapa lama bunga ditahan tinggi.']] },
+    pce: { up: [['cpi', 'CPI rilis lebih dulu dan berkorelasi dengan PCE.'], ['personal_spending', 'Belanja pribadi dirilis bersamaan dan membaca konsumsi.']],
+      down: [['fomc_rate', 'PCE adalah ukuran inflasi target Fed 2%.']] },
+    core_pce: { up: [['core_cpi', 'Core CPI memberi gambaran awal Core PCE.'], ['ppi', 'Tekanan hulu bisa menular ke inflasi inti.']],
+      down: [['fomc_rate', 'Core PCE adalah patokan utama jalur suku bunga Fed.']] },
+    jobless_claims: { up: [['jolts', 'Lowongan menyusut biasanya mendahului PHK naik.'], ['adp', 'ADP memberi gambaran awal tenaga kerja swasta.']],
+      down: [['nfp', 'Klaim mingguan adalah petunjuk tercepat sebelum NFP bulanan.'], ['unemployment_rate', 'PHK naik akhirnya mengangkat tingkat pengangguran.'], ['fomc_rate', 'Tenaga kerja melemah membuka peluang pemangkasan bunga.']] },
+    nfp: { up: [['jobless_claims', 'Klaim mingguan membaca PHK sebelum NFP.'], ['adp', 'ADP adalah pemanasan swasta sebelum NFP resmi.'], ['jolts', 'Lowongan banyak biasanya berarti perekrutan kuat.']],
+      down: [['unemployment_rate', 'Dirilis bersamaan; keduanya membaca pasar kerja yang sama.'], ['avg_earnings', 'Upah dalam laporan yang sama membaca tekanan inflasi.'], ['fomc_rate', 'NFP adalah masukan terbesar Fed selain inflasi.'], ['retail_sales', 'Pekerjaan kuat menopang belanja konsumen.']] },
+    unemployment_rate: { up: [['nfp', 'Perekrutan lemah mengangkat pengangguran.'], ['jobless_claims', 'PHK mingguan mendahului pengangguran bulanan.']],
+      down: [['fomc_rate', 'Pengangguran naik membuka peluang pemangkasan bunga.'], ['consumer_confidence', 'Pasar kerja lemah menekan keyakinan konsumen.']] },
+    retail_sales: { up: [['nfp', 'Pekerjaan dan upah menentukan daya beli.'], ['consumer_confidence', 'Keyakinan konsumen mendahului belanja nyata.'], ['michigan', 'Sentimen Michigan membaca rencana belanja.']],
+      down: [['gdp', 'Konsumsi adalah sekitar dua pertiga GDP.'], ['pce', 'Belanja ritel sejalan dengan konsumsi PCE.'], ['fomc_rate', 'Konsumsi kuat membuat Fed tidak buru-buru memangkas bunga.']] },
+    gdp: { up: [['retail_sales', 'Konsumsi adalah komponen terbesar GDP.'], ['industrial_production', 'Produksi membaca sisi penawaran ekonomi.'], ['trade_balance', 'Ekspor-impor masuk hitungan GDP.'], ['durable_goods', 'Pesanan barang modal membaca investasi.']],
+      down: [['fomc_rate', 'Pertumbuhan menentukan ruang gerak kebijakan bunga.'], ['consumer_confidence', 'Pertumbuhan lemah menekan keyakinan.']] },
+    fomc_rate: { up: [['core_pce', 'Inflasi favorit Fed adalah masukan utama keputusan.'], ['cpi', 'CPI membaca inflasi konsumen terkini.'], ['nfp', 'Tenaga kerja adalah mandat kedua Fed.'], ['unemployment_rate', 'Pengangguran membaca kelonggaran pasar kerja.']],
+      down: [['speech', 'Pidato sesudah keputusan menjelaskan jalur berikutnya.'], ['fomc_minutes', 'Notulen membuka perdebatan di balik keputusan.'], ['building_permits', 'Suku bunga memengaruhi perumahan lebih dulu.'], ['housing_starts', 'KPR mahal menekan pembangunan rumah.']] },
+    fomc_minutes: { up: [['fomc_rate', 'Notulen adalah catatan keputusan sebelumnya.']],
+      down: [['speech', 'Pidato pejabat menegaskan atau melunakkan nada notulen.'], ['fomc_rate', 'Nada notulen membentuk ekspektasi keputusan berikutnya.']] },
+    ism_manufacturing: { up: [['durable_goods', 'Pesanan barang tahan lama mendahului aktivitas pabrik.'], ['factory_orders', 'Pesanan pabrik membaca permintaan manufaktur.']],
+      down: [['industrial_production', 'PMI survei mendahului output produksi nyata.'], ['gdp', 'Manufaktur menyumbang pertumbuhan kuartalan.'], ['ppi', 'Sub-indeks harga PMI memberi sinyal inflasi produsen.']] },
+    ism_services: { up: [['consumer_confidence', 'Keyakinan konsumen menopang sektor jasa.'], ['retail_sales', 'Belanja membaca permintaan jasa/konsumen.']],
+      down: [['gdp', 'Jasa adalah bagian terbesar ekonomi.'], ['nfp', 'Jasa adalah penyerap tenaga kerja terbesar.']] },
+    building_permits: { up: [['fomc_rate', 'Suku bunga KPR menentukan permintaan rumah.'], ['michigan', 'Sentimen konsumen memengaruhi pembelian rumah.']],
+      down: [['housing_starts', 'Izin yang terbit menjadi rumah yang mulai dibangun.'], ['home_sales', 'Pasokan rumah baru memengaruhi penjualan.'], ['gdp', 'Konstruksi perumahan masuk investasi GDP.']] },
+    housing_starts: { up: [['building_permits', 'Izin mendahului pembangunan.'], ['fomc_rate', 'Bunga KPR menentukan kelayakan proyek.']],
+      down: [['gdp', 'Konstruksi menyumbang investasi.'], ['retail_sales', 'Rumah baru mendorong belanja perabot.']] },
+    adp: { up: [['jobless_claims', 'PHK mingguan membaca arah tenaga kerja.'], ['jolts', 'Lowongan membaca permintaan pekerja.']],
+      down: [['nfp', 'ADP adalah pemanasan sebelum NFP resmi.']] },
+    jolts: { up: [['ism_services', 'Aktivitas jasa menentukan kebutuhan pekerja.']],
+      down: [['nfp', 'Lowongan banyak biasanya berarti perekrutan kuat.'], ['avg_earnings', 'Perusahaan berebut pekerja mendorong upah.'], ['jobless_claims', 'Lowongan menyusut mendahului PHK.']] },
+    avg_earnings: { up: [['nfp', 'Perekrutan ketat mendorong upah.'], ['jolts', 'Lowongan banyak membuat perusahaan menaikkan tawaran.']],
+      down: [['cpi', 'Upah naik mendorong inflasi jasa.'], ['core_pce', 'Biaya tenaga kerja menular ke inflasi inti.'], ['fomc_rate', 'Upah panas membuat Fed waspada.']] },
+    consumer_confidence: { up: [['nfp', 'Pekerjaan aman membuat konsumen percaya diri.'], ['cpi', 'Inflasi tinggi menggerus keyakinan.']],
+      down: [['retail_sales', 'Keyakinan mendahului belanja nyata.'], ['gdp', 'Konsumsi adalah mesin GDP.']] },
+    michigan: { up: [['cpi', 'Inflasi nyata membentuk ekspektasi konsumen.'], ['crude_inventories', 'Harga bensin sangat memengaruhi sentimen.']],
+      down: [['retail_sales', 'Sentimen mendahului belanja.'], ['fomc_rate', 'Ekspektasi inflasi Michigan diawasi Fed.']] },
+    durable_goods: { up: [['ism_manufacturing', 'Aktivitas pabrik menentukan pesanan.']],
+      down: [['factory_orders', 'Pesanan tahan lama adalah bagian factory orders.'], ['gdp', 'Investasi peralatan masuk GDP.'], ['industrial_production', 'Pesanan menjadi produksi.']] },
+    personal_spending: { up: [['retail_sales', 'Belanja ritel adalah bagian konsumsi.'], ['avg_earnings', 'Upah menentukan daya beli.']],
+      down: [['pce', 'Dirilis bersamaan dengan PCE.'], ['gdp', 'Konsumsi adalah komponen terbesar GDP.']] },
+    speech: { up: [['fomc_rate', 'Pidato menjelaskan keputusan dan jalur bunga.'], ['cpi', 'Data inflasi terakhir membentuk nada pidato.'], ['nfp', 'Data tenaga kerja terakhir membentuk nada pidato.']],
+      down: [['fomc_rate', 'Nada pidato membentuk ekspektasi keputusan berikutnya.']] }
+  };
+  const GUIDE_LABEL_BY_KEY = {};
+  for (const g of INDICATOR_GUIDE) GUIDE_LABEL_BY_KEY[g.key] = g.label;
+
+  function analyzeNewsChain(evt, allEvents) {
+    if (!evt) return null;
+    const guide = getIndicatorGuide(evt.title);
+    const chain = NEWS_CHAINS[guide.key];
+    const ccy = String(evt.currency || 'USD').toUpperCase();
+    const events = Array.isArray(allEvents) ? allEvents : buildDynamicEconomicEvents();
+    const evtTs = eventTsMs(evt);
+    const findEvent = (key, before) => {
+      const matches = events.filter((e) => e.id !== evt.id
+        && String(e.currency || '').toUpperCase() === ccy
+        && getIndicatorGuide(e.title).key === key
+        && eventTsMs(e) !== null && evtTs !== null
+        && (before ? eventTsMs(e) < evtTs : eventTsMs(e) > evtTs))
+        .sort((a, b) => before ? eventTsMs(b) - eventTsMs(a) : eventTsMs(a) - eventTsMs(b));
+      return matches[0] || null;
+    };
+    const build = (list, before) => (list || []).map(([key, why]) => {
+      const found = findEvent(key, before);
+      return { key, label: GUIDE_LABEL_BY_KEY[key] || key, why,
+        event: found ? { id: found.id, title: found.title, dateStr: found.dateStr,
+          timeWib: found.timeWib, actual: found.actual, forecast: found.forecast,
+          previous: found.previous, released: evtNums(found).actual !== null } : null,
+        note: found ? null : 'Tidak ada di kalender 2 minggu ini — disebut sebagai kaitan saja, tanggal/nilainya tidak dikarang.' };
+    });
+    if (!chain) {
+      return { known: false, upstream: [], downstream: [],
+        text: 'Rantai keterkaitan indikator ini belum dipetakan di LiamvTrade, jadi tidak ditebak. Baca konteks faktornya saja.' };
+    }
+    return { known: true, upstream: build(chain.up, true), downstream: build(chain.down, false),
+      text: 'News saling terikat: data sebelumnya membentuk ekspektasi untuk rilis ini, dan hasil rilis ini membentuk ekspektasi rilis berikutnya. Tanggal/nilai hanya ditampilkan bila event-nya ada di kalender 2 minggu.' };
+  }
+
+  // Hitung mundur rilis (teks jujur dari timestamp event).
+  function newsCountdownText(evt, nowMs) {
+    const ts = eventTsMs(evt);
+    if (!ts) return 'Waktu rilis tentatif — hitung mundur tidak tersedia.';
+    const diffMin = Math.round((ts - (nowMs || Date.now())) / 60000);
+    if (diffMin > 0) {
+      const d = Math.floor(diffMin / 1440), h = Math.floor((diffMin % 1440) / 60), m = diffMin % 60;
+      return `Rilis dalam ${d ? d + ' hari ' : ''}${h ? h + ' jam ' : ''}${m} menit. News lock mulai 30 menit sebelum rilis.`;
+    }
+    if (diffMin >= -30) return `Sedang di jendela rilis (${Math.abs(diffMin)} menit lalu) — news lock aktif, spread bisa melebar.`;
+    return `Sudah rilis ${Math.abs(diffMin) >= 1440 ? Math.floor(Math.abs(diffMin) / 1440) + ' hari' : Math.abs(diffMin) >= 60 ? Math.floor(Math.abs(diffMin) / 60) + ' jam' : Math.abs(diffMin) + ' menit'} lalu.`;
+  }
+
+  // Reaksi harga nyata setelah rilis, diukur dari candle aplikasi (M15).
+  // Jujur null bila candle tidak menutupi jendela rilis.
+  function measureNewsReaction(evt, candles) {
+    const ts = eventTsMs(evt);
+    if (!ts) return { available: false, reason: 'Waktu rilis tentatif, reaksi tidak bisa diukur.' };
+    const list = (Array.isArray(candles) ? candles : [])
+      .map((c) => ({ ts: Number(c.ts != null ? c.ts : (c.timestampMs != null ? c.timestampMs : c.time)),
+        open: Number(c.open), high: Number(c.high), low: Number(c.low), close: Number(c.close) }))
+      .filter((c) => Number.isFinite(c.ts) && c.ts > 1e12 && Number.isFinite(c.close))
+      .sort((a, b) => a.ts - b.ts);
+    const pre = [...list].reverse().find((c) => c.ts < ts);
+    if (!pre) return { available: false, reason: 'Candle sebelum rilis tidak tersedia di aplikasi — reaksi tidak dikarang.' };
+    // ATR M15 sebelum rilis (14 candle).
+    const before = list.filter((c) => c.ts < ts).slice(-15);
+    let atr = null;
+    if (before.length >= 5) {
+      const trs = [];
+      for (let i = 1; i < before.length; i++) {
+        trs.push(Math.max(before[i].high - before[i].low,
+          Math.abs(before[i].high - before[i - 1].close),
+          Math.abs(before[i].low - before[i - 1].close)));
+      }
+      atr = trs.reduce((a, b) => a + b, 0) / trs.length;
+    }
+    const windowStats = (minutes) => {
+      const win = list.filter((c) => c.ts >= ts - 15 * 60000 && c.ts < ts + minutes * 60000);
+      const after = list.filter((c) => c.ts >= ts && c.ts < ts + minutes * 60000);
+      if (!after.length) return null;
+      const hi = Math.max(...win.map((c) => c.high)), lo = Math.min(...win.map((c) => c.low));
+      const endClose = after[after.length - 1].close;
+      return { range: hi - lo, move: endClose - pre.close,
+        rangeAtr: atr ? (hi - lo) / atr : null, moveAtr: atr ? (endClose - pre.close) / atr : null };
+    };
+    const m15 = windowStats(15), m30 = windowStats(30);
+    if (!m15 && !m30) return { available: false, reason: 'Candle sesudah rilis belum tersedia di aplikasi — reaksi belum bisa diukur.' };
+    const fmt = (x) => x === null || x === undefined ? '--' : String(Math.round(x * 100) / 100).replace('.', ',');
+    const describe = (label, st) => st
+      ? `${label}: range ${fmt(st.range)}${st.rangeAtr !== null ? ` (${fmt(st.rangeAtr)}x ATR M15)` : ''}, harga ${st.move >= 0 ? 'naik' : 'turun'} ${fmt(Math.abs(st.move))} dari sebelum rilis${st.moveAtr !== null ? ` (${fmt(Math.abs(st.moveAtr))}x ATR)` : ''}.`
+      : `${label}: data candle belum menutupi jendela ini.`;
+    return { available: true, atr, preClose: pre.close, m15, m30,
+      text: `${describe('15 menit pertama', m15)} ${describe('30 menit pertama', m30)} Diukur dari candle M15 aplikasi; gerakan pertama sering berbalik, ini catatan reaksi, bukan sinyal.` };
+  }
+
   // ===== Analisa headline wire (kata kunci, indikasi bukan sinyal) =====
   const WIRE_RULES = [
     { re: /ceasefire|gencatan senjata|peace deal|de-?escalat|truce/, tag: 'RISK-ON',
@@ -1059,6 +1288,10 @@
     analyzeNewsContext,
     newsContextBadge,
     analyzeWireHeadline,
-    pairTendencies
+    pairTendencies,
+    estimateSpikePotential,
+    analyzeNewsChain,
+    newsCountdownText,
+    measureNewsReaction
   };
 })(window);
