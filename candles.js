@@ -143,9 +143,15 @@
         close = Number(item[4]);
         volume = Number(item[5] || 0);
       } else {
-        ts = Number(item.timestampMs || item.timeMs || item.ts || item.time || item.openTime || item.datetime || 0);
+        ts = Number(item.timestampMs || item.timeMs || item.ts || item.time || item.openTime || 0);
         if (!Number.isFinite(ts) || ts === 0) {
-          const parsedDate = Date.parse(item.datetime || item.time || '');
+          // P1: datetime TwelveData diminta timezone=UTC dan datang tanpa
+          // penanda zona -> parse sebagai UTC, bukan waktu lokal HP.
+          const rawDt = String(item.datetime || item.time || '').trim();
+          const isoUtc = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(rawDt) && !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDt)
+            ? rawDt.replace(' ', 'T') + 'Z'
+            : rawDt;
+          const parsedDate = Date.parse(isoUtc);
           ts = Number.isFinite(parsedDate) ? parsedDate : 0;
         }
         if (ts > 0 && ts < 1e12) ts = ts * 1000;
