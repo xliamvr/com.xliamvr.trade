@@ -440,7 +440,7 @@ const NEWS_CALENDAR_URLS = [
   "https://nfs.faireconomy.media/ff_calendar_nextweek.json"
 ];
 const NEWS_WIRE_RSS_URL = "https://www.fxstreet.com/rss/news";
-const NEWS_CALENDAR_FRESH_MS = 15 * 60 * 1000;
+const NEWS_CALENDAR_FRESH_MS = 3 * 60 * 1000;
 const NEWS_WIRE_FRESH_MS = 5 * 60 * 1000;
 const NEWS_CACHE_KEEP_TTL_S = 24 * 3600;
 
