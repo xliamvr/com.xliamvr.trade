@@ -4,7 +4,12 @@ const DEFAULT_CONFIG = {
   timeframes: ["M5", "M15", "H1", "H4"],
   methods: ["auto"],
   minScore: 7,
-  lot: 0.02
+  lot: 0.02,
+  // Pengingat push news Sangat Tinggi: bawaan MATI, dinyalakan Liam di aplikasi.
+  newsPushVeryHigh: false,
+  newsPushLeadMin: 15,
+  // Spread broker per pair (pip); kosong = estimasi bawaan engine.
+  spreadPips: {}
 };
 
 const PAIR_SPECS = {
@@ -163,7 +168,10 @@ export default {
   },
 
   async scheduled(event, env, ctx) {
-    ctx.waitUntil(runScanner(env, false));
+    ctx.waitUntil(Promise.allSettled([
+      runScanner(env, false),
+      maybeNewsPushReminder(env)
+    ]));
   }
 };
 
@@ -206,8 +214,21 @@ function normalizeConfig(rawCfg) {
     timeframes: timeframes.length ? timeframes : [],
     methods: methods.length ? methods : ["auto"],
     minScore: Math.max(7, Number.isFinite(Number(merged.minScore)) ? Number(merged.minScore) : 7),
-    lot: Number.isFinite(Number(merged.lot)) && Number(merged.lot) > 0 ? Number(merged.lot) : 0.02
+    lot: Number.isFinite(Number(merged.lot)) && Number(merged.lot) > 0 ? Number(merged.lot) : 0.02,
+    newsPushVeryHigh: Boolean(merged.newsPushVeryHigh),
+    newsPushLeadMin: Math.max(5, Math.min(60,
+      Number.isFinite(Number(merged.newsPushLeadMin)) ? Number(merged.newsPushLeadMin) : 15)),
+    spreadPips: normalizeSpreadPipsConfig(merged.spreadPips)
   };
+}
+
+function normalizeSpreadPipsConfig(raw) {
+  const out = {};
+  for (const pair of ["XAUUSD", "US100", "BTCUSDT", "EURUSD"]) {
+    const v = raw ? Number(raw[pair]) : NaN;
+    if (Number.isFinite(v) && v >= 0 && v <= 500) out[pair] = v;
+  }
+  return out;
 }
 
 async function getConfig(env) {
@@ -850,6 +871,52 @@ async function handleNewsWire(request, env) {
       items: []
     }, 502);
   }
+}
+
+// Pengingat push news Sangat Tinggi (FOMC/NFP/CPI/PCE/suku bunga) sebelum
+// rilis. Bawaan mati; hanya jalan bila Liam menyalakan di aplikasi dan
+// worker versi ini sudah ter-deploy. Dedupe per event di KV.
+const NEWS_VERY_HIGH_RE = /(fomc|federal funds|interest rate decision|non-?farm|nfp|consumer price|cpi|core pce|pce price)/i;
+async function maybeNewsPushReminder(env) {
+  const cfg = await getConfig(env);
+  if (!cfg.newsPushVeryHigh) return ["News push Sangat Tinggi: OFF"];
+  const nowMs = Date.now();
+  const leadMs = cfg.newsPushLeadMin * 60000;
+  let events = await fetchHighImpactEvents(env).catch(() => []);
+  if (!events.length) {
+    // Cadangan: kalender TradingView yang sudah di-cache endpoint /news/calendar.
+    try {
+      const cached = await env.LIAM_KV.get("cache_news_calendar_v1", "json");
+      const items = cached && Array.isArray(cached.items) ? cached.items : [];
+      events = items
+        .filter((e) => String(e.impact || "").toLowerCase() === "high")
+        .map((e) => ({
+          title: String(e.title || "High Impact Event"),
+          timestampMs: Date.parse(e.date),
+          currency: String(e.country || "")
+        }))
+        .filter((e) => Number.isFinite(e.timestampMs));
+    } catch (_) {}
+  }
+  const due = events.filter((e) =>
+    NEWS_VERY_HIGH_RE.test(String(e.title || "")) &&
+    e.timestampMs - nowMs > 0 && e.timestampMs - nowMs <= leadMs);
+  const logs = [];
+  for (const e of due) {
+    const dedupeKey = `news_push:${e.timestampMs}:${String(e.title).slice(0, 60)}`;
+    if (await env.LIAM_KV.get(dedupeKey)) continue;
+    const wib = new Date(e.timestampMs + 7 * 3600000);
+    const hh = String(wib.getUTCHours()).padStart(2, "0");
+    const mm = String(wib.getUTCMinutes()).padStart(2, "0");
+    await sendPushToAll(env, {
+      title: `News Sangat Tinggi ${hh}:${mm} WIB`,
+      body: `${e.title} rilis dalam ${Math.max(1, Math.round((e.timestampMs - nowMs) / 60000))} menit. News lock aktif, hindari entry agresif.`,
+      tag: `news-very-high-${e.timestampMs}`
+    }).catch(() => {});
+    await env.LIAM_KV.put(dedupeKey, "1", { expirationTtl: 21600 });
+    logs.push(`News push terkirim: ${e.title}`);
+  }
+  return logs;
 }
 
 async function fetchHighImpactEvents(env) {
@@ -2403,7 +2470,10 @@ async function fetchHighImpactEvents(env) {
     const atrSeries = calculateAtrSeries(candles, 14);
     const rawAtr = atrSeries[atrSeries.length - 1] || spec.baseAtrM15 * tfInfo.atrMult;
     const atrNow = Math.max(spec.pipSize * 2, rawAtr);
-    const spreadPrice = spec.defaultSpreadPips * spec.pipSize;
+    // Spread bisa diatur pengguna (broker masing-masing); bawaan estimasi lama.
+    const spreadPipsUsed = Number.isFinite(Number(opts.spreadPips)) && Number(opts.spreadPips) >= 0
+      ? Math.min(500, Number(opts.spreadPips)) : spec.defaultSpreadPips;
+    const spreadPrice = spreadPipsUsed * spec.pipSize;
 
     const swings = detectFractalSwings(candles, 3, 3);
     const shifts = detectStructureShifts(candles, swings, atrSeries);
@@ -2475,6 +2545,7 @@ async function fetchHighImpactEvents(env) {
       chosen.methodKey = "auto";
       chosen.methodLabel = `AUTO → ${chosen.selectedMethodKey.toUpperCase()}`;
     }
+    chosen.spreadPipsUsed = spreadPipsUsed;
     chosen.meetsMinScore = chosen.score >= MIN_VALID_SCORE;
     return chosen;
   }
@@ -2529,6 +2600,7 @@ function evaluateConfiguredMethods(pair, timeframe, candles, h1Candles, cfg, now
     lastUpdateTs: nowMs,
     maxDataAgeMs: 120000,
     highImpactEvents: highImpactEvents || [],
+    spreadPips: cfg.spreadPips ? cfg.spreadPips[pair] : undefined,
     nowMs
   };
   if (cfg.methods.includes("auto")) {
