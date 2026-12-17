@@ -214,6 +214,7 @@
 
       chart: {
         pair: 'XAUUSD',
+        interval: '15',
         lastScanText: ''
       },
 
@@ -951,6 +952,7 @@
         if (now - btcWsLastRenderMs >= 1000) {
           btcWsLastRenderMs = now;
           renderPriceDisplays();
+          pushLivePriceToChart();
         }
       } catch (_) {}
     };
@@ -1040,6 +1042,7 @@
       renderNewsSection();
     } else if (state.activeTab === 'chart') {
       scanChartStructure(false);
+      pushLivePriceToChart();
     }
 
     if (liveVerified && state.config.engineMasterActive && state.config.tgAutoSignal) {
@@ -2972,6 +2975,7 @@
     }
 
     sig.isNoSetup = isNoSetup;
+    if (!isNoSetup) rememberSignalForChart(sig);
 
     const pos = !isNoSetup
       ? computePositionSizeSafe(acc, sig)
@@ -3651,17 +3655,92 @@
   function changeChartPair(pair) {
     state.chart.pair = pair;
     saveState();
-    renderTradingViewChart(pair);
+    renderTradingViewChart(pair, state.chart.interval || '15');
     scanChartStructure(false);
   }
 
   function focusChartTimeframe(intervalCode) {
+    state.chart.interval = String(intervalCode);
+    saveState();
     renderTradingViewChart(state.chart.pair || 'XAUUSD', intervalCode);
     showToast(`Chart difokuskan ke interval ${intervalCode}m`, 'info');
   }
 
   const CHART_INTERVAL_TO_TF = { '5': 'M5', '15': 'M15', '60': 'H1', '240': 'H4' };
+  const CHART_TF_TO_INTERVAL = { M5: '5', M15: '15', H1: '60', H4: '240' };
+  const LAST_SIGNAL_CHART_KEY = 'liamvtrade_last_signal_chart_v1';
   let liamChartSeq = 0;
+  let liamChartRefreshTimer = null;
+
+  function parseSignalPrice(v) {
+    const n = Number(String(v == null ? '' : v).replace(/,/g, ''));
+    return Number.isFinite(n) && n > 0 ? n : null;
+  }
+  function signalToChartOverlay(sig) {
+    if (!sig || sig.isNoSetup) return null;
+    const entry = parseSignalPrice(sig.entryFmt != null ? sig.entryFmt : sig.entry);
+    if (!entry) return null;
+    return {
+      pair: sig.pair,
+      timeframe: sig.timeframe,
+      direction: sig.direction,
+      score: Number(sig.score) || null,
+      entry,
+      sl: parseSignalPrice(sig.slFmt != null ? sig.slFmt : sig.sl),
+      tp1: parseSignalPrice(sig.tp1Fmt != null ? sig.tp1Fmt : sig.tp1),
+      tp2: parseSignalPrice(sig.tp2Fmt != null ? sig.tp2Fmt : sig.tp2),
+      tp3: parseSignalPrice(sig.tp3Fmt != null ? sig.tp3Fmt : sig.tp3),
+      savedAtMs: Number(sig.savedAtMs) || Date.now()
+    };
+  }
+  // Sinyal valid terakhir disimpan agar overlay tetap tergambar setelah
+  // ganti tab/pair lalu kembali, bahkan setelah aplikasi dimuat ulang.
+  function rememberSignalForChart(sig) {
+    const overlay = signalToChartOverlay(sig);
+    if (!overlay) return;
+    try {
+      const prev = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
+      const same = prev && prev.pair === overlay.pair &&
+        prev.timeframe === overlay.timeframe && prev.direction === overlay.direction &&
+        prev.entry === overlay.entry && prev.sl === overlay.sl && prev.tp2 === overlay.tp2;
+      if (!same) localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(overlay));
+    } catch (_) {}
+  }
+  function lastSignalForChart() {
+    const current = signalToChartOverlay(currentSignalObj);
+    if (current) return current;
+    try {
+      const saved = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
+      return saved && saved.entry ? saved : null;
+    } catch (_) { return null; }
+  }
+  function chartDataSourceLabel(pair, bundle) {
+    const src = bundle && bundle.source ? String(bundle.source) : '';
+    if (pair === 'BTCUSDT') return 'Binance live';
+    if (src === 'twelvedata') return bundle.staleFallback ? 'TwelveData (cache)' : 'TwelveData';
+    if (src === 'binance') return 'Binance live';
+    return src || 'Candle cache';
+  }
+  // Dorong harga live aplikasi ke chart tanpa fetch candle ulang.
+  function pushLivePriceToChart() {
+    if (state.activeTab !== 'chart') return;
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart || !global.LiamChart.updateLivePrice) return;
+    const pair = state.chart.pair || 'XAUUSD';
+    const sig = lastSignalForChart();
+    global.LiamChart.updateLivePrice(canvas, getCalibratedPrice(pair), {
+      signal: sig && sig.pair === pair ? sig : null
+    });
+  }
+  // Refresh candle berkala hanya saat tab Chart terbuka; fetchCandles sendiri
+  // menghormati cache TTL + throttle TwelveData di candles.js.
+  function ensureLiamChartRefreshLoop() {
+    if (liamChartRefreshTimer) return;
+    liamChartRefreshTimer = setInterval(() => {
+      if (state.activeTab !== 'chart' || document.hidden) return;
+      renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+    }, 20000);
+  }
 
   async function renderLiamChart(pair, interval = '15') {
     const canvas = document.getElementById('liam-chart');
@@ -3670,9 +3749,10 @@
     const seq = ++liamChartSeq;
     const spec = getPairSpecSafe(pair);
     let candles = [];
+    let bundle = null;
     try {
       if (global.LiamCandles && typeof global.LiamCandles.fetchCandles === 'function') {
-        const bundle = await global.LiamCandles.fetchCandles(pair, tf, {
+        bundle = await global.LiamCandles.fetchCandles(pair, tf, {
           apiKey: state.config.tdApiKey || undefined,
           limit: 150
         });
@@ -3682,26 +3762,58 @@
       candles = [];
     }
     if (seq !== liamChartSeq) return;
-    const sig = currentSignalObj && !currentSignalObj.isNoSetup &&
-      currentSignalObj.pair === pair
-      ? {
-          direction: currentSignalObj.direction,
-          entry: Number(currentSignalObj.entryFmt),
-          sl: Number(currentSignalObj.slFmt),
-          tp1: Number(currentSignalObj.tp1Fmt),
-          tp2: Number(currentSignalObj.tp2Fmt)
-        }
-      : null;
+    // Overlay sinyal: sinyal aktif, atau sinyal valid terakhir tersimpan
+    // (tetap tergambar setelah ganti tab/pair lalu kembali).
+    const savedSig = lastSignalForChart();
+    const sig = savedSig && savedSig.pair === pair ? savedSig : null;
     global.LiamChart.render(canvas, candles, {
       pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
-      appTheme: state.theme, signal: sig
+      appTheme: state.theme, signal: sig,
+      // Harga live aplikasi — sama persis dengan angka real-time di aplikasi.
+      livePrice: getCalibratedPrice(pair),
+      dataSource: chartDataSourceLabel(pair, bundle),
+      dataFetchedAt: bundle && !Array.isArray(bundle) ? bundle.fetchedAt : null
     });
+    ensureLiamChartRefreshLoop();
     syncLiamChartToolbar();
   }
 
   // Alias nama lama agar pemanggil lain tidak rusak.
-  function renderTradingViewChart(pair, interval = '15') {
-    return renderLiamChart(pair, interval);
+  function renderTradingViewChart(pair, interval) {
+    return renderLiamChart(pair, interval || state.chart.interval || '15');
+  }
+
+  // Tombol "Gambar Sinyal": lompat ke pair/TF sinyal terakhir dan
+  // pusatkan chart ke zona entry-nya.
+  function drawSignalOnChart() {
+    const sig = lastSignalForChart();
+    if (!sig) {
+      showToast('Belum ada sinyal BUY/SELL valid untuk digambar. Jalankan scan sinyal dulu.', 'warn');
+      return;
+    }
+    state.chart.pair = sig.pair;
+    state.chart.interval = CHART_TF_TO_INTERVAL[sig.timeframe] || '15';
+    saveState();
+    if (state.activeTab !== 'chart') switchMainTab('chart');
+    const sel = document.getElementById('chart-pair-select');
+    if (sel) sel.value = sig.pair;
+    renderLiamChart(sig.pair, state.chart.interval).then(() => {
+      const canvas = document.getElementById('liam-chart');
+      if (canvas && global.LiamChart && global.LiamChart.centerOnPrice) {
+        const levels = [sig.sl, sig.tp2 || sig.tp1, sig.entry].filter((v) => Number(v) > 0);
+        const span = levels.length > 1 ? Math.max(...levels) - Math.min(...levels) : null;
+        global.LiamChart.centerOnPrice(canvas, sig.entry, span);
+      }
+      scanChartStructure(false);
+    });
+    showToast(`Sinyal ${sig.direction} ${sig.pair} ${sig.timeframe} digambar di chart.`, 'success');
+  }
+
+  function goLiveLiamChart() {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart && global.LiamChart.goLive) {
+      global.LiamChart.goLive(canvas);
+    }
   }
 
   function syncLiamChartToolbar() {
@@ -4487,6 +4599,8 @@
     changeChartPair,
     focusChartTimeframe,
     renderLiamChart,
+    drawSignalOnChart,
+    goLiveLiamChart,
     resetLiamChartView,
     toggleLiamChartFullscreen,
     setLiamChartTool,
