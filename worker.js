@@ -75,6 +75,18 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization"
 };
 
+// P0: fail-closed. Tanpa ADMIN_SECRET terpasang, endpoint sensitif ditolak.
+function requireAdmin(request, env) {
+  if (!env.ADMIN_SECRET) {
+    return jsonResponse({ error: "ADMIN_SECRET belum dipasang di Worker" }, 503);
+  }
+  const auth = request.headers.get("Authorization");
+  if (auth !== `Bearer ${env.ADMIN_SECRET}`) {
+    return jsonResponse({ error: "Unauthorized" }, 401);
+  }
+  return null;
+}
+
 export default {
   async fetch(request, env) {
     if (request.method === "OPTIONS") {
@@ -89,12 +101,8 @@ export default {
     }
 
     if (url.pathname === "/config" && request.method === "POST") {
-      if (env.ADMIN_SECRET) {
-        const auth = request.headers.get("Authorization");
-        if (auth !== `Bearer ${env.ADMIN_SECRET}`) {
-          return jsonResponse({ error: "Unauthorized" }, 401);
-        }
-      }
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
       const body = await request.json();
       const current = await getConfig(env);
       const updated = normalizeConfig({ ...current, ...body });
@@ -103,12 +111,16 @@ export default {
     }
 
     if (url.pathname === "/status" && request.method === "GET") {
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
       const cfg = await getConfig(env);
       const lastScan = await env.LIAM_KV.get("last_scan", "json");
       return jsonResponse({ ok: true, enabled: cfg.enabled, config: cfg, lastScan });
     }
 
     if (url.pathname === "/scan") {
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
       const logs = await runScanner(env, true);
       return jsonResponse({ ok: true, logs });
     }
