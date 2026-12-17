@@ -3830,10 +3830,10 @@
       const active = Boolean(st.indicators[name]);
       btn.classList.toggle('bg-sky-700', active);
       const check = btn.querySelector('[data-ind-check]');
-      if (check) check.textContent = active ? '☑' : '☐';
+      if (check) check.textContent = active ? '[x]' : '[ ]';
     });
     const themeBtn = document.getElementById('liam-chart-theme-btn');
-    if (themeBtn) themeBtn.textContent = st.theme === 'dark' ? '☀️ Terang' : '🌙 Gelap';
+    if (themeBtn) themeBtn.textContent = st.theme === 'dark' ? 'Mode Terang' : 'Mode Gelap';
   }
 
   function setLiamChartTool(tool) {
@@ -3913,18 +3913,28 @@
     if (canvas && global.LiamChart) global.LiamChart.resetView(canvas);
   }
 
+  let liamChartFullscreenListenerReady = false;
   function toggleLiamChartFullscreen() {
     const wrapper = document.getElementById('tv-chart-wrapper');
     const canvas = document.getElementById('liam-chart');
     if (!wrapper || !canvas) return;
+    if (!liamChartFullscreenListenerReady) {
+      liamChartFullscreenListenerReady = true;
+      document.addEventListener('fullscreenchange', () => {
+        const c = document.getElementById('liam-chart');
+        if (!c) return;
+        // Keluar lewat tombol Back/Esc juga harus mengembalikan tinggi chart.
+        c.style.height = document.fullscreenElement ? '100vh' : 'min(72vh,760px)';
+        renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+      });
+    }
     if (document.fullscreenElement) {
       document.exitFullscreen();
-      canvas.style.height = 'min(72vh,760px)';
     } else if (wrapper.requestFullscreen) {
-      wrapper.requestFullscreen().then(() => {
-        canvas.style.height = '100vh';
-        renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
-      }).catch(() => showToast('Layar penuh tidak didukung browser ini.', 'warn'));
+      wrapper.requestFullscreen().catch(() =>
+        showToast('Layar penuh tidak didukung browser ini.', 'warn'));
+    } else {
+      showToast('Layar penuh tidak didukung browser ini.', 'warn');
     }
   }
 
