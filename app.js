@@ -2318,6 +2318,84 @@
       </div>`;
   }
 
+
+  // Badge + panel potensi spike (estimasi mentah, bukan arah/kepastian).
+  function newsSpikeBadge(evt, allEvents) {
+    if (!global.LiamNews || !global.LiamNews.estimateSpikePotential) return '';
+    const sp = global.LiamNews.estimateSpikePotential(evt, allEvents);
+    if (!sp) return '';
+    const color = sp.pct >= 75 ? 'bg-rose-500/15 border-rose-400/50 text-rose-200'
+      : sp.pct >= 55 ? 'bg-orange-500/15 border-orange-400/50 text-orange-200'
+      : sp.pct >= 35 ? 'bg-amber-500/15 border-amber-400/50 text-amber-200'
+      : 'bg-slate-800 border-slate-700 text-slate-300';
+    return `<span class="px-2 py-0.5 rounded-full border text-[10px] font-extrabold ${color}">Potensi spike ${escapeHtml(sp.rangeText)} · ${escapeHtml(sp.category)}</span>`;
+  }
+
+  function newsSpikeChainHtml(evt) {
+    if (!global.LiamNews) return '';
+    const allEvents = global.LiamNews.buildDynamicEconomicEvents(state.prices);
+    const sp = global.LiamNews.estimateSpikePotential
+      ? global.LiamNews.estimateSpikePotential(evt, allEvents) : null;
+    const chain = global.LiamNews.analyzeNewsChain
+      ? global.LiamNews.analyzeNewsChain(evt, allEvents) : null;
+    const countdown = global.LiamNews.newsCountdownText
+      ? global.LiamNews.newsCountdownText(evt) : '';
+    let reaction = null;
+    if (global.LiamNews.measureNewsReaction) {
+      try {
+        const bundle = getCandlesForEngine(evt.primaryPair || 'XAUUSD', 'M15');
+        reaction = global.LiamNews.measureNewsReaction(evt, bundle.candles || []);
+      } catch (_) { reaction = null; }
+    }
+    const chainRows = (list, emptyText) => list && list.length ? list.map((c) => `
+      <li class="text-[11px] text-slate-300 leading-relaxed">
+        <strong class="text-slate-100">${escapeHtml(c.label)}</strong> — ${escapeHtml(c.why)}
+        ${c.event
+          ? `<span class="block text-slate-500 font-mono">${newsDateLabel(c.event.dateStr)} ${escapeHtml(c.event.timeWib)} · Aktual ${escapeHtml(c.event.actual)} · Prakiraan ${escapeHtml(c.event.forecast)} · Sebelumnya ${escapeHtml(c.event.previous)}${c.event.released ? '' : ' (belum rilis)'}</span>`
+          : `<span class="block text-slate-500">${escapeHtml(c.note || '')}</span>`}
+      </li>`).join('')
+      : `<li class="text-[11px] text-slate-500">${escapeHtml(emptyText)}</li>`;
+    return `
+      ${sp ? `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-orange-300">Potensi Spike — Patokan Mentah</div>
+        <div class="rounded-xl bg-orange-950/25 border border-orange-500/35 p-3 space-y-1.5">
+          <div class="flex items-center justify-between gap-2 flex-wrap">
+            <strong class="text-sm text-white">${escapeHtml(sp.rangeText)} · ${escapeHtml(sp.category)}</strong>
+            <span class="text-[10px] font-mono text-orange-200">estimasi kasar ±${sp.pct}%</span>
+          </div>
+          <div class="h-2 rounded-full bg-slate-800 overflow-hidden"><div class="h-full bg-orange-400" style="width:${sp.pct}%"></div></div>
+          <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(sp.definition)}</p>
+          <ul class="space-y-1 list-disc pl-4">
+            ${sp.drivers.map((d) => `<li class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(d)}</li>`).join('')}
+          </ul>
+          ${countdown ? `<p class="text-[11px] font-bold text-amber-200">${escapeHtml(countdown)}</p>` : ''}
+        </div>
+      </div>` : ''}
+      ${chain ? `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-teal-300">Rantai Terkait — News Saling Terikat</div>
+        <div class="rounded-xl bg-teal-950/25 border border-teal-500/35 p-3 space-y-2">
+          <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(chain.text)}</p>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Dipengaruhi oleh (sebelumnya)</div>
+            <ul class="mt-1 space-y-1.5 list-disc pl-4">${chainRows(chain.upstream, 'Tidak ada rantai hulu yang dipetakan.')}</ul>
+          </div>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Memengaruhi (berikutnya)</div>
+            <ul class="mt-1 space-y-1.5 list-disc pl-4">${chainRows(chain.downstream, 'Tidak ada rantai hilir yang dipetakan.')}</ul>
+          </div>
+        </div>
+      </div>` : ''}
+      ${reaction ? `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Reaksi Harga Nyata (Candle Aplikasi)</div>
+        <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3">
+          <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(reaction.available ? reaction.text : reaction.reason)}</p>
+        </div>
+      </div>` : ''}`;
+  }
+
   function renderNewsSection() {
     document.querySelectorAll('.news-period-btn').forEach((btn) => {
       const active = btn.getAttribute('data-news-period') === state.news.period;
@@ -2361,7 +2439,20 @@
       const highCount = filtered.filter((e) => e.impact === 'high').length;
       summaryEl.innerHTML = allEvents.length === 0
         ? 'Kalender live tidak tersedia saat ini. Tidak ada jadwal karangan yang ditampilkan.'
-        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Ketuk kartu event untuk detail, deskripsi indikator, dan analisa skenario. Hindari entry agresif ±30 menit menjelang rilis data merah.`;
+        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Ketuk kartu event untuk detail, potensi spike, rantai terkait, dan analisa skenario. Hindari entry agresif ±30 menit menjelang rilis data merah.` +
+          (() => {
+            const now = Date.now();
+            const upcomingHigh = allEvents
+              .filter((e) => e.impact === 'high' && e.timestampMs && e.timestampMs > now)
+              .sort((a, b) => a.timestampMs - b.timestampMs).slice(0, 3);
+            if (!upcomingHigh.length) return '';
+            const items = upcomingHigh.map((e) => {
+              const sp = global.LiamNews.estimateSpikePotential
+                ? global.LiamNews.estimateSpikePotential(e, allEvents) : null;
+              return `${escapeHtml(e.title)} (${newsDateLabel(e.dateStr)} ${escapeHtml(e.timeWib)}${sp ? `, spike ${escapeHtml(sp.rangeText)}` : ''})`;
+            }).join(' · ');
+            return `<span class="block mt-1 text-slate-400">High impact terdekat: ${items}.</span>`;
+          })();
     }
 
     const bestEvt = global.LiamNews && typeof global.LiamNews.pickBestNewsOpportunity === 'function'
@@ -2496,7 +2587,7 @@
               <span class="text-[10px] font-mono text-slate-400">${escapeHtml(evt.verdictPair)} • ${escapeHtml(evt.verdictConfidence)}</span>
               ${dirChip}
             </div>
-            ${ctxBadge ? `<div><span class="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/50 text-violet-200 text-[10px] font-extrabold">${escapeHtml(ctxBadge.text)} · keyakinan ${escapeHtml(ctxBadge.confidence)}</span></div>` : ''}
+            <div class="flex items-center gap-1.5 flex-wrap">${newsSpikeBadge(evt, allEvents)}${ctxBadge ? `<span class="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/50 text-violet-200 text-[10px] font-extrabold">${escapeHtml(ctxBadge.text)} · keyakinan ${escapeHtml(ctxBadge.confidence)}</span>` : ''}</div>
           </button>
           <div class="grid grid-cols-3 gap-2 px-4 pb-4">
             <button type="button" onclick="openNewsEventDetail('${escAttr(evt.id)}')"
@@ -2588,6 +2679,7 @@
         <div class="text-[11px] text-slate-400">Pair terdampak: <span class="font-mono text-slate-200">${(evt.affectedPairs || []).map(escapeHtml).join(', ')}</span></div>
       </div>
 
+      ${newsSpikeChainHtml(evt)}
       ${newsContextHtml(evt)}
       ${scenarioHtml}
       ${postHtml}
@@ -2694,6 +2786,10 @@
       `Aktual: ${evt.actual} | Prakiraan: ${evt.forecast} | Sebelumnya: ${evt.previous}`,
       analysis && analysis.post ? `Analisa hasil: ${analysis.post.surpriseText} ${analysis.post.currencyEffect}.` : '',
       ctxBadge ? `Konteks data sebelumnya: ${ctxBadge.text} (keyakinan ${ctxBadge.confidence}) — analisa latar, bukan sinyal. News lock ±30 menit, tunggu konfirmasi candle.` : '',
+      (() => { const sp = global.LiamNews && global.LiamNews.estimateSpikePotential
+        ? global.LiamNews.estimateSpikePotential(evt, global.LiamNews.buildDynamicEconomicEvents(state.prices)) : null;
+        return sp ? `Potensi spike ${sp.rangeText} (${sp.category}) — estimasi mentah peluang range 30 menit >1x ATR M15, bukan arah/kepastian.` : ''; })(),
+      global.LiamNews && global.LiamNews.newsCountdownText ? global.LiamNews.newsCountdownText(evt) : '',
       analysis && analysis.preBias ? `Bias sementara (lemah): ${analysis.preBias.text}` : '',
       analysis ? 'Catatan: prediksi sementara, bukan kepastian/bukan sinyal entry. Sumber: ForexFactory.' : '',
       evt.poiPreNews?.range && evt.poiPreNews.range !== '--' ? `Pre-News POI: ${evt.poiPreNews.range}` : '',
