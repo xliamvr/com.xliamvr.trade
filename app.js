@@ -4062,14 +4062,48 @@
     el.textContent = `Status izin browser: ${Notification.permission.toUpperCase()}`;
   }
 
+  const VAPID_PUBLIC_KEY = 'BEQAWa6L8N2A0HkpelRPdXxwqwStW9TD3577Brlzfzw3Pn13dXckyzr3smJbO56w3LILLqYUtIbptyfQDc0VBFw';
+  const PUSH_WORKER_URL = 'https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev';
+
+  function urlBase64ToUint8Array(base64String) {
+    const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
+    const base64 = (base64String + padding).replace(/-/g, '+').replace(/_/g, '/');
+    const raw = atob(base64);
+    const out = new Uint8Array(raw.length);
+    for (let i = 0; i < raw.length; i += 1) out[i] = raw.charCodeAt(i);
+    return out;
+  }
+
   async function requestNativePushPermission() {
-    if (!('Notification' in window)) {
-      showToast('Browser ini tidak mendukung Web Push Notification.', 'warn');
+    if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
+      showToast('Browser ini tidak mendukung Web Push. Install aplikasi ke layar utama dulu.', 'warn');
       return;
     }
     const perm = await Notification.requestPermission();
     updatePushPermissionLabel();
-    showToast(`Izin Notifikasi HP: ${perm.toUpperCase()}`, perm === 'granted' ? 'success' : 'warn');
+    if (perm !== 'granted') {
+      showToast('Izin notifikasi ditolak browser.', 'warn');
+      return;
+    }
+    try {
+      const reg = await navigator.serviceWorker.ready;
+      let sub = await reg.pushManager.getSubscription();
+      if (!sub) {
+        sub = await reg.pushManager.subscribe({
+          userVisibleOnly: true,
+          applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
+        });
+      }
+      const res = await fetch(`${PUSH_WORKER_URL}/push/subscribe`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() })
+      });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      showToast('🔔 Push HP aktif! Sinyal akan masuk walau aplikasi tertutup.', 'success');
+    } catch (err) {
+      showToast(`Gagal mengaktifkan push (${err.message}). Coba lagi setelah worker ter-deploy.`, 'warn');
+    }
   }
 
   function sendTestPushNotification() {
