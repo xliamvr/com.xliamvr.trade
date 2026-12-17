@@ -3678,6 +3678,11 @@
   }
   function signalToChartOverlay(sig) {
     if (!sig || sig.isNoSetup) return null;
+    // Gerbang skor: sinyal di bawah ambang TIDAK digambar/disimpan sebagai
+    // sinyal valid, walau flag strictNoSetup mati (kasus SELL 6.0 tergambar).
+    const scoreGate = Math.max(7, Number(state.config && state.config.minScore) || 0);
+    const sigScore = Number(sig.score);
+    if (!Number.isFinite(sigScore) || sigScore < scoreGate) return null;
     const entry = parseSignalPrice(sig.entryFmt != null ? sig.entryFmt : sig.entry);
     if (!entry) return null;
     return {
@@ -3711,7 +3716,13 @@
     if (current) return current;
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
-      return saved && saved.entry ? saved : null;
+      if (!saved || !saved.entry) return null;
+      const gate = Math.max(7, Number(state.config && state.config.minScore) || 0);
+      if (!(Number(saved.score) >= gate)) {
+        localStorage.removeItem(LAST_SIGNAL_CHART_KEY);
+        return null;
+      }
+      return saved;
     } catch (_) { return null; }
   }
   function chartDataSourceLabel(pair, bundle) {
@@ -3764,6 +3775,26 @@
     if (seq !== liamChartSeq) return;
     // Overlay sinyal: sinyal aktif, atau sinyal valid terakhir tersimpan
     // (tetap tergambar setelah ganti tab/pair lalu kembali).
+    // Kartu TF: isi bias jujur dari candle TF yang sedang dibuka
+    // (posisi harga dalam dealing range 60 candle), bukan '--' selamanya.
+    try {
+      const biasEl = document.getElementById('mtf-bias-' + tf);
+      const dotEl = document.getElementById('mtf-dot-' + tf);
+      if (biasEl && candles.length >= 15) {
+        const win = candles.slice(-60);
+        const hi = Math.max(...win.map((c) => Number(c.high)).filter(Number.isFinite));
+        const lo = Math.min(...win.map((c) => Number(c.low)).filter(Number.isFinite));
+        const px = getCalibratedPrice(pair) || Number(candles[candles.length - 1].close);
+        if (hi > lo && Number.isFinite(px)) {
+          const pct = Math.max(0, Math.min(100, Math.round(((px - lo) / (hi - lo)) * 100)));
+          biasEl.textContent = (pct >= 50 ? 'Premium ' : 'Discount ') + pct + '%';
+          biasEl.className = 'text-[10px] font-extrabold mt-0.5 ' +
+            (pct >= 50 ? 'text-rose-300' : 'text-emerald-300');
+          if (dotEl) dotEl.className = 'w-1.5 h-1.5 rounded-full ' +
+            (pct >= 50 ? 'bg-rose-400' : 'bg-emerald-400');
+        }
+      }
+    } catch (_) {}
     const savedSig = lastSignalForChart();
     const sig = savedSig && savedSig.pair === pair ? savedSig : null;
     global.LiamChart.render(canvas, candles, {
@@ -3868,9 +3899,20 @@
   }
 
   function toggleLiamChartPanel(name) {
+    const toolbar = document.getElementById('liam-chart-toolbar');
     document.querySelectorAll('[data-chart-panel]').forEach((el) => {
       const isTarget = el.getAttribute('data-chart-panel') === name;
-      el.classList.toggle('hidden', !(isTarget && el.classList.contains('hidden')));
+      const willShow = isTarget && el.classList.contains('hidden');
+      el.classList.toggle('hidden', !willShow);
+      if (willShow && toolbar) {
+        // Toolbar kini satu baris scroll-x; panel diposisikan fixed agar
+        // tidak terpotong overflow toolbar.
+        const r = toolbar.getBoundingClientRect();
+        el.style.position = 'fixed';
+        el.style.top = (r.bottom + 4) + 'px';
+        el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 240)) + 'px';
+        el.style.zIndex = '60';
+      }
     });
     syncLiamChartToolbar();
   }
@@ -3914,8 +3956,16 @@
   }
 
   let liamChartFullscreenListenerReady = false;
+  function toggleLiamChartToolbarOverlay() {
+    const toolbar = document.getElementById('liam-chart-toolbar');
+    if (toolbar) toolbar.classList.toggle('fs-hidden');
+  }
+
   function toggleLiamChartFullscreen() {
-    const wrapper = document.getElementById('tv-chart-wrapper');
+    // Fullscreen-kan stage (toolbar + chart) agar alat/indikator/otomatis/
+    // mode/gambar sinyal ikut tampil sebagai overlay seperti TradingView.
+    const wrapper = document.getElementById('liam-chart-stage') ||
+      document.getElementById('tv-chart-wrapper');
     const canvas = document.getElementById('liam-chart');
     if (!wrapper || !canvas) return;
     if (!liamChartFullscreenListenerReady) {
@@ -3925,6 +3975,11 @@
         if (!c) return;
         // Keluar lewat tombol Back/Esc juga harus mengembalikan tinggi chart.
         c.style.height = document.fullscreenElement ? '100vh' : 'min(72vh,760px)';
+        if (!document.fullscreenElement) {
+          const tb = document.getElementById('liam-chart-toolbar');
+          if (tb) tb.classList.remove('fs-hidden');
+          document.querySelectorAll('[data-chart-panel]').forEach((el) => el.classList.add('hidden'));
+        }
         renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
       });
     }
@@ -4532,7 +4587,7 @@
   }
 
   global.__LIAM_TERMINAL_BRIDGE__ = {
-    version: '3.2.0',
+    version: '3.9.1',
     getState: () => state,
     getCalibratedPrice,
     getPairSpecSafe,
@@ -4613,6 +4668,7 @@
     goLiveLiamChart,
     resetLiamChartView,
     toggleLiamChartFullscreen,
+    toggleLiamChartToolbarOverlay,
     setLiamChartTool,
     toggleLiamChartPanel,
     toggleLiamChartTheme,
