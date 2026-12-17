@@ -76,6 +76,14 @@ async function loadCloudSettings() {
     if (lotEl && cfg.lot !== undefined) {
       lotEl.value = cfg.lot;
     }
+    const newsPushEl = document.getElementById("chk-news-push-very-high");
+    if (newsPushEl && cfg.newsPushVeryHigh !== undefined) {
+      newsPushEl.checked = Boolean(cfg.newsPushVeryHigh);
+    }
+    const newsLeadEl = document.getElementById("news-push-lead");
+    if (newsLeadEl && cfg.newsPushLeadMin !== undefined) {
+      newsLeadEl.value = cfg.newsPushLeadMin;
+    }
 
     const statusLabel = cfg.enabled !== false
       ? `Cloud Aktif • ${activePairs.length} Pair • ${activeTfs.length} TF`
@@ -110,7 +118,12 @@ async function saveCloudSettings(silent = false) {
     timeframes,
     methods: methods.length ? methods : ["auto"],
     minScore: Number.isFinite(parsedMinScore) && parsedMinScore > 0 ? parsedMinScore : 4,
-    lot: Number.isFinite(parsedLot) && parsedLot > 0 ? parsedLot : 0.02
+    lot: Number.isFinite(parsedLot) && parsedLot > 0 ? parsedLot : 0.02,
+    newsPushVeryHigh: Boolean(document.getElementById("chk-news-push-very-high")?.checked),
+    newsPushLeadMin: Number(document.getElementById("news-push-lead")?.value) || 15,
+    spreadPips: Object.fromEntries(["XAUUSD", "US100", "BTCUSDT", "EURUSD"]
+      .map((pair) => [pair, Number(document.getElementById("spread-" + pair)?.value)])
+      .filter(([, v]) => Number.isFinite(v) && v >= 0))
   };
 
   try {
