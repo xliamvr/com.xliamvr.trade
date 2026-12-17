@@ -554,7 +554,8 @@
       renderTradingViewChart(state.chart.pair);
       scanChartStructure(false);
     } else if (tabName === 'news') {
-      renderNewsSection();
+      // TTL adaptif di news.js yang menentukan perlu fetch atau cukup cache.
+      syncNewsEngine(false);
     } else if (tabName === 'signals') {
       recalculateAndRenderSignal(false);
       renderPerformanceAndLogs();
@@ -2158,13 +2159,30 @@
     renderNewsSection();
   }
 
+  // Timer refresh news adaptif: kalender rapat 1 mnt di jendela event High,
+  // santai 60 mnt di luar jendela; wire penjaga 15 mnt, rapat 2 mnt saat
+  // berita mendadak (lihat getAdaptiveNewsRefresh news.js).
+  let newsRefreshTimer = null;
+  function scheduleNewsAdaptiveRefresh(delayMs) {
+    if (newsRefreshTimer) clearTimeout(newsRefreshTimer);
+    const delay = Math.min(60 * 60 * 1000, Math.max(15000, Number(delayMs) || 60 * 60 * 1000));
+    newsRefreshTimer = setTimeout(() => {
+      if (document.hidden) {
+        // Hemat data: jangan fetch saat aplikasi tidak terlihat.
+        scheduleNewsAdaptiveRefresh(5 * 60 * 1000);
+        return;
+      }
+      syncNewsEngine(false);
+    }, delay);
+  }
+
   async function syncNewsEngine(forceToast = false) {
     const statusEl = document.getElementById('news-sync-status');
     if (statusEl) statusEl.textContent = '● Menyinkronkan Kalender & Macro Wire...';
 
     try {
       if (global.LiamNews && typeof global.LiamNews.fetchLiveMacroWire === 'function') {
-        const wireItems = await global.LiamNews.fetchLiveMacroWire();
+        const wireItems = await global.LiamNews.fetchLiveMacroWire(Boolean(forceToast));
         // Wire lama tetap ditampilkan bila sinkronisasi kali ini gagal total.
         if (Array.isArray(wireItems) && wireItems.length > 0) state.news.wire = wireItems;
       }
@@ -2178,18 +2196,32 @@
       const ageText = meta && meta.ageMinutes !== null && meta.ageMinutes !== undefined
         ? (meta.ageMinutes < 1 ? 'baru saja' : `${meta.ageMinutes} menit lalu`)
         : null;
+      const refreshLabel = meta && meta.refresh && meta.refresh.label
+        ? ` · ${meta.refresh.label}` : '';
       if (meta && meta.hasCache && !meta.stale) {
-        statusEl.textContent = `● Kalender ForexFactory + Wire FXStreet via worker (data ${ageText})`;
+        statusEl.textContent = `● Kalender + Wire via worker (data ${ageText})${refreshLabel}`;
       } else if (meta && meta.hasCache) {
-        statusEl.textContent = `● Kalender dari cache terakhir (${ageText}) — sumber live sedang gagal, coba Sinkronkan`;
+        statusEl.textContent = `● Kalender dari cache terakhir (${ageText}) — sumber live sedang gagal, coba Sinkronkan${refreshLabel}`;
       } else {
-        statusEl.textContent = '● Kalender live belum tersedia — tidak ada jadwal karangan yang ditampilkan';
+        statusEl.textContent = `● Kalender live belum tersedia — tidak ada jadwal karangan yang ditampilkan${refreshLabel}`;
       }
     }
 
     renderNewsSection();
     renderNewsLockWarning();
     recalculateAndRenderSignal(false);
+    // Jadwalkan refresh berikutnya sesuai mode adaptif dan umur cache.
+    try {
+      const meta2 = global.LiamNews && global.LiamNews.getCalendarStatusMeta
+        ? global.LiamNews.getCalendarStatusMeta() : null;
+      const ttl = meta2 && meta2.refresh ? meta2.refresh.calendarTtlMs : 60 * 60 * 1000;
+      const wireTtl = meta2 && meta2.refresh ? meta2.refresh.wireTtlMs : 15 * 60 * 1000;
+      const ageMs = meta2 && meta2.savedAtMs ? Date.now() - meta2.savedAtMs : 0;
+      // Bangun untuk yang paling dekat: kalender terjadwal atau wire penjaga.
+      scheduleNewsAdaptiveRefresh(Math.min(ttl - ageMs, wireTtl));
+    } catch (_) {
+      scheduleNewsAdaptiveRefresh(15 * 60 * 1000);
+    }
     if (forceToast) showToast('Kalender Ekonomi & Macro Wire diperbarui!', 'success');
   }
 
