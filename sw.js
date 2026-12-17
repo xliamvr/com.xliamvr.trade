@@ -4,7 +4,7 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v3.9.1';
+const CACHE_NAME = 'liamvtrade-cache-v3.10.0';
 const CORE_ASSETS = [
   './',
   './index.html',
