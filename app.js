@@ -2258,6 +2258,66 @@
     }).join('');
   }
 
+  // Panel Konteks & Alasan: analisa multi-faktor dari data sebelumnya.
+  function newsContextHtml(evt) {
+    if (!evt || evt.impact !== 'high' || !global.LiamNews || !global.LiamNews.analyzeNewsContext) return '';
+    const allEvents = global.LiamNews.buildDynamicEconomicEvents(state.prices);
+    const ctx = global.LiamNews.analyzeNewsContext(evt, allEvents);
+    if (!ctx) return '';
+    const famRows = ctx.families.map((f) => `
+      <div class="flex items-center justify-between gap-2 py-1 border-b border-slate-800/60 last:border-0">
+        <span class="text-[11px] text-slate-300">${escapeHtml(f.label)}</span>
+        <span class="text-[11px] font-mono font-bold ${f.count === 0 ? 'text-slate-500' : f.score > 0.25 ? 'text-rose-300' : f.score < -0.25 ? 'text-emerald-300' : 'text-slate-400'}">${escapeHtml(f.reading)}${f.count ? ` (${f.count} data, skor ${f.score > 0 ? '+' : ''}${String(Math.round(f.score * 10) / 10).replace('.', ',')})` : ''}</span>
+      </div>`).join('');
+    const factorRows = ctx.factors.slice(0, 8).map((f) => `
+      <li class="text-[11px] text-slate-300 leading-relaxed">
+        <strong class="text-slate-100">${escapeHtml(f.label)}</strong>
+        <span class="text-slate-500">(${newsDateLabel(f.dateStr)} ${escapeHtml(f.timeWib)})</span> —
+        ${escapeHtml(f.reason)}
+      </li>`).join('');
+    const historyRows = ctx.history.map((h) => `
+      <li class="text-[11px] text-slate-400 font-mono">${newsDateLabel(h.dateStr)} ${escapeHtml(h.timeWib)} — Aktual ${escapeHtml(h.actual)} · Prakiraan ${escapeHtml(h.forecast)} · Sebelumnya ${escapeHtml(h.previous)}${h.released ? '' : ' (belum rilis)'}</li>`).join('');
+    return `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-violet-300">Konteks &amp; Alasan — Data Sebelumnya</div>
+        <div class="rounded-xl bg-violet-950/25 border border-violet-500/35 p-3 space-y-2">
+          ${ctx.bias ? `
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <strong class="text-xs text-white">${escapeHtml(ctx.bias.currencyText)}</strong>
+              <span class="px-2 py-0.5 rounded-full bg-violet-500/20 border border-violet-400/50 text-violet-200 text-[10px] font-extrabold">Keyakinan ${escapeHtml(ctx.bias.confidence)}</span>
+            </div>
+            <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(ctx.bias.xauText)}</p>
+            <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(ctx.bias.reason)}</p>`
+          : `<p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(ctx.insufficientText || '')}</p>`}
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Tren data sebelumnya</div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(ctx.trendText)}</p>
+            <p class="text-[11px] text-slate-500 leading-relaxed">${escapeHtml(ctx.historyText)}</p>
+            ${historyRows ? `<ul class="mt-1 space-y-0.5">${historyRows}</ul>` : ''}
+          </div>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Faktor terkait yang sudah rilis</div>
+            ${famRows}
+            ${factorRows ? `<ul class="mt-1.5 space-y-1 list-disc pl-4">${factorRows}</ul>`
+              : '<p class="text-[11px] text-slate-500">Belum ada faktor terkait yang rilis dengan angka lengkap di kalender ini.</p>'}
+          </div>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Konteks suku bunga</div>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(ctx.rateContext.lastText)}</p>
+            <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(ctx.rateContext.nextText)}</p>
+            <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(ctx.rateContext.pathText)}</p>
+          </div>
+          <div>
+            <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Syarat entry yang aman</div>
+            <ul class="mt-1 space-y-1 list-disc pl-4">
+              ${ctx.entryRules.map((r) => `<li class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(r)}</li>`).join('')}
+            </ul>
+          </div>
+          <p class="text-[10px] text-slate-500 leading-relaxed">${escapeHtml(ctx.disclaimer)}</p>
+        </div>
+      </div>`;
+  }
+
   function renderNewsSection() {
     document.querySelectorAll('.news-period-btn').forEach((btn) => {
       const active = btn.getAttribute('data-news-period') === state.news.period;
@@ -2406,6 +2466,8 @@
         : evt.verdictDirection === 'SELL'
         ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-extrabold">SELL bias</span>'
         : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono font-extrabold">WAIT</span>';
+      const ctxBadge = isHigh && global.LiamNews && global.LiamNews.newsContextBadge
+        ? global.LiamNews.newsContextBadge(evt, allEvents) : null;
       return `
         <div class="glass-card rounded-2xl border ${isHigh ? 'border-rose-500/35' : 'border-slate-800'} overflow-hidden">
           <button type="button" onclick="openNewsEventDetail('${escAttr(evt.id)}')"
@@ -2434,6 +2496,7 @@
               <span class="text-[10px] font-mono text-slate-400">${escapeHtml(evt.verdictPair)} • ${escapeHtml(evt.verdictConfidence)}</span>
               ${dirChip}
             </div>
+            ${ctxBadge ? `<div><span class="px-2 py-0.5 rounded-full bg-violet-500/15 border border-violet-400/50 text-violet-200 text-[10px] font-extrabold">${escapeHtml(ctxBadge.text)} · keyakinan ${escapeHtml(ctxBadge.confidence)}</span></div>` : ''}
           </button>
           <div class="grid grid-cols-3 gap-2 px-4 pb-4">
             <button type="button" onclick="openNewsEventDetail('${escAttr(evt.id)}')"
@@ -2525,6 +2588,7 @@
         <div class="text-[11px] text-slate-400">Pair terdampak: <span class="font-mono text-slate-200">${(evt.affectedPairs || []).map(escapeHtml).join(', ')}</span></div>
       </div>
 
+      ${newsContextHtml(evt)}
       ${scenarioHtml}
       ${postHtml}
 
@@ -2622,11 +2686,14 @@
     const tp = evt.tradePlan || {};
     const analysis = global.LiamNews && global.LiamNews.analyzeNewsEvent
       ? global.LiamNews.analyzeNewsEvent(evt) : null;
+    const ctxBadge = global.LiamNews && global.LiamNews.newsContextBadge
+      ? global.LiamNews.newsContextBadge(evt, global.LiamNews.buildDynamicEconomicEvents(state.prices)) : null;
     const txt = [
       `NEWS: ${evt.title} (${evt.dateStr} ${evt.timeWib})`,
       `Pair: ${evt.verdictPair} | Arah dari aktual vs prakiraan: ${evt.verdictDirection}`,
       `Aktual: ${evt.actual} | Prakiraan: ${evt.forecast} | Sebelumnya: ${evt.previous}`,
       analysis && analysis.post ? `Analisa hasil: ${analysis.post.surpriseText} ${analysis.post.currencyEffect}.` : '',
+      ctxBadge ? `Konteks data sebelumnya: ${ctxBadge.text} (keyakinan ${ctxBadge.confidence}) — analisa latar, bukan sinyal. News lock ±30 menit, tunggu konfirmasi candle.` : '',
       analysis && analysis.preBias ? `Bias sementara (lemah): ${analysis.preBias.text}` : '',
       analysis ? 'Catatan: prediksi sementara, bukan kepastian/bukan sinyal entry. Sumber: ForexFactory.' : '',
       evt.poiPreNews?.range && evt.poiPreNews.range !== '--' ? `Pre-News POI: ${evt.poiPreNews.range}` : '',
