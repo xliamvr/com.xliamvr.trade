@@ -3625,28 +3625,30 @@
     }
 
     const candleBundle = getCandlesForEngine(pair, tf);
-    let dr = null;
-    try {
-      dr = global.LiamMethods && typeof global.LiamMethods.analyzeDealingRange === 'function'
-        ? global.LiamMethods.analyzeDealingRange(pair, price, tf, seed, { nowMs: Date.now(), candles: candleBundle.candles })
-        : null;
-    } catch (_) {
-      dr = null;
+    // P0: dealing range HANYA dari candle asli. Tanpa data cukup, tampilkan
+    // status jujur — bukan angka rumus dari harga.
+    const realCandles = Array.isArray(candleBundle.candles) ? candleBundle.candles : [];
+    if (realCandles.length < 15) {
+      setText('chart-swing-high', '--');
+      setText('chart-swing-low', '--');
+      setText('chart-active-range', '--');
+      const verdictBox0 = document.getElementById('chart-scan-verdict-box');
+      if (verdictBox0) {
+        verdictBox0.innerHTML = `<strong>${pair} (${TV_SYMBOL_MAP[pair]})</strong> data candle asli belum cukup (${realCandles.length}/15) untuk memindai dealing range. Isi TwelveData API key / tunggu feed candle, lalu pindai lagi.`;
+      }
+      if (showFeedback) showToast('Data candle asli belum cukup untuk dealing range.', 'warn');
+      return;
     }
-
-    const baseSpan = pair === 'EURUSD' ? 0.0042 : pair === 'XAUUSD' ? 12.0 : pair === 'BTCUSDT' ? 850 : 120;
-    const swingHighNum = Number.isFinite(Number(dr?.swingHigh)) ? Number(dr.swingHigh) : price + baseSpan * 0.55;
-    const swingLowNum = Number.isFinite(Number(dr?.swingLow)) ? Number(dr.swingLow) : price - baseSpan * 0.45;
+    const rangeWindow = realCandles.slice(-60);
+    const swingHighNum = Math.max(...rangeWindow.map((c) => Number(c.high)).filter(Number.isFinite));
+    const swingLowNum = Math.min(...rangeWindow.map((c) => Number(c.low)).filter(Number.isFinite));
     const totalRangeNum = Math.max(0.00001, Math.abs(swingHighNum - swingLowNum));
-    const eqNum = Number.isFinite(Number(dr?.equilibrium)) ? Number(dr.equilibrium) : (swingHighNum + swingLowNum) / 2;
-    const pdPct = Number.isFinite(Number(dr?.pdPercent))
-      ? Number(dr.pdPercent)
-      : Math.max(0, Math.min(100, Math.round(((price - swingLowNum) / totalRangeNum) * 100)));
-
-    const highFmt = dr?.swingHighFmt || swingHighNum.toFixed(dec);
-    const lowFmt = dr?.swingLowFmt || swingLowNum.toFixed(dec);
-    const rangeFmt = dr?.totalRange ? formatPriceSafe(pair, dr.totalRange) : totalRangeNum.toFixed(dec);
-    const eqFmt = dr?.equilibriumFmt || eqNum.toFixed(dec);
+    const eqNum = (swingHighNum + swingLowNum) / 2;
+    const pdPct = Math.max(0, Math.min(100, Math.round(((price - swingLowNum) / totalRangeNum) * 100)));
+    const highFmt = swingHighNum.toFixed(dec);
+    const lowFmt = swingLowNum.toFixed(dec);
+    const rangeFmt = totalRangeNum.toFixed(dec);
+    const eqFmt = eqNum.toFixed(dec);
 
     const shEl = document.getElementById('chart-swing-high');
     const slEl = document.getElementById('chart-swing-low');
@@ -3823,6 +3825,25 @@
     await flushNotificationQueue(false);
   }
 
+  // P0: rahasia TIDAK PERNAH ikut sync/backup cloud.
+  function sanitizeStateForCloud(src) {
+    const clone = JSON.parse(JSON.stringify(src || {}));
+    if (clone.config && typeof clone.config === 'object') {
+      delete clone.config.tgToken;
+      delete clone.config.tdApiKey;
+      delete clone.config.sbKey;
+    }
+    return clone;
+  }
+
+  function localSecretsSnapshot() {
+    return {
+      tgToken: state.config?.tgToken || '',
+      tdApiKey: state.config?.tdApiKey || '',
+      sbKey: state.config?.sbKey || ''
+    };
+  }
+
   async function pushDataToSupabase() {
     const sbUrl = (state.config.sbUrl || '').replace(/\/+$/, '');
     const sbKey = state.config.sbKey || '';
@@ -3835,7 +3856,7 @@
       const payload = {
         id: 'xliamvr_owner_state',
         updated_at: new Date().toISOString(),
-        state_json: state
+        state_json: sanitizeStateForCloud(state)
       };
 
       const res = await fetch(`${sbUrl}/rest/v1/terminal_sync?on_conflict=id`, {
@@ -3876,6 +3897,7 @@
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
       const rows = await res.json();
       if (Array.isArray(rows) && rows.length > 0 && rows[0].state_json) {
+        const keepSecrets = localSecretsSnapshot();
         const merged = { ...createInitialState(), ...rows[0].state_json };
         merged.priceOffsets = sanitizeOffsets(rows[0].state_json.priceOffsets, merged.priceOffsets);
         merged.config = {
@@ -3886,6 +3908,10 @@
               ? rows[0].state_json.config.engineMasterActive
               : true
         };
+        // Rahasia lokal tidak ditimpa snapshot cloud (snapshot baru tidak memuatnya).
+        merged.config.tgToken = keepSecrets.tgToken;
+        merged.config.tdApiKey = keepSecrets.tdApiKey;
+        merged.config.sbKey = keepSecrets.sbKey || merged.config.sbKey;
         state = merged;
         saveState();
         applyTheme();
@@ -3905,14 +3931,14 @@
   }
 
   function exportBackupJson() {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const blob = new Blob([JSON.stringify(sanitizeStateForCloud(state), null, 2)], { type: 'application/json' });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
     a.download = `liamvtrade-backup-${getWibDateKey()}.json`;
     a.click();
     URL.revokeObjectURL(url);
-    showToast('Backup (.JSON) berhasil diunduh!', 'success');
+    showToast('Backup (.JSON) berhasil diunduh (tanpa token/API key)!', 'success');
   }
 
   function importBackupJson(event) {
@@ -3922,6 +3948,7 @@
     reader.onload = () => {
       try {
         const parsed = JSON.parse(String(reader.result || '{}'));
+        const keepSecrets = localSecretsSnapshot();
         state = {
           ...createInitialState(),
           ...parsed,
@@ -3935,6 +3962,9 @@
                 : true
           }
         };
+        if (!state.config.tgToken) state.config.tgToken = keepSecrets.tgToken;
+        if (!state.config.tdApiKey) state.config.tdApiKey = keepSecrets.tdApiKey;
+        if (!state.config.sbKey) state.config.sbKey = keepSecrets.sbKey;
         saveState();
         applyTheme();
         renderBroadcastBanner();
