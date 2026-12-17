@@ -594,9 +594,11 @@
       ctx.fillText(sourceLine, 8, 46);
     }
     ctx.fillStyle = C.watermark;
-    ctx.font = '700 ' + Math.max(20, Math.min(30, cssW * 0.075)) + 'px system-ui, sans-serif';
     ctx.textAlign = 'center';
+    ctx.font = '700 ' + Math.max(20, Math.min(30, cssW * 0.075)) + 'px system-ui, sans-serif';
     ctx.fillText(pair, cssW / 2, cssH * 0.56);
+    ctx.font = '600 ' + Math.max(13, Math.min(18, cssW * 0.045)) + 'px system-ui, sans-serif';
+    ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(20, Math.min(30, cssW * 0.075)) * 0.95);
 
     if (candles.length < 20) {
       ctx.fillStyle = C.label;
