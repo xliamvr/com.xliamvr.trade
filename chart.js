@@ -768,7 +768,14 @@
     }
 
     // Sinyal BUY/SELL: kotak risiko/reward + garis entry/SL/TP + label arah besar.
+    // Siklus hidup: selesai (TP3/SL/EXPIRED/TPn SELESAI) tampil pudar berlabel
+    // jelas, TP kena ditandai centang, tidak berkedip seolah masih aktif.
     if (sig && Number.isFinite(Number(sig.entry))) {
+      var lc = sig.lifecycle || {};
+      var lcStatus = lc.status || 'AKTIF';
+      var lcDone = /SELESAI|SL KENA|EXPIRED/.test(lcStatus);
+      var lcMaxTp = Number(lc.maxTpReached) || 0;
+      if (lcDone) { ctx.save(); ctx.globalAlpha = 0.55; }
       var entry = Number(sig.entry), sl = Number(sig.sl), tp2 = Number(sig.tp2 || sig.tp1);
       var sigFrom = Math.max(0, candles.length - 12);
       var sigX = Math.max(0, x(sigFrom));
@@ -783,7 +790,7 @@
       signalBox(sl, C.risk);
       signalBox(tp2, C.reward);
       // Garis entry berkedip halus saat harga live mendekati entry (<0,1%).
-      var nearEntry = hasLive && Math.abs(livePrice - entry) / entry < 0.001;
+      var nearEntry = !lcDone && hasLive && Math.abs(livePrice - entry) / entry < 0.001;
       if (nearEntry && y(entry) >= plotTop && y(entry) <= plotTop + plotH) {
         ctx.save();
         ctx.globalAlpha = 0.45 + 0.4 * Math.abs(Math.sin(Date.now() / 280));
@@ -793,25 +800,37 @@
       }
       levelLine(sigFrom, entry, nearEntry ? '#ff9800' : C.line, false,
         (sig.direction || '') + ' ENTRY' + (nearEntry ? ' — harga dekat!' : ''));
-      if (Number.isFinite(sl)) levelLine(sigFrom, sl, C.lineRed, false, 'SL');
-      if (Number.isFinite(Number(sig.tp1))) levelLine(sigFrom, Number(sig.tp1), C.lastPrice, false, 'TP1');
-      if (Number.isFinite(tp2)) levelLine(sigFrom, tp2, C.lastPrice, false, 'TP2');
-      if (Number.isFinite(Number(sig.tp3))) levelLine(sigFrom, Number(sig.tp3), C.lastPrice, true, 'TP3');
+      if (Number.isFinite(sl)) levelLine(sigFrom, sl, C.lineRed, false, lcStatus === 'SL KENA' ? 'SL \u2713 KENA' : 'SL');
+      if (Number.isFinite(Number(sig.tp1))) levelLine(sigFrom, Number(sig.tp1), C.lastPrice, false, lcMaxTp >= 1 ? 'TP1 \u2713' : 'TP1');
+      if (Number.isFinite(tp2)) levelLine(sigFrom, tp2, C.lastPrice, false, lcMaxTp >= 2 ? 'TP2 \u2713' : 'TP2');
+      if (Number.isFinite(Number(sig.tp3))) levelLine(sigFrom, Number(sig.tp3), C.lastPrice, true, lcMaxTp >= 3 ? 'TP3 \u2713' : 'TP3');
       // Label arah besar + skor (kiri atas area plot, di bawah legenda indikator).
       var isBuy = String(sig.direction || '').toUpperCase() === 'BUY';
       var scoreTxt = Number.isFinite(Number(sig.score))
         ? ' · Skor ' + Number(sig.score).toFixed(1) + '/10' : '';
-      var badge = (isBuy ? 'BUY' : 'SELL') + scoreTxt +
+      var badge = (isBuy ? 'BUY' : 'SELL') + ' ' + lcStatus + scoreTxt +
         (sig.timeframe ? ' · ' + sig.timeframe : '');
       ctx.font = '800 13px system-ui, sans-serif';
       var bw = ctx.measureText(badge).width + 18;
-      ctx.fillStyle = isBuy ? '#1e7d46' : '#c0392b';
+      ctx.fillStyle = lcDone ? '#5b6472' : (isBuy ? '#1e7d46' : '#c0392b');
       ctx.beginPath();
       if (ctx.roundRect) ctx.roundRect(6, plotTop + 20, bw, 24, 7);
       else ctx.rect(6, plotTop + 20, bw, 24);
       ctx.fill();
       ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
       ctx.fillText(badge, 15, plotTop + 37);
+      var guide = lcStatus === 'TP1 KENA' ? 'Parsial 50% \u00b7 SL ke BE+biaya \u00b7 runner ke TP2'
+        : lcStatus === 'TP2 KENA' ? 'Parsial lagi \u00b7 trailing swing terkonfirmasi'
+        : lcDone ? 'Sinyal selesai \u2014 hasil tercatat di jurnal'
+        : lcStatus === 'RUNNING' ? 'Berjalan \u00b7 parsial di TP1, BE setelahnya'
+        : 'Menunggu entry \u00b7 batal bila TP/SL kena duluan';
+      ctx.font = '700 9px system-ui, sans-serif';
+      var gw = ctx.measureText(guide).width + 12;
+      ctx.fillStyle = C.legendBg;
+      ctx.fillRect(6, plotTop + 46, gw, 14);
+      ctx.fillStyle = C.label;
+      ctx.fillText(guide, 12, plotTop + 56);
+      if (lcDone) ctx.restore();
     }
 
     // Candle
