@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
   <title>Liamvtrade Quant Terminal v3.2 — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=3.8.0" />
+  <link rel="manifest" href="./manifest.json?v=3.9.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=3.8.0" />
+  <link rel="stylesheet" href="./style.css?v=3.9.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -1459,6 +1459,7 @@
           <button type="button" id="liam-chart-theme-btn" onclick="toggleLiamChartTheme()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">🌙 Gelap</button>
           <button type="button" onclick="deleteLiamChartDrawing()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-amber-300">Hapus Terpilih</button>
           <button type="button" onclick="clearLiamChartDrawings()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-rose-300">Hapus Semua</button>
+          <button type="button" onclick="drawSignalOnChart()" class="min-h-[38px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold tap-spring">🎯 Gambar Sinyal</button>
           <button type="button" onclick="openTradingViewCompare()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-sky-300">TV ↗</button>
 
           <div data-chart-panel="lines" class="hidden absolute z-30 top-full left-0 mt-1 w-52 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
@@ -1505,6 +1506,7 @@
             <button type="button" onclick="zoomLiamChart(1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">+</button>
             <button type="button" onclick="zoomLiamChart(-1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">−</button>
             <button type="button" onclick="resetLiamChartView()" class="h-10 px-3 rounded-lg bg-slate-900/80 text-white text-[11px] font-extrabold tap-spring">Reset</button>
+            <button type="button" onclick="goLiveLiamChart()" class="h-10 px-3 rounded-lg bg-sky-600/90 text-white text-[11px] font-extrabold tap-spring">⏵ Ke Live</button>
           </div>
         </div>
         <div class="grid grid-cols-3 gap-2">
@@ -2221,19 +2223,19 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=3.8.0"></script>
-  <script src="./candles-adapter.js?v=3.8.0"></script>
-  <script src="./npattern.js?v=3.8.0"></script>
-  <script src="./methods.js?v=3.8.0"></script>
-  <script src="./npattern-bridge.js?v=3.8.0"></script>
-  <script src="./news.js?v=3.8.0"></script>
-  <script src="./price-feed.js?v=3.8.0"></script>
-  <script src="./chart.js?v=3.8.0"></script>
-  <script src="./app.js?v=3.8.0"></script>
-  <script src="./intelligence-upgrade.js?v=3.8.0"></script>
-  <script src="./calibration-fix.js?v=3.8.0"></script>
-  <script src="./ui-picker.js?v=3.8.0"></script>
-  <script src="./cloud-sync.js?v=3.8.0"></script>
+  <script src="./candles.js?v=3.9.0"></script>
+  <script src="./candles-adapter.js?v=3.9.0"></script>
+  <script src="./npattern.js?v=3.9.0"></script>
+  <script src="./methods.js?v=3.9.0"></script>
+  <script src="./npattern-bridge.js?v=3.9.0"></script>
+  <script src="./news.js?v=3.9.0"></script>
+  <script src="./price-feed.js?v=3.9.0"></script>
+  <script src="./chart.js?v=3.9.0"></script>
+  <script src="./app.js?v=3.9.0"></script>
+  <script src="./intelligence-upgrade.js?v=3.9.0"></script>
+  <script src="./calibration-fix.js?v=3.9.0"></script>
+  <script src="./ui-picker.js?v=3.9.0"></script>
+  <script src="./cloud-sync.js?v=3.9.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2369,7 +2371,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=3.8.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=3.9.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
