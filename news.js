@@ -12,7 +12,13 @@
   const CALENDAR_CACHE_TTL_MS = 15 * 60 * 1000;
   const FF_THIS_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
   const FF_NEXT_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_nextweek.json';
+  // Satu sumber kebenaran URL worker untuk aplikasi (push di app.js memakai
+  // LiamNews.workerBaseUrl). Worker mengambil kalender/wire server-side
+  // karena fetch langsung dari browser HP sering gagal (CORS/ISP/blokir).
+  const WORKER_BASE_URL = String(global.LIAM_WORKER_URL ||
+    'https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev').replace(/\/$/, '');
   const DEFAULT_LOCK_WINDOW_MINUTES = 30;
+  let lastCalendarSync = { source: 'none', ok: false, stale: false, atMs: null };
 
   const FALLBACK_DEFAULT_PRICES = Object.freeze({
     XAUUSD: 3555.00,
@@ -119,13 +125,29 @@
     }
   }
 
-  function saveLiveCalendarCache(items) {
+  function saveLiveCalendarCache(items, source, fetchedAtMs) {
     try {
       localStorage.setItem(
         CALENDAR_CACHE_KEY,
-        JSON.stringify({ savedAtMs: Date.now(), items })
+        JSON.stringify({
+          savedAtMs: Number(fetchedAtMs) > 0 ? Number(fetchedAtMs) : Date.now(),
+          source: source || 'direct',
+          items
+        })
       );
     } catch (_) {}
+  }
+
+  async function fetchJsonWithTimeout(url, timeoutMs = 7000) {
+    const ctrl = new AbortController();
+    const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      return await res.json();
+    } finally {
+      clearTimeout(tid);
+    }
   }
 
   function parseIsoDateToWib(isoStr, rawTimeStr) {
@@ -880,6 +902,74 @@
 
   // ===== Analisa headline wire (kata kunci, indikasi bukan sinyal) =====
   const WIRE_RULES = [
+    { re: /(japanese yen|yen|jpy).{0,60}(outperform|gains?|rises?|strengthens?|surges?|jumps?|higher|stronger)|(boj|bank of japan).{0,60}(rate hike|hikes?|raise|tighten|hawkish)|rate hike.{0,40}(boj|bank of japan|japan)/, tag: 'JPY KUAT',
+      label: 'Yen menguat / BoJ condong ketat',
+      text: 'Yen menguat (sering karena ekspektasi kenaikan suku bunga BoJ dan yield Jepang naik) menekan USD terhadap JPY. Untuk emas dua arah: USD yang lebih lemah membantu, tetapi yield global yang naik menekan — tunggu arah USD secara luas.',
+      pairs: 'USD tertekan vs JPY · XAU dua arah · EURUSD terbantu bila USD melemah luas' },
+    { re: /(japanese yen|yen|jpy).{0,60}(weakens?|falls?|slides?|drops?|lower|softer)|(boj|bank of japan).{0,60}(dovish|holds?|pause|easing|no hike)/, tag: 'JPY LEMAH',
+      label: 'Yen melemah / BoJ condong longgar',
+      text: 'Yen melemah biasanya berarti selera risiko membaik dan USD lebih perkasa terhadap JPY; emas kehilangan sebagian dukungan aset aman.',
+      pairs: 'USD menguat vs JPY · XAU cenderung tertekan' },
+    { re: /(korean won|won|krw|yuan|renminbi|asian currencies).{0,70}(respite|gains?|rises?|strengthens?|rebounds?|higher|relief)/, tag: 'USD LEMAH (ASIA)',
+      label: 'Mata uang Asia menguat vs dolar',
+      text: 'Won/yuan yang menguat menandakan tekanan USD mereda di Asia dan sentimen risiko membaik; emas terbantu lewat USD yang lebih lemah, saham Asia/risiko ikut terbantu.',
+      pairs: 'XAU cenderung naik · EURUSD cenderung naik · US100 terbantu' },
+    { re: /(korean won|won|krw|yuan|renminbi|asian currencies).{0,70}(falls?|slides?|weakens?|drops?|lower|pressure)/, tag: 'USD KUAT (ASIA)',
+      label: 'Mata uang Asia tertekan vs dolar',
+      text: 'Mata uang Asia yang melemah menandakan USD perkasa dan/atau sentimen risiko memburuk; emas tertekan oleh USD, kecuali ketakutan pasar justru mendorong aset aman.',
+      pairs: 'XAU cenderung turun · EURUSD cenderung turun' },
+    { re: /(euro|eur).{0,60}(gains?|rises?|strengthens?|jumps?|higher)|(ecb|european central bank).{0,60}(hawkish|rate hike|raise|tighten)/, tag: 'EUR KUAT',
+      label: 'Euro menguat / ECB condong ketat',
+      text: 'Euro menguat mengangkat EURUSD dan secara mekanis menekan indeks dolar, yang biasanya membantu emas.',
+      pairs: 'EURUSD cenderung naik · XAU cenderung naik' },
+    { re: /(euro|eur).{0,60}(falls?|slides?|weakens?|drops?|lower)|(ecb|european central bank).{0,60}(dovish|rate cut|cut|easing)/, tag: 'EUR LEMAH',
+      label: 'Euro melemah / ECB condong longgar',
+      text: 'Euro melemah menekan EURUSD dan mengangkat indeks dolar, yang biasanya menekan emas.',
+      pairs: 'EURUSD cenderung turun · XAU cenderung turun' },
+    { re: /(pound|sterling|gbp).{0,60}(gains?|rises?|strengthens?|jumps?|higher)|(boe|bank of england).{0,60}(hawkish|rate hike|raise)/, tag: 'GBP KUAT',
+      label: 'Pound menguat / BoE condong ketat',
+      text: 'Pound menguat menekan indeks dolar secara mekanis; dampak langsung ke emas kecil, biasanya sedikit membantu.',
+      pairs: 'XAU sedikit terbantu · EURUSD netral-positif' },
+    { re: /(pound|sterling|gbp).{0,60}(falls?|slides?|weakens?|drops?|lower)|(boe|bank of england).{0,60}(dovish|rate cut|cut|easing)/, tag: 'GBP LEMAH',
+      label: 'Pound melemah / BoE condong longgar',
+      text: 'Pound melemah mengangkat indeks dolar secara mekanis; dampak langsung ke emas kecil, biasanya sedikit menekan.',
+      pairs: 'XAU sedikit tertekan · EURUSD netral-negatif' },
+    { re: /(bond yields?|treasury yields?|us yields?|yields?).{0,40}(surge|jump|spike|rise|climb|higher|soar)/, tag: 'YIELD NAIK',
+      label: 'Yield obligasi naik',
+      text: 'Yield yang naik membuat aset tanpa imbal hasil seperti emas kurang menarik dan sering menguatkan USD; valuasi saham juga tertekan.',
+      pairs: 'XAU cenderung turun · US100 cenderung turun' },
+    { re: /(bond yields?|treasury yields?|us yields?|yields?).{0,40}(fall|drop|slide|ease|lower|decline)/, tag: 'YIELD TURUN',
+      label: 'Yield obligasi turun',
+      text: 'Yield yang turun mengurangi biaya peluang memegang emas dan sering melemahkan USD; saham terbantu.',
+      pairs: 'XAU cenderung naik · US100 cenderung naik' },
+    { re: /(dxy|dollar index).{0,40}(rises?|gains?|jumps?|higher|strengthens?)/, tag: 'USD KUAT',
+      label: 'Indeks dolar (DXY) naik',
+      text: 'DXY naik secara mekanis menekan emas dan EURUSD yang berdenominasi dolar.',
+      pairs: 'XAU cenderung turun · EURUSD cenderung turun' },
+    { re: /(dxy|dollar index).{0,40}(falls?|drops?|slides?|lower|weakens?)/, tag: 'USD LEMAH',
+      label: 'Indeks dolar (DXY) turun',
+      text: 'DXY turun secara mekanis mengangkat emas dan EURUSD.',
+      pairs: 'XAU cenderung naik · EURUSD cenderung naik' },
+    { re: /(stocks?|wall street|s&p|nasdaq|equities|shares).{0,50}(rally|surge|jump|gain|rise|higher|record)|(risk appetite|risk-on)/, tag: 'RISK-ON',
+      label: 'Saham / selera risiko naik',
+      text: 'Selera risiko yang membaik mengangkat saham dan kripto; emas kehilangan dukungan aset aman, kecuali USD ikut melemah.',
+      pairs: 'US100/BTC cenderung naik · XAU cenderung tertekan' },
+    { re: /(stocks?|wall street|s&p|nasdaq|equities|shares).{0,50}(fall|drop|slide|selloff|sell-off|lower|tumble)|(risk aversion|risk-off|flight to safety)/, tag: 'RISK-OFF',
+      label: 'Saham / selera risiko turun',
+      text: 'Selera risiko yang memburuk mendorong aset aman: emas terbantu, saham dan kripto tertekan.',
+      pairs: 'XAU cenderung naik · US100/BTC cenderung turun' },
+    { re: /(central bank|pboc).{0,50}(gold buying|buys gold|gold purchases|gold reserves)|(gold demand).{0,40}(rises?|surge|strong|record)/, tag: 'EMAS',
+      label: 'Permintaan emas bank sentral',
+      text: 'Pembelian emas bank sentral adalah permintaan struktural yang menopang harga emas dalam jangka menengah.',
+      pairs: 'XAU cenderung naik (jangka menengah)' },
+    { re: /(gdp|retail sales|consumer spending).{0,50}(beats?|stronger|surge|jumps?|above)/, tag: 'DATA KUAT',
+      label: 'Data pertumbuhan di atas prakiraan',
+      text: 'Data pertumbuhan kuat mendukung USD dan menahan pemangkasan bunga: emas tertekan, saham terbantu kecuali yield melonjak.',
+      pairs: 'XAU cenderung turun · US100 cenderung naik' },
+    { re: /(gdp|retail sales|consumer spending).{0,50}(misses?|weaker|falls?|drops?|below)/, tag: 'DATA LEMAH',
+      label: 'Data pertumbuhan di bawah prakiraan',
+      text: 'Data pertumbuhan lemah membuka peluang pemangkasan bunga dan melemahkan USD: emas terbantu, saham waspada.',
+      pairs: 'XAU cenderung naik · US100 waspada turun' },
     { re: /ceasefire|gencatan senjata|peace deal|de-?escalat|truce/, tag: 'RISK-ON',
       label: 'De-eskalasi geopolitik',
       text: 'Ketegangan mereda membuat permintaan aset aman turun: emas cenderung tertekan, saham dan kripto terbantu.',
@@ -942,15 +1032,43 @@
       pairs: 'Ikuti pemicu di isi berita, bukan judulnya' }
   ];
 
-  function analyzeWireHeadline(title) {
-    const t = String(title || '').toLowerCase();
+  function cleanWireDescription(raw) {
+    const text = String(raw || '')
+      .replace(/<script[\s\S]*?<\/script>/gi, ' ')
+      .replace(/<style[\s\S]*?<\/style>/gi, ' ')
+      .replace(/<[^>]+>/g, ' ')
+      .replace(/&nbsp;/gi, ' ')
+      .replace(/&amp;/gi, '&')
+      .replace(/&lt;/gi, '<')
+      .replace(/&gt;/gi, '>')
+      .replace(/&quot;/gi, '"')
+      .replace(/&#0?39;|&apos;/gi, "'")
+      .replace(/\s+/g, ' ')
+      .trim();
+    if (!text) return '';
+    // Ringkasan 2-3 kalimat pertama, maks ~340 karakter, utuh per kalimat.
+    const sentences = text.match(/[^.!?]+[.!?]+/g) || [text];
+    let out = '';
+    for (const sentence of sentences) {
+      const piece = sentence.trim();
+      if (!piece) continue;
+      if (out && (out.length + piece.length + 1 > 340)) break;
+      out = out ? `${out} ${piece}` : piece;
+      if (out.split(/[.!?]+/).filter(Boolean).length >= 3) break;
+    }
+    if (!out) out = text.slice(0, 340).trim();
+    return out.length > 360 ? `${out.slice(0, 357).trim()}…` : out;
+  }
+
+  function analyzeWireHeadline(title, description) {
+    const t = `${String(title || '')} ${String(description || '')}`.toLowerCase();
     for (const rule of WIRE_RULES) {
       if (rule.re.test(t)) {
         return { tag: rule.tag, label: rule.label, explanation: rule.text, pairs: rule.pairs };
       }
     }
     return { tag: 'PANTAU', label: 'Belum ada indikasi arah jelas',
-      explanation: 'Judul ini tidak memuat kata kunci makro/geopolitik yang jelas, jadi arahnya tidak ditebak. Buka sumbernya untuk membaca konteksnya.',
+      explanation: 'Judul dan deskripsi singkat ini tidak memuat kata kunci makro/geopolitik yang jelas, jadi arahnya tidak ditebak. Baca deskripsi singkat di kartu ini untuk konteksnya.',
       pairs: 'Tidak ada kecenderungan yang ditebak' };
   }
 
@@ -1106,21 +1224,39 @@
 
   async function syncLiveEconomicCalendar(force = false) {
     const cached = loadLiveCalendarCache();
-    if (!force && cached && Date.now() - Number(cached.savedAtMs || 0) < CALENDAR_CACHE_TTL_MS) {
+    if (!force && cached && cached.items.length > 0 &&
+        Date.now() - Number(cached.savedAtMs || 0) < CALENDAR_CACHE_TTL_MS) {
+      lastCalendarSync = {
+        source: cached.source || 'cache', ok: true,
+        stale: false, atMs: Number(cached.savedAtMs) || null
+      };
       dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
       return cached.items;
     }
 
-    // Kalender ForexFactory asli: minggu ini + minggu depan, digabung & dedupe.
+    const accept = (items, source, fetchedAtMs, stale) => {
+      saveLiveCalendarCache(items, source, fetchedAtMs);
+      lastCalendarSync = {
+        source, ok: true, stale: Boolean(stale),
+        atMs: Number(fetchedAtMs) > 0 ? Number(fetchedAtMs) : Date.now()
+      };
+      dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
+      return items;
+    };
+
+    // 1) Jalur utama: worker mengambil ForexFactory server-side.
+    try {
+      const data = await fetchJsonWithTimeout(`${WORKER_BASE_URL}/news/calendar`, 9000);
+      if (data && Array.isArray(data.items) && data.items.length > 0) {
+        return accept(data.items, 'worker', data.fetchedAtMs, data.stale);
+      }
+    } catch (_) {}
+
+    // 2) Cadangan: langsung dari browser (minggu ini + depan, dedupe).
     const fetchWeek = async (weekUrl) => {
       for (const url of [weekUrl, `https://api.allorigins.win/raw?url=${encodeURIComponent(weekUrl)}`]) {
         try {
-          const ctrl = new AbortController();
-          const tid = setTimeout(() => ctrl.abort(), 6000);
-          const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
-          clearTimeout(tid);
-          if (!res.ok) continue;
-          const data = await res.json();
+          const data = await fetchJsonWithTimeout(url, 6000);
           if (Array.isArray(data) && data.length > 0) return data;
         } catch (_) {}
       }
@@ -1132,20 +1268,27 @@
     ]);
     const seen = new Set();
     const merged = [...thisWeek, ...nextWeek].filter((e) => {
+      if (!e || !e.title || !e.date) return false;
       const key = `${e.date}|${e.country}|${e.title}`;
       if (seen.has(key)) return false;
       seen.add(key);
       return true;
     });
-    if (merged.length > 0) {
-      saveLiveCalendarCache(merged);
-      dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
-      return merged;
-    }
+    if (merged.length > 0) return accept(merged, 'direct', Date.now(), false);
 
-    const fallbackItems = cached ? cached.items : [];
+    // 3) Terakhir: cache lokal terakhir, berapa pun umurnya — ditampilkan
+    // dengan umur datanya, bukan kosong total dan bukan karangan.
+    if (cached && cached.items.length > 0) {
+      lastCalendarSync = {
+        source: 'cache', ok: false, stale: true,
+        atMs: Number(cached.savedAtMs) || null
+      };
+      dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
+      return cached.items;
+    }
+    lastCalendarSync = { source: 'none', ok: false, stale: false, atMs: null };
     dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
-    return fallbackItems;
+    return [];
   }
 
   function getActiveNewsLock(nowMs = Date.now(), pair = 'ALL', windowMinutes = DEFAULT_LOCK_WINDOW_MINUTES) {
@@ -1205,36 +1348,63 @@
     return [];
   }
 
+  function formatWireTimeWib(pubDate) {
+    const raw = String(pubDate || '').trim();
+    if (!raw) return 'Live';
+    // rss2json memberi "YYYY-MM-DD HH:MM:SS" UTC tanpa penanda zona.
+    const iso = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}/.test(raw)
+      ? `${raw.replace(' ', 'T')}Z`
+      : raw;
+    const dt = new Date(iso);
+    if (!Number.isFinite(dt.getTime())) return 'Live';
+    const wib = new Date(dt.getTime() + 7 * 3600000);
+    const hh = String(wib.getUTCHours()).padStart(2, '0');
+    const mm = String(wib.getUTCMinutes()).padStart(2, '0');
+    return `${hh}:${mm} WIB`;
+  }
+
+  function normalizeWireItems(items) {
+    return (Array.isArray(items) ? items : []).slice(0, 8).map((item) => {
+      const title = cleanWireDescription(item && item.title) || 'Update Pasar Global';
+      const description = cleanWireDescription(item && item.description);
+      const link = item && typeof item.link === 'string' && /^https?:\/\//i.test(item.link)
+        ? item.link : null;
+      const analysis = analyzeWireHeadline(title, description);
+      return {
+        title,
+        description,
+        link,
+        pubDate: item && item.pubDate ? String(item.pubDate) : '',
+        source: 'FXSTREET LIVE WIRE',
+        time: formatWireTimeWib(item && item.pubDate),
+        impactTag: analysis.tag,
+        impactLabel: analysis.label,
+        impactExplanation: analysis.explanation,
+        impactPairs: analysis.pairs
+      };
+    }).filter((item) => item.title);
+  }
+
   async function fetchLiveMacroWire() {
     await syncLiveEconomicCalendar();
 
+    // 1) Jalur utama: worker mengambil RSS FXStreet server-side dan
+    // mengembalikan deskripsi bersih, jadi terbaca di dalam aplikasi
+    // tanpa membuka situs yang terblokir di Indonesia.
     try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 5000);
-      const res = await fetch(
+      const data = await fetchJsonWithTimeout(`${WORKER_BASE_URL}/news/wire`, 9000);
+      const items = normalizeWireItems(data && data.items);
+      if (items.length > 0) return items;
+    } catch (_) {}
+
+    // 2) Cadangan: rss2json langsung dari browser.
+    try {
+      const data = await fetchJsonWithTimeout(
         'https://api.rss2json.com/v1/api.json?rss_url=https%3A%2F%2Fwww.fxstreet.com%2Frss%2Fnews',
-        { signal: controller.signal }
+        6000
       );
-      clearTimeout(timeoutId);
-      if (!res.ok) throw new Error('RSS non-200');
-      const data = await res.json();
-      if (data && Array.isArray(data.items) && data.items.length > 0) {
-        return data.items.slice(0, 8).map((item) => {
-          const title = item.title || 'Update Pasar Global';
-          const link = typeof item.link === 'string' && /^https?:\/\//i.test(item.link) ? item.link : null;
-          const analysis = analyzeWireHeadline(title);
-          return {
-            title,
-            link,
-            source: 'FXSTREET LIVE WIRE',
-            time: item.pubDate ? item.pubDate.slice(11, 16) + ' UTC' : 'Live',
-            impactTag: analysis.tag,
-            impactLabel: analysis.label,
-            impactExplanation: analysis.explanation,
-            impactPairs: analysis.pairs
-          };
-        });
-      }
+      const items = normalizeWireItems(data && data.items);
+      if (items.length > 0) return items;
     } catch (_) {}
 
     return getStaticFallbackWire();
@@ -1261,14 +1431,29 @@
   function getCalendarStatusMeta() {
     const cached = loadLiveCalendarCache();
     if (cached && Array.isArray(cached.items) && cached.items.length > 0) {
-      const ageMs = Math.max(0, Date.now() - Number(cached.savedAtMs || Date.now()));
+      const savedAtMs = Number(cached.savedAtMs) || null;
+      const ageMs = savedAtMs ? Math.max(0, Date.now() - savedAtMs) : null;
+      const ageMinutes = ageMs === null ? null : Math.floor(ageMs / 60000);
+      const stale = ageMinutes === null || ageMinutes > 20 ||
+        (lastCalendarSync.source === 'cache' && !lastCalendarSync.ok);
       return {
-        isLive: true,
+        isLive: !stale,
+        hasCache: true,
+        stale,
         count: cached.items.length,
-        ageMinutes: Math.floor(ageMs / 60000)
+        ageMinutes,
+        savedAtMs,
+        source: lastCalendarSync.source !== 'none'
+          ? lastCalendarSync.source
+          : (cached.source || 'cache'),
+        lastSyncOk: lastCalendarSync.ok
       };
     }
-    return { isLive: false, count: 0, ageMinutes: null };
+    return {
+      isLive: false, hasCache: false, stale: false, count: 0,
+      ageMinutes: null, savedAtMs: null,
+      source: lastCalendarSync.source, lastSyncOk: false
+    };
   }
 
   syncLiveEconomicCalendar();
@@ -1288,6 +1473,9 @@
     analyzeNewsContext,
     newsContextBadge,
     analyzeWireHeadline,
+    cleanWireDescription,
+    normalizeWireItems,
+    workerBaseUrl: WORKER_BASE_URL,
     pairTendencies,
     estimateSpikePotential,
     analyzeNewsChain,
