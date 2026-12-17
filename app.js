@@ -3693,7 +3693,8 @@
         }
       : null;
     global.LiamChart.render(canvas, candles, {
-      pair, timeframe: tf, decimals: spec.decimals, signal: sig
+      pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
+      appTheme: state.theme, signal: sig
     });
     syncLiamChartToolbar();
   }
@@ -3713,16 +3714,21 @@
       btn.classList.toggle('bg-slate-800', !active);
     });
     document.querySelectorAll('[data-chart-ind]').forEach((btn) => {
-      const active = Boolean(st.indicators[btn.getAttribute('data-chart-ind')]);
-      btn.classList.toggle('bg-sky-600', active);
-      btn.classList.toggle('bg-slate-800', !active);
+      const name = btn.getAttribute('data-chart-ind');
+      const active = Boolean(st.indicators[name]);
+      btn.classList.toggle('bg-sky-700', active);
+      const check = btn.querySelector('[data-ind-check]');
+      if (check) check.textContent = active ? '☑' : '☐';
     });
+    const themeBtn = document.getElementById('liam-chart-theme-btn');
+    if (themeBtn) themeBtn.textContent = st.theme === 'dark' ? '☀️ Terang' : '🌙 Gelap';
   }
 
   function setLiamChartTool(tool) {
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
     global.LiamChart.setTool(canvas, tool);
+    document.querySelectorAll('[data-chart-panel]').forEach((el) => el.classList.add('hidden'));
     syncLiamChartToolbar();
     const hints = {
       cursor: 'Kursor: geser untuk pan, ketuk gambar untuk memilih.',
@@ -3730,7 +3736,14 @@
       hline: 'Garis Horizontal: ketuk di harga yang diinginkan.',
       rect: 'Kotak/Zona: ketuk sudut pertama, lalu sudut kedua.',
       fib: 'Fibonacci: ketuk swing awal, lalu swing akhir.',
-      text: 'Teks: ketuk posisi label, lalu isi teksnya.'
+      text: 'Teks: ketuk posisi label, lalu isi teksnya.',
+      vline: 'Garis Vertikal: ketuk di waktu yang diinginkan.',
+      ray: 'Sinar: ketuk titik awal, lalu arah sinarnya.',
+      arrow: 'Panah: ketuk titik awal, lalu ujung panahnya.',
+      ellipse: 'Elips: ketuk sudut pertama, lalu sudut kedua.',
+      fibext: 'Fib Extension: ketuk swing awal, lalu swing akhir.',
+      pricelabel: 'Label Harga: ketuk di harga yang diinginkan.',
+      measure: 'Ukur: ketuk titik awal, lalu titik akhir — jarak, % dan pips tampil.'
     };
     showToast(hints[tool] || '', 'info');
   }
@@ -3740,6 +3753,27 @@
     if (!canvas || !global.LiamChart) return;
     global.LiamChart.toggleIndicator(canvas, name);
     syncLiamChartToolbar();
+  }
+
+  function toggleLiamChartPanel(name) {
+    document.querySelectorAll('[data-chart-panel]').forEach((el) => {
+      const isTarget = el.getAttribute('data-chart-panel') === name;
+      el.classList.toggle('hidden', !(isTarget && el.classList.contains('hidden')));
+    });
+    syncLiamChartToolbar();
+  }
+
+  function toggleLiamChartTheme() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const theme = global.LiamChart.toggleTheme(canvas);
+    syncLiamChartToolbar();
+    showToast(`Chart mode ${theme === 'dark' ? 'gelap' : 'terang'}.`, 'info');
+  }
+
+  function zoomLiamChart(dir) {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.zoomStep(canvas, dir);
   }
 
   function deleteLiamChartDrawing() {
@@ -4456,6 +4490,9 @@
     resetLiamChartView,
     toggleLiamChartFullscreen,
     setLiamChartTool,
+    toggleLiamChartPanel,
+    toggleLiamChartTheme,
+    zoomLiamChart,
     toggleLiamChartIndicator,
     deleteLiamChartDrawing,
     clearLiamChartDrawings,
