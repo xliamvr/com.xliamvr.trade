@@ -492,7 +492,9 @@ async function fetchUpstream(url, accept) {
       signal: ctrl.signal,
       headers: {
         "Accept": accept,
-        "User-Agent": "Mozilla/5.0 (compatible; LiamvTradeNews/1.0)"
+        "User-Agent": "Mozilla/5.0 (Linux; Android 14) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/126.0 Mobile Safari/537.36",
+        "Origin": "https://www.tradingview.com",
+        "Referer": "https://www.tradingview.com/"
       }
     });
   } finally {
@@ -657,7 +659,7 @@ async function handleNewsWire(request, env) {
   try {
     let items = [];
     try {
-      const invRes = await fetchUpstream("https://www.investing.com/rss/news.rss", "application/rss+xml, application/xml, text/xml");
+      const invRes = await fetchUpstream("https://feeds.finance.yahoo.com/rss/2.0/headline?s=GC%3DF%2CEURUSD%3DX%2C%5ENDX&region=US&lang=en-US", "application/rss+xml, application/xml, text/xml");
       if (invRes.ok) items = parseFxStreetRss(await invRes.text()).map((it) => ({ ...it, link: it.link && /investing\.com/.test(it.link) ? it.link : it.link }));
     } catch (_) {}
     if (items.length === 0) try {
@@ -684,7 +686,7 @@ async function handleNewsWire(request, env) {
     if (items.length === 0) throw new Error("RSS upstream kosong");
     const payload = {
       ok: true,
-      source: "Investing/FXStreet RSS via worker",
+      source: "Yahoo Finance/FXStreet RSS via worker",
       fetchedAtMs: now,
       count: items.length,
       items
