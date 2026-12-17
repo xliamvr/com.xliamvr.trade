@@ -65,10 +65,22 @@
       const bridge = global.__LIAM_TERMINAL_BRIDGE__;
       if (bridge && typeof bridge.getState === 'function') {
         const st = bridge.getState();
+        // Kuota TwelveData reset harian (UTC) — penghitung lokal ikut reset.
+        const todayUtc = new Date().toISOString().slice(0, 10);
+        if (st.tdQuotaDate !== todayUtc) {
+          st.tdQuotaDate = todayUtc;
+          st.tdQuotaUsed = 0;
+        }
         st.tdQuotaUsed = Math.min(800, (Number(st.tdQuotaUsed) || 0) + amount);
       }
     } catch (_) {}
   }
+
+  // Throttle TwelveData: paket gratis 8 kredit/menit. Harga 4 simbol =
+  // 4 kredit, jadi maks 1x per 55 detik; di antaranya pakai hasil terakhir
+  // + sumber fallback lain yang gratis.
+  let lastTdFetchMs = 0;
+  let lastTdPrices = null;
 
   function getPairDecimals(pair) {
     return String(pair || '').toUpperCase() === 'EURUSD' ? 5 : 2;
@@ -115,8 +127,17 @@
     // P1: semua sumber diambil PARALEL (dulu berurutan, bisa >30 dtk).
     await Promise.all([
       (async () => {
-    // 1. TwelveData
-    if (tdApiKey && String(tdApiKey).trim().length > 8) {
+    // 1. TwelveData (dithrottle 55 dtk)
+    if (tdApiKey && String(tdApiKey).trim().length > 8 && Date.now() - lastTdFetchMs < 55000 && lastTdPrices) {
+      for (const pair of Object.keys(lastTdPrices)) {
+        result[pair] = lastTdPrices[pair];
+        result.pairUpdatedAtMs[pair] = lastTdFetchMs;
+        result.pairFresh[pair] = Date.now() - lastTdFetchMs < 75000;
+        if (result.pairFresh[pair]) anyFreshSuccess = true;
+      }
+      if (anyFreshSuccess) { detectedSource = 'TwelveData'; activeSources.push('TwelveData'); }
+    } else if (tdApiKey && String(tdApiKey).trim().length > 8) {
+      lastTdFetchMs = Date.now();
       try {
         const key = encodeURIComponent(String(tdApiKey).trim());
         const res = await fetchWithTimeout(
@@ -139,6 +160,10 @@
             if (anyFreshSuccess) {
               detectedSource = 'TwelveData';
               activeSources.push('TwelveData');
+              lastTdPrices = {
+                XAUUSD: result.XAUUSD, US100: result.US100,
+                BTCUSDT: result.BTCUSDT, EURUSD: result.EURUSD
+              };
             }
           }
         }
