@@ -508,6 +508,33 @@ async function handleNewsCalendar(request, env) {
     return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
   }
   try {
+    // Sumber utama: kalender ekonomi TradingView (terbuka, ada actual/forecast).
+    try {
+      const from = new Date(now - 7 * 86400000).toISOString();
+      const to = new Date(now + 14 * 86400000).toISOString();
+      const tvUrl = `https://economic-calendar.tradingview.com/events?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}&countries=US,EU,GB,JP,AU,CA,CH,NZ,CN`;
+      const tvRes = await fetchUpstream(tvUrl, "application/json");
+      if (tvRes.ok) {
+        const tv = await tvRes.json();
+        const rows = Array.isArray(tv.result) ? tv.result : [];
+        const curByCountry = { US: "USD", EU: "EUR", GB: "GBP", JP: "JPY", AU: "AUD", CA: "CAD", CH: "CHF", NZ: "NZD", CN: "CNY" };
+        const fmtVal = (v, unit) => v == null ? "" : `${v}${unit || ""}`;
+        const tvItems = rows.filter((e) => e && e.title && e.date).map((e) => ({
+          title: String(e.title),
+          country: e.currency || curByCountry[e.country] || String(e.country || ""),
+          date: String(e.date),
+          impact: e.importance >= 1 ? "High" : (e.importance === 0 ? "Medium" : "Low"),
+          forecast: fmtVal(e.forecast, e.unit),
+          previous: fmtVal(e.previous, e.unit),
+          actual: fmtVal(e.actual, e.unit)
+        }));
+        if (tvItems.length > 0) {
+          const payload = { ok: true, source: "TradingView Economic Calendar via worker", fetchedAtMs: now, count: tvItems.length, items: tvItems };
+          await writeNewsKvCache(env, cacheKey, payload);
+          return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
+        }
+      }
+    } catch (_) {}
     const weeks = await Promise.all(NEWS_CALENDAR_URLS.map(async (weekUrl) => {
       const attempts = [
         weekUrl,
@@ -630,6 +657,10 @@ async function handleNewsWire(request, env) {
   try {
     let items = [];
     try {
+      const invRes = await fetchUpstream("https://www.investing.com/rss/news.rss", "application/rss+xml, application/xml, text/xml");
+      if (invRes.ok) items = parseFxStreetRss(await invRes.text()).map((it) => ({ ...it, link: it.link && /investing\.com/.test(it.link) ? it.link : it.link }));
+    } catch (_) {}
+    if (items.length === 0) try {
       const res = await fetchUpstream(
         NEWS_WIRE_RSS_URL,
         "application/rss+xml, application/xml, text/xml"
@@ -653,7 +684,7 @@ async function handleNewsWire(request, env) {
     if (items.length === 0) throw new Error("RSS upstream kosong");
     const payload = {
       ok: true,
-      source: "FXStreet RSS via worker",
+      source: "Investing/FXStreet RSS via worker",
       fetchedAtMs: now,
       count: items.length,
       items
