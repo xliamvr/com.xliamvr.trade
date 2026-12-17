@@ -15,7 +15,7 @@
       risk: 'rgba(240,140,140,0.30)', reward: 'rgba(127,178,229,0.35)',
       line: '#3c4656', lineRed: '#c0392b', lastPrice: '#2962ff', label: '#3c4656',
       draw: '#26303d', selected: '#d97706', crosshair: 'rgba(60,70,90,0.55)',
-      legendBg: 'rgba(255,255,255,0.9)', title: '#2962ff', watermark: 'rgba(60,70,90,0.032)',
+      legendBg: 'rgba(255,255,255,0.9)', title: '#2962ff', watermark: 'rgba(60,70,90,0.10)',
       upText: '#1e7d46', downText: '#c0392b',
       sessionAsia: 'rgba(255,193,7,0.07)', sessionLondon: 'rgba(41,98,255,0.06)',
       sessionNy: 'rgba(156,39,176,0.06)'
@@ -27,7 +27,7 @@
       risk: 'rgba(239,83,80,0.28)', reward: 'rgba(41,98,255,0.30)',
       line: '#d1d4dc', lineRed: '#ef5350', lastPrice: '#2962ff', label: '#d1d4dc',
       draw: '#d1d4dc', selected: '#ff9800', crosshair: 'rgba(209,212,220,0.55)',
-      legendBg: 'rgba(19,23,34,0.9)', title: '#5b8cff', watermark: 'rgba(209,212,220,0.032)',
+      legendBg: 'rgba(19,23,34,0.9)', title: '#5b8cff', watermark: 'rgba(255,255,255,0.10)',
       upText: '#26a69a', downText: '#ef5350',
       sessionAsia: 'rgba(255,193,7,0.08)', sessionLondon: 'rgba(41,98,255,0.10)',
       sessionNy: 'rgba(156,39,176,0.10)'
