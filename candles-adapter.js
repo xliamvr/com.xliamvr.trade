@@ -141,10 +141,7 @@
       sig.m1Micro = m1Info;
 
       if (m1Info.bias === dir) {
-        var bonus = m1Info.confirmed ? 0.4 : 0.2;
-        if (Number.isFinite(Number(sig.score))) {
-          sig.score = Number(Math.min(10, Number(sig.score) + bonus).toFixed(1));
-        }
+        // M1 hanya catatan konfirmasi; skor murni engine inti bersama.
         if (Array.isArray(sig.checklist) && sig.checklist.join(' ').indexOf(m1Info.note) === -1) {
           sig.checklist = sig.checklist.concat(['✓ ' + m1Info.note]);
         }
@@ -153,38 +150,7 @@
         }
       }
 
-      var entryNum = Number(sig.entry !== undefined ? sig.entry : sig.entryFmt);
-      var slNum = Number(sig.sl !== undefined ? sig.sl : sig.slFmt);
-      var maxSl = getMaxSlPips(p, t);
-
-      if (Number.isFinite(entryNum) && entryNum > 0 && Number.isFinite(slNum) && slNum > 0 && pipSize > 0) {
-        var distPips = Math.abs(entryNum - slNum) / pipSize;
-        if (distPips > maxSl) {
-          var delta = maxSl * pipSize;
-          var clampedSl = isBuy ? (entryNum - delta) : (entryNum + delta);
-          sig.sl = clampedSl;
-          sig.slFmt = Number(clampedSl).toFixed(dec);
-          sig.slPips = Number(maxSl.toFixed(1));
-
-          var tp1Num = Number(sig.tp1 !== undefined ? sig.tp1 : sig.tp1Fmt);
-          if (Number.isFinite(tp1Num) && tp1Num > 0) {
-            sig.tp1Pips = Number((Math.abs(tp1Num - entryNum) / pipSize).toFixed(1));
-            var riskDist = Math.abs(entryNum - clampedSl);
-            if (riskDist > 0) {
-              sig.rrTp1 = Number((Math.abs(tp1Num - entryNum) / riskDist).toFixed(2));
-            }
-          }
-          var tp2Num = Number(sig.tp2 !== undefined ? sig.tp2 : sig.tp2Fmt);
-          if (Number.isFinite(tp2Num) && tp2Num > 0) {
-            sig.tp2Pips = Number((Math.abs(tp2Num - entryNum) / pipSize).toFixed(1));
-          }
-          var tp3Num = Number(sig.tp3 !== undefined ? sig.tp3 : sig.tp3Fmt);
-          if (Number.isFinite(tp3Num) && tp3Num > 0) {
-            sig.tp3Pips = Number((Math.abs(tp3Num - entryNum) / pipSize).toFixed(1));
-          }
-        }
-      }
-
+      // SL TIDAK di-clamp: SL struktural engine dipertahankan apa adanya.
       if (!sig.entryNote || sig.entryNote === 'undefined') {
         sig.entryNote = (m1Info.bias === dir ? m1Info.note : 'Zona POI (' + t + ' + filter M1)');
       }
