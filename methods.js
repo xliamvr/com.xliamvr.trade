@@ -1515,7 +1515,10 @@
     const atrSeries = calculateAtrSeries(candles, 14);
     const rawAtr = atrSeries[atrSeries.length - 1] || spec.baseAtrM15 * tfInfo.atrMult;
     const atrNow = Math.max(spec.pipSize * 2, rawAtr);
-    const spreadPrice = spec.defaultSpreadPips * spec.pipSize;
+    // Spread bisa diatur pengguna (broker masing-masing); bawaan estimasi lama.
+    const spreadPipsUsed = Number.isFinite(Number(opts.spreadPips)) && Number(opts.spreadPips) >= 0
+      ? Math.min(500, Number(opts.spreadPips)) : spec.defaultSpreadPips;
+    const spreadPrice = spreadPipsUsed * spec.pipSize;
 
     const swings = detectFractalSwings(candles, 3, 3);
     const shifts = detectStructureShifts(candles, swings, atrSeries);
@@ -1587,6 +1590,7 @@
       chosen.methodKey = "auto";
       chosen.methodLabel = `AUTO → ${chosen.selectedMethodKey.toUpperCase()}`;
     }
+    chosen.spreadPipsUsed = spreadPipsUsed;
     chosen.meetsMinScore = chosen.score >= MIN_VALID_SCORE;
     return chosen;
   }
