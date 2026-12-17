@@ -3695,11 +3695,71 @@
     global.LiamChart.render(canvas, candles, {
       pair, timeframe: tf, decimals: spec.decimals, signal: sig
     });
+    syncLiamChartToolbar();
   }
 
   // Alias nama lama agar pemanggil lain tidak rusak.
   function renderTradingViewChart(pair, interval = '15') {
     return renderLiamChart(pair, interval);
+  }
+
+  function syncLiamChartToolbar() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart || !global.LiamChart.getState) return;
+    const st = global.LiamChart.getState(canvas);
+    document.querySelectorAll('[data-chart-tool]').forEach((btn) => {
+      const active = btn.getAttribute('data-chart-tool') === st.tool;
+      btn.classList.toggle('bg-sky-600', active);
+      btn.classList.toggle('bg-slate-800', !active);
+    });
+    document.querySelectorAll('[data-chart-ind]').forEach((btn) => {
+      const active = Boolean(st.indicators[btn.getAttribute('data-chart-ind')]);
+      btn.classList.toggle('bg-sky-600', active);
+      btn.classList.toggle('bg-slate-800', !active);
+    });
+  }
+
+  function setLiamChartTool(tool) {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    global.LiamChart.setTool(canvas, tool);
+    syncLiamChartToolbar();
+    const hints = {
+      cursor: 'Kursor: geser untuk pan, ketuk gambar untuk memilih.',
+      trend: 'Garis Tren: ketuk titik pertama, lalu titik kedua.',
+      hline: 'Garis Horizontal: ketuk di harga yang diinginkan.',
+      rect: 'Kotak/Zona: ketuk sudut pertama, lalu sudut kedua.',
+      fib: 'Fibonacci: ketuk swing awal, lalu swing akhir.',
+      text: 'Teks: ketuk posisi label, lalu isi teksnya.'
+    };
+    showToast(hints[tool] || '', 'info');
+  }
+
+  function toggleLiamChartIndicator(name) {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    global.LiamChart.toggleIndicator(canvas, name);
+    syncLiamChartToolbar();
+  }
+
+  function deleteLiamChartDrawing() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const ok = global.LiamChart.deleteSelected(canvas);
+    showToast(ok ? 'Gambar terpilih dihapus.' : 'Ketuk dulu gambarnya dengan Kursor untuk memilih.', ok ? 'success' : 'warn');
+  }
+
+  function clearLiamChartDrawings() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    global.LiamChart.clearDrawings(canvas);
+    showToast('Semua gambar di pair/timeframe ini dihapus.', 'success');
+  }
+
+  function openTradingViewCompare() {
+    const pair = state.chart.pair || 'XAUUSD';
+    const symbol = TV_SYMBOL_MAP[pair] || 'OANDA:XAUUSD';
+    global.open(`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`, '_blank');
   }
 
   function resetLiamChartView() {
@@ -4395,6 +4455,11 @@
     renderLiamChart,
     resetLiamChartView,
     toggleLiamChartFullscreen,
+    setLiamChartTool,
+    toggleLiamChartIndicator,
+    deleteLiamChartDrawing,
+    clearLiamChartDrawings,
+    openTradingViewCompare,
     downloadChartPng,
     sendChartToTelegram,
     scanChartStructure,
