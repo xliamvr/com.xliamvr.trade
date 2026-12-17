@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v4.8.3</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=4.8.3" />
+  <title>Liamvtrade Quant Terminal <span data-app-version>v4.9.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=4.9.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4.8.3" />
+  <link rel="stylesheet" href="./style.css?v=4.9.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -438,7 +438,7 @@
     </div>
     <div class="mt-4 text-center space-y-1">
       <div class="text-sm font-extrabold tracking-widest uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.8.3</span> &bull; Ketuk untuk masuk</div>
+      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.9.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
 
@@ -999,6 +999,10 @@
           </button>
         </div>
 
+        <div id="us100-index-note" class="rounded-xl bg-amber-950/50 border border-amber-500/40 px-3 py-2 text-[11px] text-amber-200">
+          Catatan US100: harga dari indeks Nasdaq-100, bukan CFD broker. Selisih beberapa poin dengan broker itu normal, jadi entry/SL/TP US100 bisa bergeser — sesuaikan dengan harga broker sebelum entry.
+        </div>
+
         <div class="grid grid-cols-4 gap-1.5">
           <button type="button" data-tf="M5" onclick="selectSignalTimeframe('M5')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-slate-900 border border-slate-800 text-slate-400 tap-spring">M5</button>
           <button type="button" data-tf="M15" onclick="selectSignalTimeframe('M15')" class="tf-select-btn min-h-[38px] py-2 rounded-xl text-xs font-extrabold bg-cyan-500 text-slate-950 tap-spring">M15</button>
@@ -1286,7 +1290,74 @@
           </button>
         </div>
 
+        <button type="button" onclick="fillPositionCalcFromSignal()"
+          class="w-full min-h-[42px] py-2 rounded-xl bg-slate-900 border border-emerald-500/40 text-xs font-extrabold text-emerald-300 tap-spring">
+          Hitung Lot dari Sinyal Ini
+        </button>
+
         <pre id="standard-format-preview" class="hidden rounded-xl bg-slate-950 border border-slate-800 p-3 text-[11px] font-mono text-slate-300 whitespace-pre-wrap leading-relaxed"></pre>
+      </div>
+
+      <!-- BACKTEST & KALKULATOR POSISI -->
+      <div class="glass-card motion-card rounded-2xl p-4 space-y-3">
+        <div>
+          <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">PEMBUKTIAN &amp; RISIKO</span>
+          <h3 class="gsap-scroll-title text-base font-extrabold text-white">Backtest Engine &amp; Kalkulator Posisi</h3>
+        </div>
+
+        <details id="position-calc-panel" class="rounded-xl bg-slate-900/75 border border-slate-800 overflow-hidden">
+          <summary class="list-none cursor-pointer min-h-[42px] px-3 py-2.5 flex items-center justify-between text-xs font-bold text-emerald-300">
+            <span>Kalkulator Posisi (Lot dari Risiko)</span><span class="text-[10px] text-slate-400">Buka</span>
+          </summary>
+          <div class="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2 text-xs">
+            <div class="grid grid-cols-2 gap-2">
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-pair">Pair</label>
+                <select id="poscalc-pair" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-bold">
+                  <option>XAUUSD</option><option>US100</option><option>BTCUSDT</option><option>EURUSD</option>
+                </select></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-balance">Modal ($)</label>
+                <input id="poscalc-balance" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-riskpct">Risiko (%)</label>
+                <input id="poscalc-riskpct" type="number" step="any" inputmode="decimal" placeholder="0.4" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-riskamount">atau Risiko ($)</label>
+                <input id="poscalc-riskamount" type="number" step="any" inputmode="decimal" placeholder="opsional" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-entry">Entry</label>
+                <input id="poscalc-entry" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-sl">Stop Loss</label>
+                <input id="poscalc-sl" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="poscalc-leverage">Leverage (margin)</label>
+                <input id="poscalc-leverage" type="number" step="any" inputmode="decimal" placeholder="100" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+            </div>
+            <button type="button" onclick="calculatePositionSizeUi()" class="w-full min-h-[42px] py-2 rounded-xl bg-emerald-600 text-white text-xs font-extrabold">Hitung Lot</button>
+            <div id="poscalc-result" class="text-xs text-slate-300">Isi modal, risiko, entry, dan SL — atau pakai tombol Hitung Lot dari Sinyal Ini.</div>
+          </div>
+        </details>
+
+        <details class="rounded-xl bg-slate-900/75 border border-slate-800 overflow-hidden">
+          <summary class="list-none cursor-pointer min-h-[42px] px-3 py-2.5 flex items-center justify-between text-xs font-bold text-sky-300">
+            <span>Backtest Jujur (Walk-Forward)</span><span class="text-[10px] text-slate-400">Buka</span>
+          </summary>
+          <div class="px-3 pb-3 pt-2 border-t border-slate-800/80 space-y-2 text-xs">
+            <p class="text-[11px] text-slate-400 leading-relaxed">Engine v4 yang sama dijalankan bar demi bar ke candle historis asli: sinyal hanya dari candle tertutup, hasil dari candle sesudahnya, SL dan TP satu candle dihitung SL dulu, biaya spread dikurangkan. Hasil masa lalu bukan jaminan.</p>
+            <div class="grid grid-cols-3 gap-2">
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="backtest-pair">Pair</label>
+                <select id="backtest-pair" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-bold">
+                  <option>XAUUSD</option><option>US100</option><option>BTCUSDT</option><option>EURUSD</option>
+                </select></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="backtest-tf">Timeframe</label>
+                <select id="backtest-tf" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-bold">
+                  <option>M5</option><option selected>M15</option><option>H1</option><option>H4</option>
+                </select></div>
+              <div><label class="text-[11px] text-slate-400 block mb-1" for="backtest-limit">Riwayat</label>
+                <select id="backtest-limit" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-bold">
+                  <option value="300">300 candle</option><option value="500" selected>500 candle</option><option value="1000">1000 candle</option>
+                </select></div>
+            </div>
+            <button type="button" id="btn-run-backtest" onclick="runBacktestUi()" class="w-full min-h-[42px] py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">Jalankan Backtest</button>
+            <progress id="backtest-progress" max="100" value="0" class="hidden w-full h-2"></progress>
+            <div id="backtest-result" class="text-xs text-slate-300">BTC riwayatnya paling panjang dan gratis. XAU/EUR/US100 memakai kuota TwelveData seperlunya (cache dihormati).</div>
+          </div>
+        </details>
       </div>
 
       <!-- PERFORMANCE RECAP & JOURNAL -->
@@ -1379,7 +1450,9 @@
             <div id="journal-equity-curve-slot" class="rounded-lg bg-slate-950/80 border border-slate-800 p-2 text-[10px] font-mono text-slate-400">
               Kurva R-Multiple &amp; pecahan per pair/sesi akan tergambar dari jurnal nyata.
             </div>
-            <p id="ai-trade-review-summary" class="text-[11px] text-slate-300 leading-relaxed">
+                        <div id="journal-weekly-reminder" class="hidden rounded-lg bg-amber-950/50 border border-amber-500/40 px-2.5 py-2 text-[11px] text-amber-200"></div>
+            <div id="journal-deep-stats" class="space-y-2"></div>
+<p id="ai-trade-review-summary" class="text-[11px] text-slate-300 leading-relaxed">
               Evaluasi otomatis berbasis jurnal nyata akan merangkum kepatuhan SOP, winrate per pair/sesi, dan deteksi overtrading.
             </p>
           </div>
@@ -2017,6 +2090,42 @@
       </div>
 
       <div class="glass-card motion-card rounded-2xl p-4 space-y-3">
+        <div>
+          <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">SPREAD, PENGINGAT &amp; DATA</span>
+          <h3 class="gsap-scroll-title text-base font-extrabold text-white">Spread Broker, News Push, Hemat Data</h3>
+          <p class="text-[11px] text-slate-400 mt-0.5">Spread per pair (pip) menggantikan estimasi bawaan di RR net, backtest, dan worker setelah Simpan Cloud. Bawaan: XAU 2.5, US100 2, BTC 15, EUR 1.</p>
+        </div>
+        <div class="grid grid-cols-4 gap-1.5 text-xs">
+          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-XAUUSD">XAU</label>
+            <input id="spread-XAUUSD" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-US100">US100</label>
+            <input id="spread-US100" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-BTCUSDT">BTC</label>
+            <input id="spread-BTCUSDT" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-EURUSD">EUR</label>
+            <input id="spread-EURUSD" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
+        </div>
+        <button type="button" onclick="saveSpreadSettings()" class="w-full min-h-[42px] py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">Simpan Spread</button>
+        <div class="space-y-2 text-xs">
+          <label class="min-h-[38px] flex items-center justify-between gap-2 text-slate-300">
+            <span>Pengingat push news Sangat Tinggi saja (FOMC/NFP/CPI/PCE/suku bunga)</span>
+            <input type="checkbox" id="chk-news-push-very-high" onchange="toggleNewsPushVeryHigh(this.checked)" class="w-4 h-4 accent-sky-500 shrink-0" />
+          </label>
+          <div class="flex items-center justify-between gap-2 text-slate-300">
+            <label for="news-push-lead">Ingatkan berapa menit sebelum rilis</label>
+            <input id="news-push-lead" type="number" min="5" max="60" step="5" class="w-20 min-h-[38px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" />
+          </div>
+          <p class="text-[10px] text-slate-500">Bawaan mati. Push saat aplikasi tertutup butuh worker versi terbaru ter-deploy; selama aplikasi terbuka pengingat lokal tetap jalan.</p>
+          <label class="min-h-[38px] flex items-center justify-between gap-2 text-slate-300">
+            <span>Mode hemat data (refresh diperlambat saat tidak kritis)</span>
+            <input type="checkbox" id="chk-data-saver" onchange="toggleDataSaver(this.checked)" class="w-4 h-4 accent-sky-500 shrink-0" />
+          </label>
+        </div>
+        <button type="button" onclick="runDataHealthCheck()" class="w-full min-h-[42px] py-2 rounded-xl bg-slate-800 border border-slate-700 text-xs font-extrabold text-slate-100">Cek Kesehatan Sumber Data</button>
+        <div id="data-health-result" class="text-xs text-slate-300"></div>
+      </div>
+
+      <div class="glass-card motion-card rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between">
           <div>
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-cyan-400">LIVE DATA &amp; CLOUD CONFIG</span>
@@ -2092,7 +2201,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.8.3</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.9.0</span></div>
       <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
     </footer>
   </main>
@@ -2299,7 +2408,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.8.3</span></h3>
+        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.9.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2349,19 +2458,20 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=4.8.3"></script>
-  <script src="./candles-adapter.js?v=4.8.3"></script>
-  <script src="./npattern.js?v=4.8.3"></script>
-  <script src="./methods.js?v=4.8.3"></script>
-  <script src="./npattern-bridge.js?v=4.8.3"></script>
-  <script src="./news.js?v=4.8.3"></script>
-  <script src="./price-feed.js?v=4.8.3"></script>
-  <script src="./chart.js?v=4.8.3"></script>
-  <script src="./app.js?v=4.8.3"></script>
-  <script src="./intelligence-upgrade.js?v=4.8.3"></script>
-  <script src="./calibration-fix.js?v=4.8.3"></script>
-  <script src="./ui-picker.js?v=4.8.3"></script>
-  <script src="./cloud-sync.js?v=4.8.3"></script>
+  <script src="./candles.js?v=4.9.0"></script>
+  <script src="./candles-adapter.js?v=4.9.0"></script>
+  <script src="./npattern.js?v=4.9.0"></script>
+  <script src="./methods.js?v=4.9.0"></script>
+  <script src="./npattern-bridge.js?v=4.9.0"></script>
+  <script src="./news.js?v=4.9.0"></script>
+  <script src="./price-feed.js?v=4.9.0"></script>
+  <script src="./chart.js?v=4.9.0"></script>
+  <script src="./analytics.js?v=4.9.0"></script>
+  <script src="./app.js?v=4.9.0"></script>
+  <script src="./intelligence-upgrade.js?v=4.9.0"></script>
+  <script src="./calibration-fix.js?v=4.9.0"></script>
+  <script src="./ui-picker.js?v=4.9.0"></script>
+  <script src="./cloud-sync.js?v=4.9.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2497,7 +2607,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=4.8.3', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=4.9.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
