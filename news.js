@@ -9,7 +9,7 @@
   'use strict';
 
   const CALENDAR_CACHE_KEY = 'liamvtrade_live_ff_calendar_v1';
-  const CALENDAR_CACHE_TTL_MS = 15 * 60 * 1000;
+  const CALENDAR_CACHE_TTL_MS = 3 * 60 * 1000;
   const FF_THIS_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
   const FF_NEXT_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_nextweek.json';
   // Satu sumber kebenaran URL worker untuk aplikasi (push di app.js memakai
