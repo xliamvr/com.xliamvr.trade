@@ -251,58 +251,8 @@
         if (cached && Number(cached[p]) > 0) return Number(cached[p]);
       } catch (_) {}
     }
-    if (global.LiamPriceFeed && global.LiamPriceFeed.BASELINE_PRICES) {
-      var base = Number(global.LiamPriceFeed.BASELINE_PRICES[p]);
-      if (Number.isFinite(base) && base > 0) return base;
-    }
-    return p === 'EURUSD' ? 1.085 : p === 'BTCUSDT' ? 95000 : p === 'US100' ? 21500 : 3480;
-  }
-
-  function seedHistory(pair, tf, price, nowMs) {
-    var px = Number(price);
-    if (!Number.isFinite(px) || px <= 0) return [];
-    var stepMs = tfMs(tf);
-    var anchorTs = Math.floor((nowMs || Date.now()) / stepMs) * stepMs;
-    var tfScale = tf === 'M1' ? 0.35 : tf === 'M5' ? 0.65 : tf === 'M15' ? 0.8 : tf === 'H1' ? 1.1 : 1.35;
-    var unit = (pair === 'EURUSD' ? px * 0.00025
-      : pair === 'BTCUSDT' ? px * 0.0012
-      : pair === 'US100' ? px * 0.0008
-      : px * 0.00065) * tfScale;
-
-    var deltas = [
-      -1.4, -0.6, 0.8, 1.9, -0.9, -1.7, 0.5, 2.4, 1.2, -0.8,
-      -2.2, 0.4, 1.8, 2.7, -1.1, -1.9, 0.7, 2.1, -1.3, -2.5,
-      0.6, 1.7, 2.9, -1.0, -1.8, 0.9, 2.3, -1.2, -2.1, 0.5,
-      1.6, 2.6, -0.9, -1.6, 0.8, 2.2, -1.4, -1.9, 0.7, 1.5,
-      -0.8, -1.5, 0.6, 2.0, -1.1, -1.7, 0.8, 2.4, -1.0, -1.6,
-      0.5, 1.4, -0.7, -1.2, 0.9, 1.8, -0.6, -1.1, 0.7, 0.4
-    ];
-
-    var list = [];
-    var cur = px - deltas.reduce(function (acc, d) { return acc + d * unit; }, 0);
-
-    for (var i = 0; i < deltas.length; i += 1) {
-      var idxFromEnd = deltas.length - 1 - i;
-      var ts = anchorTs - idxFromEnd * stepMs;
-      var move = deltas[i] * unit;
-      var open = cur;
-      var close = (i === deltas.length - 1) ? px : Math.max(0.00001, open + move);
-      var body = Math.abs(close - open);
-      var wickFactor = (i % 5 === 0) ? 1.05 : 0.4;
-      var wick = Math.max(body * wickFactor, unit * 0.25);
-
-      list.push({
-        ts: ts,
-        timestampMs: ts,
-        open: open,
-        high: Math.max(open, close) + wick,
-        low: Math.max(0.00001, Math.min(open, close) - wick),
-        close: close,
-        volume: 120 + ((i * 19) % 180)
-      });
-      cur = close;
-    }
-    return list;
+    // P0: tanpa harga asli, kembalikan 0 — jangan karang dari baseline basi.
+    return 0;
   }
 
   function pushTick(pair, tf, price, nowMs) {
@@ -317,8 +267,9 @@
     var key = p + '_' + t;
 
     var series = fallbackSeries.get(key);
-    if (!Array.isArray(series) || series.length < 30) {
-      series = seedHistory(p, t, px, tsNow);
+    if (!Array.isArray(series)) {
+      // P0: mulai dari kosong, hanya tick harga asli yang dicatat.
+      series = [];
     }
 
     var last = series[series.length - 1];
@@ -359,7 +310,12 @@
     var key = p + '_' + tf;
 
     if (tf === 'M1') {
-      return pushTick(p, 'M1', getLivePrice(p), Date.now());
+      var m1px = getLivePrice(p);
+      if (!(m1px > 0)) {
+        var existingM1 = fallbackSeries.get(key);
+        return Array.isArray(existingM1) ? existingM1 : [];
+      }
+      return pushTick(p, 'M1', m1px, Date.now());
     }
 
     var freshOrStale = lc.getCachedCandles(p, tf, { allowStale: true });
@@ -383,8 +339,9 @@
       return freshOrStale.candles;
     }
 
-    var px = getLivePrice(p);
-    return pushTick(p, tf, px, Date.now());
+    // P0: data asli belum cukup -> kosong. Engine akan NO_SETUP secara jujur,
+    // bukan menganalisa candle sintetis.
+    return [];
   };
 
   function syncAllPairs() {
