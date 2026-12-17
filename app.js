@@ -1213,22 +1213,28 @@
                 : (lowSpan !== null && lowSpan <= tp1Px) || livePx <= tp1Px
         );
 
-        if (hitSl) {
+        // Siklus hidup: TP1/TP2 KENA = parsial+BE, posisi runner lanjut;
+        // penutup hanya TP3, atau SL (bila sudah TP>=1 hasilnya TP tertinggi).
+        const prevMaxTp = Number(item.maxTpReached) || 0;
+        if (hitTp1) item.maxTpReached = Math.max(prevMaxTp, 1);
+        if (hitTp2) item.maxTpReached = Math.max(Number(item.maxTpReached) || 0, 2);
+        if (hitTp3) item.maxTpReached = 3;
+        if (hitSl && (Number(item.maxTpReached) || 0) === 0) {
           autoOutcome = 'SL';
           outcomePrice = slPx;
           liveStatus = 'SL HIT';
         } else if (hitTp3) {
           autoOutcome = 'TP3';
           outcomePrice = tp3Px;
-          liveStatus = 'TP3 HIT';
+          liveStatus = 'TP3 SELESAI';
+        } else if (hitSl && (Number(item.maxTpReached) || 0) >= 1) {
+          autoOutcome = 'TP' + item.maxTpReached;
+          outcomePrice = [tp1Px, tp2Px, tp3Px][item.maxTpReached - 1];
+          liveStatus = autoOutcome + ' SELESAI (balik ke SL/BE)';
         } else if (hitTp2) {
-          autoOutcome = 'TP2';
-          outcomePrice = tp2Px;
-          liveStatus = 'TP2 HIT';
+          liveStatus = 'TP2 KENA — runner, trailing swing';
         } else if (hitTp1) {
-          autoOutcome = 'TP1';
-          outcomePrice = tp1Px;
-          liveStatus = 'TP1 HIT';
+          liveStatus = 'TP1 KENA — parsial 50%, SL ke BE';
         }
       } else {
         liveStatus = 'MENUNGGU LIMIT';
@@ -1333,6 +1339,7 @@
   }
 
   function finalizeJournalOutcome(item, outcome, exitPrice) {
+    if (item.outcome && item.status === 'done') return; // tercatat sekali, tidak berubah
     item.outcome = outcome;
     item.status = outcome === 'CANCEL' ? 'cancel' : 'done';
     item.closedAt = Date.now();
@@ -3969,11 +3976,118 @@
       tp1: parseSignalPrice(sig.tp1Fmt != null ? sig.tp1Fmt : sig.tp1),
       tp2: parseSignalPrice(sig.tp2Fmt != null ? sig.tp2Fmt : sig.tp2),
       tp3: parseSignalPrice(sig.tp3Fmt != null ? sig.tp3Fmt : sig.tp3),
-      savedAtMs: Number(sig.savedAtMs) || Date.now()
+      savedAtMs: Number(sig.savedAtMs) || Date.now(),
+      createdAtMs: Number(sig.createdAtMs) || Number(sig.savedAtMs) || Date.now(),
+      expiresAt: Number(sig.expiresAt) || null,
+      lifecycle: sig.lifecycle || null
     };
   }
   // Sinyal valid terakhir disimpan agar overlay tetap tergambar setelah
   // ganti tab/pair lalu kembali, bahkan setelah aplikasi dimuat ulang.
+
+  // ===== Siklus hidup sinyal di chart =====
+  // AKTIF (menunggu entry) -> RUNNING -> TP1 KENA -> TP2 KENA ->
+  // TP3 SELESAI / SL KENA / EXPIRED. Setelah selesai overlay tampil pudar
+  // berlabel jelas selama jendela tampil, lalu hilang/diganti sinyal baru.
+  // Tidak berkedip dan tidak mengikuti harga seolah masih aktif.
+  const SIGNAL_TF_MS = { M5: 300000, M15: 900000, H1: 3600000, H4: 14400000 };
+  function signalLifecycleUpdate(sig, livePrice, nowMs) {
+    if (!sig || !sig.entry) return sig;
+    const now = nowMs || Date.now();
+    const tfMs = SIGNAL_TF_MS[sig.timeframe] || 900000;
+    const lc = Object.assign({
+      status: 'AKTIF', entered: false, maxTpReached: 0,
+      hitTimes: {}, closedAtMs: null, outcome: null
+    }, sig.lifecycle || {});
+    const terminal = ['TP3 SELESAI', 'SL KENA', 'EXPIRED'].includes(lc.status) ||
+      (lc.outcome && lc.closedAtMs);
+    if (terminal) { sig.lifecycle = lc; return sig; }
+    // Sinkron dari jurnal (sumber kebenaran hasil akhir, tercatat sekali).
+    const log = (state.tradeLogs || []).find((t) =>
+      t.pair === sig.pair && t.timeframe === sig.timeframe &&
+      t.direction === sig.direction &&
+      Math.abs(Number(t.entry) - sig.entry) < 1e-9);
+    if (log) {
+      if (log.triggeredAt) lc.entered = true;
+      lc.maxTpReached = Math.max(lc.maxTpReached, Number(log.maxTpReached) || 0);
+      if (log.outcome && log.status === 'done') {
+        lc.outcome = log.outcome;
+        lc.closedAtMs = Number(log.closedAt) || now;
+        lc.status = log.outcome === 'TP3' ? 'TP3 SELESAI'
+          : log.outcome === 'SL' ? 'SL KENA'
+          : log.outcome === 'EXPIRED' || log.outcome === 'UNKNOWN' ? 'EXPIRED'
+          : (log.outcome + ' SELESAI');
+        if (log.outcome.startsWith('TP')) {
+          lc.maxTpReached = Math.max(lc.maxTpReached, Number(log.outcome.slice(2)) || 0);
+        }
+        sig.lifecycle = lc;
+        return sig;
+      }
+    }
+    const px = Number(livePrice);
+    const isBuy = sig.direction === 'BUY';
+    const tps = [sig.tp1, sig.tp2, sig.tp3];
+    const expiresAt = Number(sig.expiresAt) ||
+      (Number(sig.createdAtMs || sig.savedAtMs) || now) + tfMs * 12;
+    const close = (status, outcome) => {
+      lc.status = status; lc.outcome = outcome; lc.closedAtMs = now;
+      lc.displayUntilMs = now + Math.min(4 * 3600000, Math.max(30 * 60000, tfMs * 2));
+    };
+    if (Number.isFinite(px) && px > 0) {
+      const beyondTp = (tp) => Number.isFinite(tp) && (isBuy ? px >= tp : px <= tp);
+      const beyondSl = Number.isFinite(sig.sl) && (isBuy ? px <= sig.sl : px >= sig.sl);
+      if (!lc.entered) {
+        if (isBuy ? px <= sig.entry : px >= sig.entry) {
+          lc.entered = true; lc.enteredAtMs = now; lc.status = 'RUNNING';
+        } else if (beyondTp(tps[0]) || beyondSl) {
+          // Harga melewati TP/SL tanpa menjemput entry: terlewat, bukan aktif.
+          // Kecuali overlay lama tanpa catatan entered yang harganya sudah
+          // melewati TP3 (kasus screenshot): itu TP selesai, bukan expired.
+          if (beyondTp(tps[2]) && (now - (Number(sig.savedAtMs) || now)) > tfMs) {
+            lc.entered = true; lc.maxTpReached = 3;
+            lc.hitTimes.tp3 = lc.hitTimes.tp3 || now;
+            close('TP3 SELESAI', 'TP3');
+          } else {
+            close('EXPIRED', 'EXPIRED');
+            lc.note = 'Harga melewati TP/SL tanpa menjemput entry';
+          }
+          sig.lifecycle = lc; return sig;
+        }
+      }
+      if (lc.entered) {
+        tps.forEach((tp, i) => {
+          if (beyondTp(tp) && lc.maxTpReached < i + 1) {
+            lc.maxTpReached = i + 1;
+            lc.hitTimes['tp' + (i + 1)] = now;
+          }
+        });
+        if (lc.maxTpReached >= 3) { close('TP3 SELESAI', 'TP3'); sig.lifecycle = lc; return sig; }
+        if (beyondSl) {
+          if (lc.maxTpReached >= 1) close('TP' + lc.maxTpReached + ' SELESAI', 'TP' + lc.maxTpReached);
+          else { lc.hitTimes.sl = now; close('SL KENA', 'SL'); }
+          sig.lifecycle = lc; return sig;
+        }
+        lc.status = lc.maxTpReached >= 2 ? 'TP2 KENA'
+          : lc.maxTpReached >= 1 ? 'TP1 KENA' : 'RUNNING';
+      }
+    }
+    if (now >= expiresAt) {
+      if (lc.maxTpReached >= 1) close('TP' + lc.maxTpReached + ' SELESAI', 'TP' + lc.maxTpReached);
+      else close('EXPIRED', 'EXPIRED');
+    }
+    sig.lifecycle = lc;
+    return sig;
+  }
+  function signalOverlayVisible(sig, nowMs) {
+    if (!sig) return null;
+    const lc = sig.lifecycle;
+    if (lc && lc.closedAtMs) {
+      const until = Number(lc.displayUntilMs) ||
+        lc.closedAtMs + Math.min(4 * 3600000, Math.max(30 * 60000, (SIGNAL_TF_MS[sig.timeframe] || 900000) * 2));
+      if ((nowMs || Date.now()) > until) return null; // selesai & jendela tampil habis
+    }
+    return sig;
+  }
   function rememberSignalForChart(sig) {
     const overlay = signalToChartOverlay(sig);
     if (!overlay) return;
@@ -3986,8 +4100,12 @@
     } catch (_) {}
   }
   function lastSignalForChart() {
+    const now = Date.now();
     const current = signalToChartOverlay(currentSignalObj);
-    if (current) return current;
+    if (current) {
+      signalLifecycleUpdate(current, getCalibratedPrice(current.pair), now);
+      return signalOverlayVisible(current, now);
+    }
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
       if (!saved || !saved.entry) return null;
@@ -3996,6 +4114,10 @@
         localStorage.removeItem(LAST_SIGNAL_CHART_KEY);
         return null;
       }
+      signalLifecycleUpdate(saved, getCalibratedPrice(saved.pair), now);
+      const visible = signalOverlayVisible(saved, now);
+      if (!visible) { localStorage.removeItem(LAST_SIGNAL_CHART_KEY); return null; }
+      localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(saved));
       return saved;
     } catch (_) { return null; }
   }
