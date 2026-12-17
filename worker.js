@@ -475,6 +475,18 @@ async function fetchHighImpactEvents(env) {
  * RR net = (jarak TP - spread) / (jarak SL + spread). SL tidak pernah
  * dipersempit demi RR; SL selalu di luar struktur + buffer.
  *
+ * ENTRY/SL/TP PER METODE (riset 2026-12-17, lihat laporan RISET-entry-sl-tp):
+ *   Entry limit CE FVG / Mean Threshold OB (50% body) / OTE 0.705 / tengah
+ *   pullback Pola N. SL di luar anchor invalidasi metode (ekstrem sweep,
+ *   wick OB, asal leg OTE 1.0, titik C Pola N) + buffer 0.25 ATR/1.5 spread;
+ *   lantai total 0.8 ATR M5 / 0.9 M15 / 1.0 H1-H4 & 10x spread; plafon
+ *   2.5 ATR M5 / 2.2 M15. TP khas metode didahulukan (Judas ujung Asia
+ *   seberang, OTE ekstrem leg + ekstensi -0.27/-0.62, Pola N B & D=C+AB,
+ *   sweep/Silver Bullet/OB DOL eksternal PDH/PDL/EQH/EQL/Asia), di-front-run
+ *   max(0.1 ATR, spread); RR net >=1.5 adalah filter, bukan pemilih TP.
+ *   Guidance: parsial 50% di likuiditas internal >=0.8R/TP1, BE+biaya
+ *   sesudahnya (tidak sebelum +0.75R), trailing swing terkonfirmasi.
+ *
  * GERBANG KERAS: candle tertutup saja (anti-repaint), feed terverifikasi,
  * umur candle, news lock +-30 mnt, weekend (non-BTC), premium/discount arah
  * (BUY hanya posisi range <=55%, SELL >=45% — toleransi 5% di sekitar EQ),
@@ -860,7 +872,11 @@ async function fetchHighImpactEvents(env) {
           direction: "BUY",
           top: obCandle.high,
           bottom: obCandle.low,
-          mid50: (obCandle.high + obCandle.low) / 2,
+          bodyTop: Math.max(obCandle.open, obCandle.close),
+          bodyBottom: Math.min(obCandle.open, obCandle.close),
+          // Mean Threshold ICT = 50% BODY (open-close), bukan high-low.
+          meanThreshold: (obCandle.open + obCandle.close) / 2,
+          mid50: (obCandle.open + obCandle.close) / 2,
           displacementIndex: i,
           ts: obCandle.ts,
           hasFvgOverlap: Boolean(matchingFvg),
@@ -895,7 +911,10 @@ async function fetchHighImpactEvents(env) {
           direction: "SELL",
           top: obCandle.high,
           bottom: obCandle.low,
-          mid50: (obCandle.high + obCandle.low) / 2,
+          bodyTop: Math.max(obCandle.open, obCandle.close),
+          bodyBottom: Math.min(obCandle.open, obCandle.close),
+          meanThreshold: (obCandle.open + obCandle.close) / 2,
+          mid50: (obCandle.open + obCandle.close) / 2,
           displacementIndex: i,
           ts: obCandle.ts,
           hasFvgOverlap: Boolean(matchingFvg),
@@ -1188,12 +1207,16 @@ async function fetchHighImpactEvents(env) {
   /**
    * Menghitung SL yang ketat di luar zona/struktur invalidasi (tidak nyangkut di dalam zona entry).
    */
-  function resolveSafeStopLoss(direction, entry, structuralExtreme, zoneBound, atrNow, spreadPrice, pair) {
+  function resolveSafeStopLoss(direction, entry, structuralExtreme, zoneBound, atrNow, spreadPrice, pair, timeframe) {
     const spec = PAIR_SPECS[pair] || PAIR_SPECS.XAUUSD;
-    // Lantai jarak SL: tidak boleh di dalam spread/noise. SL hanya boleh
-    // DIPERLEBAR dari anchor struktur, tidak pernah dipersempit demi RR.
-    const minDist = Math.max(spec.pipSize * 6, atrNow * 0.35, spreadPrice * 2);
-    const pad = Math.max(atrNow * 0.2, spreadPrice);
+    // Lantai jarak SL (riset 2026-12-17): total jarak entry->SL minimal
+    // 0.8 ATR (M5) / 0.9 ATR (M15) / 1.0 ATR (H1/H4) dan 10x biaya spread,
+    // agar tidak kena noise & biaya tidak memakan >0.1R. Buffer di luar
+    // anchor struktur 0.25 ATR / 1.5x spread (maks 0.5 ATR). SL hanya boleh
+    // DIPERLEBAR dari anchor, tidak pernah dipersempit demi RR.
+    const floorAtr = timeframe === "M5" ? 0.8 : timeframe === "M15" ? 0.9 : 1.0;
+    const minDist = Math.max(atrNow * floorAtr, spreadPrice * 10);
+    const pad = Math.min(atrNow * 0.5, Math.max(atrNow * 0.25, spreadPrice * 1.5));
 
     if (direction === "BUY") {
       const anchorLow = Math.min(
@@ -1201,7 +1224,7 @@ async function fetchHighImpactEvents(env) {
         Number.isFinite(zoneBound) ? zoneBound : entry - minDist
       );
       let sl = anchorLow - pad;
-      if (!(sl < entry - minDist * 0.6)) {
+      if (!(sl <= entry - minDist)) {
         sl = entry - minDist;
       }
       return sl;
@@ -1212,7 +1235,7 @@ async function fetchHighImpactEvents(env) {
       Number.isFinite(zoneBound) ? zoneBound : entry + minDist
     );
     let sl = anchorHigh + pad;
-    if (!(sl > entry + minDist * 0.6)) {
+    if (!(sl >= entry + minDist)) {
       sl = entry + minDist;
     }
     return sl;
@@ -1221,9 +1244,9 @@ async function fetchHighImpactEvents(env) {
   /**
    * Menyusun TP1, TP2, TP3 bertingkat yang terpisah jelas (tanpa duplikat / TP identik tanpa tanda).
    */
-  function buildTieredTargets(direction, entry, sl, liquidityLevels, fvgList, obList, fallbackHigh, fallbackLow, atrNow, pair, spreadPrice) {
+  function buildTieredTargets(direction, entry, sl, liquidityLevels, fvgList, obList, fallbackHigh, fallbackLow, atrNow, pair, spreadPrice, preferredTargets) {
     const riskDist = Math.abs(entry - sl);
-    if (!Number.isFinite(riskDist) || riskDist <= 0) return { targets: [], isSingleTp: false, singleTpReason: "" };
+    if (!Number.isFinite(riskDist) || riskDist <= 0) return { targets: [], isSingleTp: false, singleTpReason: "", partialTarget: null };
     const spread = Number.isFinite(spreadPrice) ? spreadPrice : 0;
     // RR NET: reward dikurangi spread, risiko ditambah spread.
     const netRr = (price) => {
@@ -1235,13 +1258,26 @@ async function fetchHighImpactEvents(env) {
     const minRewardDist = MIN_RR_TP1 * (riskDist + spread) + spread;
 
     const rawCandidates = [];
+    // Target khas metode (Judas: ujung Asia seberang; OTE: ekstrem leg &
+    // ekstensi fib; Pola N: B & measured move D; Silver Bullet/sweep/OB:
+    // DOL eksternal) didahulukan. RR net tetap jadi FILTER (>=1.5), bukan
+    // pemilih level terdekat. Level internal terdekat >=0.8R yang terlewati
+    // dicatat sebagai target parsial + pemicu break-even.
+    const frontRun = Math.max(atrNow * 0.1, spread);
+    const pref = Array.isArray(preferredTargets) ? preferredTargets : [];
+    for (const t of pref) {
+      if (!t || !Number.isFinite(t.price)) continue;
+      const px = t.noFrontRun ? t.price : (direction === "BUY" ? t.price - frontRun : t.price + frontRun);
+      if (direction === "BUY" && px > entry + minRewardDist) rawCandidates.push({ price: px, label: t.label, preferred: true });
+      else if (direction === "SELL" && px < entry - minRewardDist) rawCandidates.push({ price: px, label: t.label, preferred: true });
+    }
     for (let i = 0; i < liquidityLevels.length; i += 1) {
       const lvl = liquidityLevels[i];
       if (!lvl || !Number.isFinite(lvl.price)) continue;
       if (direction === "BUY" && lvl.price > entry + minRewardDist) {
-        rawCandidates.push({ price: lvl.price, label: lvl.label });
+        rawCandidates.push({ price: direction === "BUY" ? lvl.price - frontRun : lvl.price + frontRun, label: lvl.label, kind: lvl.kind });
       } else if (direction === "SELL" && lvl.price < entry - minRewardDist) {
-        rawCandidates.push({ price: lvl.price, label: lvl.label });
+        rawCandidates.push({ price: direction === "BUY" ? lvl.price - frontRun : lvl.price + frontRun, label: lvl.label, kind: lvl.kind });
       }
     }
     for (let i = 0; i < fvgList.length; i += 1) {
@@ -1264,17 +1300,28 @@ async function fetchHighImpactEvents(env) {
     }
     if (direction === "BUY") {
       if (Number.isFinite(fallbackHigh) && fallbackHigh > entry + minRewardDist) {
-        rawCandidates.push({ price: fallbackHigh, label: `Swing High ${formatPrice(pair, fallbackHigh)}` });
+        rawCandidates.push({ price: fallbackHigh - frontRun, label: `Swing High ${formatPrice(pair, fallbackHigh)}` });
       }
-      rawCandidates.sort((a, b) => a.price - b.price);
+      rawCandidates.sort((a, b) => (b.preferred ? 1 : 0) - (a.preferred ? 1 : 0) || a.price - b.price);
     } else {
       if (Number.isFinite(fallbackLow) && fallbackLow < entry - minRewardDist) {
-        rawCandidates.push({ price: fallbackLow, label: `Swing Low ${formatPrice(pair, fallbackLow)}` });
+        rawCandidates.push({ price: fallbackLow + frontRun, label: `Swing Low ${formatPrice(pair, fallbackLow)}` });
       }
-      rawCandidates.sort((a, b) => b.price - a.price);
+      rawCandidates.sort((a, b) => (b.preferred ? 1 : 0) - (a.preferred ? 1 : 0) || b.price - a.price);
+    }
+    // Target parsial: likuiditas internal terdekat >=0.8R sebelum TP1.
+    let partialTarget = null;
+    const partialMin = 0.8 * (riskDist + spread) + spread;
+    const internal = liquidityLevels
+      .filter((l) => l && Number.isFinite(l.price) &&
+        (direction === "BUY" ? l.price > entry + partialMin : l.price < entry - partialMin))
+      .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry));
+    if (internal.length) {
+      const px = direction === "BUY" ? internal[0].price - frontRun : internal[0].price + frontRun;
+      partialTarget = { price: px, label: internal[0].label, rr: netRr(px) };
     }
 
-    const minStep = Math.max(riskDist * 0.45, atrNow * 0.35);
+    const minStep = Math.max(riskDist * 0.5, atrNow * 0.5);
     const uniqueTargets = [];
     for (let i = 0; i < rawCandidates.length; i += 1) {
       const c = rawCandidates[i];
@@ -1284,7 +1331,7 @@ async function fetchHighImpactEvents(env) {
     }
 
     if (uniqueTargets.length === 0) {
-      return { targets: [], isSingleTp: false, singleTpReason: "" };
+      return { targets: [], isSingleTp: false, singleTpReason: "", partialTarget: null };
     }
     // Hanya level nyata. Bila <3 level, TP berikutnya = TP terakhir dengan
     // label jujur (bukan ekstensi karangan, bukan duplikat tanpa tanda).
@@ -1301,6 +1348,7 @@ async function fetchHighImpactEvents(env) {
     }
     return {
       targets: uniqueTargets,
+      partialTarget: partialTarget && Math.abs(partialTarget.price - entry) < Math.abs(uniqueTargets[0].price - entry) - minStep * 0.5 ? partialTarget : null,
       isSingleTp: realCount === 1,
       singleTpReason: realCount === 1
         ? `Hanya 1 level likuiditas nyata terdeteksi (${uniqueTargets[0].label}); TP2/TP3 tidak dikarang.`
@@ -1313,7 +1361,7 @@ async function fetchHighImpactEvents(env) {
       pair, timeframe, methodKey, direction, entry, sl,
       zoneMin, zoneMax, invalidation, trigger, checklist,
       liquidityLevels, fvgList, obList, swingHigh, swingLow,
-      atrNow, htfBias, nyCtx, features, ctx
+      atrNow, htfBias, nyCtx, features, ctx, preferredTargets, subType
     } = params;
     const f = features || {};
     const spreadPrice = ctx && Number.isFinite(ctx.spreadPrice) ? ctx.spreadPrice : 0;
@@ -1322,6 +1370,10 @@ async function fetchHighImpactEvents(env) {
     if (!Number.isFinite(entry) || !Number.isFinite(sl) || entry <= 0 || sl <= 0) return null;
     if (direction === "BUY" && !(sl < entry)) return null;
     if (direction === "SELL" && !(sl > entry)) return null;
+    // Plafon jarak SL: struktur terlalu jauh untuk TF ini -> bukan setup TF ini.
+    const slDistAtr = atrNow > 0 ? Math.abs(entry - sl) / atrNow : 0;
+    const slCeilingAtr = timeframe === "M5" ? 2.5 : timeframe === "M15" ? 2.2 : 2.5;
+    if (slDistAtr > slCeilingAtr) return null;
 
     if (Number.isFinite(zoneMin) && Number.isFinite(zoneMax)) {
       const zLow0 = Math.min(zoneMin, zoneMax);
@@ -1349,7 +1401,7 @@ async function fetchHighImpactEvents(env) {
 
     const tpBundle = buildTieredTargets(
       direction, entry, sl, liquidityLevels, fvgList, obList,
-      swingHigh, swingLow, atrNow, pair, spreadPrice
+      swingHigh, swingLow, atrNow, pair, spreadPrice, preferredTargets
     );
     const targets = tpBundle.targets;
     if (!targets.length || targets[0].rr < MIN_RR_TP1) return null;
@@ -1403,6 +1455,14 @@ async function fetchHighImpactEvents(env) {
       finalChecklist.push(`✔ Entry di ${pdPct}% dealing range (${direction === "BUY" ? "discount" : "premium"})`);
     }
     finalChecklist.push(`✔ RR net ke TP1 1:${rrNet} (>= 1.5, setelah spread) menuju ${targets[0].label}`);
+    const partial = tpBundle.partialTarget || null;
+    const bePrice = direction === "BUY" ? entry + spreadPrice : entry - spreadPrice;
+    if (partial) {
+      finalChecklist.push(`◐ Parsial 50% di ${formatPrice(pair, partial.price)} (${partial.label}, 1:${partial.rr}) lalu SL ke break-even+biaya ${formatPrice(pair, bePrice)}`);
+    } else {
+      finalChecklist.push(`◐ Parsial 50% di TP1, lalu SL ke break-even+biaya ${formatPrice(pair, bePrice)}; jangan BE sebelum +0.75R`);
+    }
+    finalChecklist.push(`◐ Runner: trailing di belakang swing terkonfirmasi (HL/LH) - buffer 0.2 ATR setelah BOS baru, atau 1R di belakang harga terbaik setelah +1R`);
 
     const tp1 = targets[0].price;
     const tp2 = targets[1] ? targets[1].price : tp1;
@@ -1451,9 +1511,28 @@ async function fetchHighImpactEvents(env) {
       rrTp1Gross: targets[0].rrGross,
       pdPct,
       entryDistanceAtr: entryDistanceAtr === null ? null : Number(entryDistanceAtr.toFixed(2)),
+      subType: subType || methodKey,
+      slDistAtr: Number(slDistAtr.toFixed(2)),
+      partialTarget: partial ? { price: partial.price, priceFmt: formatPrice(pair, partial.price), label: partial.label, rr: partial.rr } : null,
+      managementPlan: {
+        partialPct: 50,
+        partialAt: partial ? partial.price : tp1,
+        breakEvenPrice: bePrice,
+        breakEvenRule: "Setelah parsial/TP1 atau +1R dan BOS searah; tidak sebelum +0.75R",
+        trailingRule: "Swing terkonfirmasi HL/LH - 0.2 ATR setelah BOS baru, atau 1R di belakang harga terbaik setelah +1R"
+      },
       isSingleTp: tpBundle.isSingleTp,
       singleTpReason: tpBundle.singleTpReason
     };
+  }
+
+  // DOL eksternal: PDH/PDL, equal highs/lows, Asia high/low — target utama
+  // metode sweep/Silver Bullet/OB, mendahului likuiditas internal/swing kecil.
+  function externalDolTargets(liquidityLevels, direction) {
+    const kinds = { PDH: 1, PDL: 1, EQH: 1, EQL: 1, ASIA_HIGH: 1, ASIA_LOW: 1 };
+    return (liquidityLevels || [])
+      .filter((l) => l && kinds[l.kind] && (direction === "BUY" ? l.side === "HIGH" : l.side === "LOW"))
+      .map((l) => ({ price: l.price, label: `DOL ${l.label}` }));
   }
 
   function detectNPatternSetup(ctx) {
@@ -1474,7 +1553,7 @@ async function fetchHighImpactEvents(env) {
         const pbLow = lastHigh.price - legRange * 0.65;
         const pbHigh = lastHigh.price - legRange * 0.35;
         const entry = (pbLow + pbHigh) / 2;
-        const sl = resolveSafeStopLoss("BUY", entry, lastLow.price, pbLow, atrNow, spreadPrice, pair);
+        const sl = resolveSafeStopLoss("BUY", entry, lastLow.price, pbLow, atrNow, spreadPrice, pair, timeframe);
         candidate = {
           direction: "BUY",
           entry,
@@ -1494,7 +1573,7 @@ async function fetchHighImpactEvents(env) {
         const pbLow = lastLow.price + legRange * 0.35;
         const pbHigh = lastLow.price + legRange * 0.65;
         const entry = (pbLow + pbHigh) / 2;
-        const sl = resolveSafeStopLoss("SELL", entry, lastHigh.price, pbHigh, atrNow, spreadPrice, pair);
+        const sl = resolveSafeStopLoss("SELL", entry, lastHigh.price, pbHigh, atrNow, spreadPrice, pair, timeframe);
         candidate = {
           direction: "SELL",
           entry,
@@ -1513,7 +1592,14 @@ async function fetchHighImpactEvents(env) {
     const nZone = (ctx.fvgList || []).slice().reverse().find((x) => x.direction === candidate.direction && !x.mitigated && candles.length - 1 - x.createdIndex <= 40) ||
       (ctx.obList || []).slice().reverse().find((x) => x.direction === candidate.direction && !x.mitigated && candles.length - 1 - x.displacementIndex <= 40);
 
+    const abLeg = Math.abs(candidate.legHigh - candidate.legLow);
+    const cPoint = candidate.direction === "BUY" ? candidate.zoneMin : candidate.zoneMax;
+    const dTarget = candidate.direction === "BUY" ? cPoint + abLeg : cPoint - abLeg;
     return finalizeSetupWithGates({
+      preferredTargets: [
+        { price: candidate.direction === "BUY" ? candidate.legHigh : candidate.legLow, label: `Pola N titik B ${formatPrice(pair, candidate.direction === "BUY" ? candidate.legHigh : candidate.legLow)}` },
+        { price: dTarget, label: `Pola N measured move D=C+AB ${formatPrice(pair, dTarget)}`, noFrontRun: true }
+      ],
       features: { bos: true, freshZone: Boolean(nZone), zoneAgeBars: nZone ? candles.length - 1 - (nZone.createdIndex ?? nZone.displacementIndex) : 99 },
       ctx,
       pair, timeframe, methodKey: "n_pattern", direction: candidate.direction,
@@ -1548,9 +1634,10 @@ async function fetchHighImpactEvents(env) {
     const zoneMin = fvgAfter ? fvgAfter.bottom : obAfter.bottom;
     const zoneMax = fvgAfter ? fvgAfter.top : obAfter.top;
     const entry = fvgAfter ? fvgAfter.ce : obAfter.mid50;
-    const sl = resolveSafeStopLoss(dir, entry, recentSweep.extremePrice, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
+    const sl = resolveSafeStopLoss(dir, entry, recentSweep.extremePrice, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair, timeframe);
 
     return finalizeSetupWithGates({
+      preferredTargets: externalDolTargets(liquidityLevels, dir),
       features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - (fvgAfter ? fvgAfter.createdIndex : obAfter.displacementIndex) },
       ctx,
       pair, timeframe, methodKey: "sweep", direction: dir, entry, sl,
@@ -1603,9 +1690,14 @@ async function fetchHighImpactEvents(env) {
     const zoneMin = retestZone.bottom;
     const zoneMax = retestZone.top;
     const entry = retestZone.ce !== undefined ? retestZone.ce : retestZone.mid50;
-    const sl = resolveSafeStopLoss(dir, entry, judasSweep.extreme, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
+    const sl = resolveSafeStopLoss(dir, entry, judasSweep.extreme, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair, timeframe);
 
+    const judasHour = getNyParts(candles[judasSweep.index].ts).nyHour;
     return finalizeSetupWithGates({
+      subType: judasHour >= 7 ? "NY_LIQUIDITY_SWEEP" : "JUDAS_CLASSIC",
+      preferredTargets: [
+        { price: dir === "BUY" ? latestAsia.high : latestAsia.low, label: `Judas ujung Asia seberang ${formatPrice(pair, dir === "BUY" ? latestAsia.high : latestAsia.low)}` }
+      ].concat(externalDolTargets(liquidityLevels, dir)),
       features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - (retestZone.createdIndex ?? retestZone.displacementIndex) },
       ctx,
       pair, timeframe, methodKey: "judas", direction: dir, entry, sl,
@@ -1658,10 +1750,12 @@ async function fetchHighImpactEvents(env) {
     const overlapBottom = Math.max(validOb.bottom, validOb.fvg.bottom);
     const zoneMin = overlapTop >= overlapBottom ? overlapBottom : validOb.bottom;
     const zoneMax = overlapTop >= overlapBottom ? overlapTop : validOb.top;
-    const entry = (zoneMin + zoneMax) / 2;
-    const sl = resolveSafeStopLoss(dir, entry, dir === "BUY" ? validOb.bottom : validOb.top, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
+    // Entry di Mean Threshold OB (50% body) bila di dalam zona overlap.
+    const entry = Math.min(zoneMax, Math.max(zoneMin, validOb.meanThreshold));
+    const sl = resolveSafeStopLoss(dir, entry, dir === "BUY" ? validOb.bottom : validOb.top, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair, timeframe);
 
     return finalizeSetupWithGates({
+      preferredTargets: externalDolTargets(liquidityLevels, dir),
       features: {
         sweep: Boolean(relatedSweep),
         mss: relatedShift.kind === "MSS",
@@ -1709,10 +1803,12 @@ async function fetchHighImpactEvents(env) {
       dir === "BUY" ? windowFvg.bottom : windowFvg.top,
       atrNow,
       spreadPrice,
-      pair
+      pair,
+      timeframe
     );
 
     return finalizeSetupWithGates({
+      preferredTargets: externalDolTargets(liquidityLevels, dir),
       features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - windowFvg.createdIndex },
       ctx,
       pair, timeframe, methodKey: "silver_bullet", direction: dir, entry: windowFvg.ce, sl,
@@ -1755,7 +1851,7 @@ async function fetchHighImpactEvents(env) {
     const entry0705 = dir === "BUY" ? legHigh - legRange * 0.705 : legLow + legRange * 0.705;
     const zoneMin = Math.min(fib062, fib079);
     const zoneMax = Math.max(fib062, fib079);
-    const sl = resolveSafeStopLoss(dir, entry0705, dir === "BUY" ? legLow : legHigh, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
+    const sl = resolveSafeStopLoss(dir, entry0705, dir === "BUY" ? legLow : legHigh, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair, timeframe);
 
     const checklist = [
       `✔ Leg impuls ${dir} (${formatPrice(pair, legLow)}–${formatPrice(pair, legHigh)}) setelah MSS`,
@@ -1768,7 +1864,14 @@ async function fetchHighImpactEvents(env) {
       checklist.push(`✔ PD array ${dir} (FVG/OB searah) di dalam zona OTE`);
     }
 
+    const ext027 = dir === "BUY" ? legHigh + legRange * 0.27 : legLow - legRange * 0.27;
+    const ext062 = dir === "BUY" ? legHigh + legRange * 0.62 : legLow - legRange * 0.62;
     return finalizeSetupWithGates({
+      preferredTargets: [
+        { price: dir === "BUY" ? legHigh : legLow, label: `OTE ekstrem leg ${formatPrice(pair, dir === "BUY" ? legHigh : legLow)}` },
+        { price: ext027, label: `OTE ekstensi -0.27 ${formatPrice(pair, ext027)}`, noFrontRun: true },
+        { price: ext062, label: `OTE ekstensi -0.62 (runner) ${formatPrice(pair, ext062)}`, noFrontRun: true }
+      ],
       features: { bos: true, freshZone: otePdArray, zoneAgeBars: candles.length - 1 - Math.max(lastHigh.index, lastLow.index) },
       ctx,
       pair, timeframe, methodKey: "ote", direction: dir, entry: entry0705, sl,
