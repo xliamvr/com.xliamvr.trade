@@ -689,10 +689,10 @@
       ctx.font = '600 ' + Math.max(11, Math.min(14, cssW * 0.07)) + 'px system-ui, sans-serif';
       ctx.fillText('xliamvr', cssW / 2, cssH * 0.58);
     } else {
-      ctx.font = '700 ' + Math.max(20, Math.min(30, cssW * 0.075)) + 'px system-ui, sans-serif';
+      ctx.font = '700 ' + Math.max(30, Math.min(52, cssW * 0.13)) + 'px system-ui, sans-serif';
       ctx.fillText(pair, cssW / 2, cssH * 0.56);
-      ctx.font = '600 ' + Math.max(13, Math.min(18, cssW * 0.045)) + 'px system-ui, sans-serif';
-      ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(20, Math.min(30, cssW * 0.075)) * 0.95);
+      ctx.font = '600 ' + Math.max(20, Math.min(34, cssW * 0.085)) + 'px system-ui, sans-serif';
+      ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(30, Math.min(52, cssW * 0.13)) * 0.95);
     }
     if (candles.length < 20) {
       ctx.fillStyle = C.label;
