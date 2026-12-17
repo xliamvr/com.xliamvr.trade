@@ -11,6 +11,7 @@
   const CALENDAR_CACHE_KEY = 'liamvtrade_live_ff_calendar_v1';
   const CALENDAR_CACHE_TTL_MS = 15 * 60 * 1000;
   const FF_THIS_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
+  const FF_NEXT_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_nextweek.json';
   const DEFAULT_LOCK_WINDOW_MINUTES = 30;
 
   const FALLBACK_DEFAULT_PRICES = Object.freeze({
@@ -320,25 +321,36 @@
       return cached.items;
     }
 
-    const urls = [
-      FF_THIS_WEEK_URL,
-      `https://api.allorigins.win/raw?url=${encodeURIComponent(FF_THIS_WEEK_URL)}`
-    ];
-
-    for (const url of urls) {
-      try {
-        const ctrl = new AbortController();
-        const tid = setTimeout(() => ctrl.abort(), 5000);
-        const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
-        clearTimeout(tid);
-        if (!res.ok) continue;
-        const data = await res.json();
-        if (Array.isArray(data) && data.length > 0) {
-          saveLiveCalendarCache(data);
-          dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
-          return data;
-        }
-      } catch (_) {}
+    // Kalender ForexFactory asli: minggu ini + minggu depan, digabung & dedupe.
+    const fetchWeek = async (weekUrl) => {
+      for (const url of [weekUrl, `https://api.allorigins.win/raw?url=${encodeURIComponent(weekUrl)}`]) {
+        try {
+          const ctrl = new AbortController();
+          const tid = setTimeout(() => ctrl.abort(), 6000);
+          const res = await fetch(url, { signal: ctrl.signal, cache: 'no-store' });
+          clearTimeout(tid);
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) return data;
+        } catch (_) {}
+      }
+      return [];
+    };
+    const [thisWeek, nextWeek] = await Promise.all([
+      fetchWeek(FF_THIS_WEEK_URL),
+      fetchWeek(FF_NEXT_WEEK_URL)
+    ]);
+    const seen = new Set();
+    const merged = [...thisWeek, ...nextWeek].filter((e) => {
+      const key = `${e.date}|${e.country}|${e.title}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+    if (merged.length > 0) {
+      saveLiveCalendarCache(merged);
+      dispatchNewsEventsToEngine(buildDynamicEconomicEvents());
+      return merged;
     }
 
     const fallbackItems = cached ? cached.items : [];
