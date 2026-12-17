@@ -165,6 +165,354 @@
     }
   }
 
+  // ===== Kamus indikator + analisa skenario news =====
+  // Deskripsi Bahasa Indonesia: indikator ini mengukur apa dan lewat jalur
+  // apa ia memengaruhi mata uang. Urutan penting (Core CPI sebelum CPI, dst).
+  const INDICATOR_GUIDE = [
+    { key: 'core_cpi', re: /core cpi/, label: 'Core CPI (Inflasi Inti)', category: 'inflasi',
+      desc: 'Mengukur perubahan harga barang/jasa konsumen di luar makanan dan energi yang harganya bergejolak. Ini ukuran inflasi inti yang paling diawasi bank sentral.',
+      channel: 'Inflasi inti lebih panas dari prakiraan membuat bank sentral cenderung hawkish (suku bunga tinggi lebih lama), sehingga mata uangnya menguat dan emas tertekan.' },
+    { key: 'cpi', re: /\bcpi\b|consumer price/, label: 'CPI (Inflasi Konsumen)', category: 'inflasi',
+      desc: 'Mengukur perubahan harga keranjang barang/jasa yang dibeli rumah tangga (makanan, energi, sewa, transportasi, dll). CPI naik berarti biaya hidup naik alias inflasi.',
+      channel: 'CPI di atas prakiraan berarti inflasi lebih panas, pasar menaikkan ekspektasi suku bunga, mata uang menguat, emas dan aset tanpa imbal hasil cenderung tertekan.' },
+    { key: 'core_pce', re: /core pce/, label: 'Core PCE (Inflasi Inti Fed)', category: 'inflasi',
+      desc: 'Indeks harga pengeluaran konsumsi pribadi di luar makanan/energi. Ini ukuran inflasi favorit Federal Reserve untuk target 2%.',
+      channel: 'Core PCE panas membuat Fed sulit memangkas suku bunga, USD menguat, emas tertekan; PCE dingin membuka ruang pemangkasan, USD melemah, emas terbantu.' },
+    { key: 'pce', re: /\bpce\b|personal consumption expenditure/, label: 'PCE Price Index', category: 'inflasi',
+      desc: 'Mengukur perubahan harga barang/jasa yang dikonsumsi rumah tangga AS; versi total dari inflasi versi Fed.',
+      channel: 'PCE di atas prakiraan = tekanan inflasi lebih tinggi = ekspektasi suku bunga naik = USD kuat, emas tertekan.' },
+    { key: 'ppi', re: /\bppi\b|producer price/, label: 'PPI (Inflasi Produsen)', category: 'inflasi',
+      desc: 'Mengukur perubahan harga di tingkat produsen/grosir sebelum sampai ke konsumen; sering jadi petunjuk awal arah CPI berikutnya.',
+      channel: 'PPI panas memberi sinyal inflasi konsumen bisa ikut naik, mendukung mata uang lewat ekspektasi suku bunga dan menekan emas.' },
+    { key: 'fomc_rate', re: /federal funds rate|fomc statement|interest rate decision|rate decision|main refinancing rate|official bank rate|cash rate/, label: 'Keputusan Suku Bunga Bank Sentral', category: 'kebijakan',
+      desc: 'Keputusan bank sentral menaikkan, menahan, atau memangkas suku bunga acuan. Suku bunga adalah harga uang dan penentu utama arah mata uang.',
+      channel: 'Suku bunga/arah kebijakan lebih hawkish dari prakiraan membuat mata uang menguat dan emas tertekan; lebih dovish sebaliknya. Nada pernyataan (statement) sama pentingnya dengan angkanya.' },
+    { key: 'fomc_minutes', re: /fomc minutes|fomc meeting minutes|monetary policy meeting minutes/, label: 'Notulen Rapat Bank Sentral (Minutes)', category: 'kebijakan',
+      desc: 'Catatan diskusi rapat bank sentral: seberapa khawatir mereka soal inflasi vs pertumbuhan, dan seberapa kompak arah suku bunga ke depan.',
+      channel: 'Nada notulen hawkish menguatkan mata uang dan menekan emas; nada dovish melemahkan mata uang dan membantu emas. Tidak ada angka aktual, yang dibaca adalah nada bahasanya.' },
+    { key: 'speech', re: /speaks|speech|testifies|press conference|powell|lagarde|bailey|ueda/, label: 'Pidato Pejabat Bank Sentral', category: 'kebijakan',
+      desc: 'Pernyataan publik pejabat bank sentral soal inflasi, pertumbuhan, dan arah suku bunga. Pasar membaca kata-kata kunci hawkish/dovish.',
+      channel: 'Komentar hawkish (inflasi masih tinggi, suku bunga perlu tetap tinggi) menguatkan mata uang dan menekan emas; komentar dovish sebaliknya.' },
+    { key: 'nfp', re: /non-farm|nonfarm|\bnfp\b|payroll/, label: 'NFP (Non-Farm Payrolls)', category: 'tenaga-kerja',
+      desc: 'Jumlah lapangan kerja baru di AS di luar sektor pertanian dalam sebulan. Data tenaga kerja terpenting dan paling menggerakkan pasar.',
+      channel: 'NFP jauh di atas prakiraan = ekonomi/tenaga kerja kuat, Fed bisa menahan suku bunga tinggi, USD menguat, emas tertekan. NFP lemah membuka peluang pemangkasan bunga, USD melemah, emas naik. Waspada revisi bulan sebelumnya.' },
+    { key: 'unemployment_rate', re: /unemployment rate/, label: 'Tingkat Pengangguran', category: 'tenaga-kerja', inverse: true,
+      desc: 'Persentase angkatan kerja yang tidak bekerja tapi sedang mencari kerja. Naik berarti pasar tenaga kerja melemah.',
+      channel: 'Pengangguran naik di atas prakiraan melemahkan mata uang (peluang pemangkasan bunga naik) dan membantu emas; turun berarti tenaga kerja ketat dan mata uang menguat.' },
+    { key: 'jobless_claims', re: /jobless claims|unemployment claims|continuing claims|initial claims/, label: 'Klaim Pengangguran (Jobless Claims)', category: 'tenaga-kerja', inverse: true,
+      desc: 'Jumlah orang yang baru mengajukan tunjangan pengangguran dalam seminggu. Indikator mingguan tercepat untuk melihat PHK.',
+      channel: 'Klaim naik di atas prakiraan = PHK meningkat = mata uang melemah, emas terbantu. Klaim turun = tenaga kerja masih kuat, mata uang menguat.' },
+    { key: 'adp', re: /\badp\b/, label: 'ADP Employment Change', category: 'tenaga-kerja',
+      desc: 'Estimasi perubahan lapangan kerja swasta AS dari perusahaan penggajian ADP; sering dipakai sebagai pemanasan sebelum NFP.',
+      channel: 'ADP kuat mendukung USD dan menekan emas, tapi bobotnya lebih kecil dari NFP resmi.' },
+    { key: 'jolts', re: /jolts|job openings/, label: 'JOLTS (Lowongan Kerja)', category: 'tenaga-kerja',
+      desc: 'Jumlah lowongan kerja yang belum terisi. Lowongan banyak berarti perusahaan berebut pekerja dan upah bisa terdorong naik.',
+      channel: 'Lowongan di atas prakiraan = tenaga kerja ketat = mata uang menguat, emas tertekan.' },
+    { key: 'avg_earnings', re: /average hourly earnings|average earnings|wage/, label: 'Pertumbuhan Upah', category: 'inflasi',
+      desc: 'Perubahan rata-rata upah per jam pekerja. Upah naik cepat bisa mendorong inflasi jasa tetap tinggi.',
+      channel: 'Upah di atas prakiraan bersifat inflasioner: mata uang menguat lewat ekspektasi suku bunga, emas tertekan.' },
+    { key: 'employment_change', re: /employment change|employment level/, label: 'Perubahan Lapangan Kerja', category: 'tenaga-kerja',
+      desc: 'Perubahan jumlah orang yang bekerja dalam periode tersebut; ukuran kesehatan pasar tenaga kerja.',
+      channel: 'Lapangan kerja bertambah lebih banyak dari prakiraan menguatkan mata uang dan menekan emas.' },
+    { key: 'gdp', re: /\bgdp\b|gross domestic/, label: 'GDP (Pertumbuhan Ekonomi)', category: 'pertumbuhan',
+      desc: 'Nilai total barang/jasa yang diproduksi ekonomi dalam satu kuartal. GDP naik berarti ekonomi tumbuh; dua kuartal negatif berturut-turut lazim disebut resesi teknikal.',
+      channel: 'GDP di atas prakiraan = ekonomi lebih kuat dari dugaan, mata uang menguat dan saham terbantu, emas cenderung tertekan kecuali data ini memicu kekhawatiran inflasi.' },
+    { key: 'retail_sales', re: /retail sales/, label: 'Retail Sales (Penjualan Ritel)', category: 'konsumsi',
+      desc: 'Mengukur belanja konsumen di toko ritel. Konsumsi rumah tangga adalah mesin terbesar ekonomi AS (sekitar dua pertiga GDP).',
+      channel: 'Penjualan ritel di atas prakiraan = konsumen masih kuat belanja, mata uang menguat, emas tertekan; di bawah prakiraan sebaliknya.' },
+    { key: 'ism_manufacturing', re: /ism manufacturing|manufacturing pmi/, label: 'ISM/PMI Manufaktur', category: 'manufaktur',
+      desc: 'Survei manajer pembelian pabrik: pesanan, produksi, tenaga kerja. Angka di atas 50 berarti ekspansi, di bawah 50 kontraksi.',
+      channel: 'PMI di atas prakiraan dan di atas 50 menandakan pabrik berekspansi: mata uang dan saham terbantu, emas cenderung tertekan. Perhatikan sub-indeks harga untuk sinyal inflasi.' },
+    { key: 'ism_services', re: /ism services|ism non-manufacturing|services pmi|non-manufacturing pmi/, label: 'ISM/PMI Jasa', category: 'manufaktur',
+      desc: 'Survei aktivitas sektor jasa (bagian terbesar ekonomi). Di atas 50 ekspansi, di bawah 50 kontraksi.',
+      channel: 'PMI jasa kuat mendukung mata uang dan saham; lemah melemahkan mata uang dan membantu emas sebagai aset aman.' },
+    { key: 'pmi', re: /\bpmi\b|purchasing managers/, label: 'PMI (Purchasing Managers Index)', category: 'manufaktur',
+      desc: 'Survei manajer pembelian soal aktivitas bisnis. Di atas 50 ekspansi, di bawah 50 kontraksi.',
+      channel: 'PMI di atas prakiraan mendukung mata uang; di bawah prakiraan melemahkannya dan membantu emas.' },
+    { key: 'consumer_confidence', re: /consumer confidence|cb consumer/, label: 'Consumer Confidence', category: 'sentimen',
+      desc: 'Survei keyakinan konsumen soal kondisi ekonomi dan rencana belanja. Konsumen percaya diri cenderung lebih banyak belanja.',
+      channel: 'Keyakinan di atas prakiraan mendukung mata uang dan saham; jauh di bawah prakiraan menandakan konsumen menahan belanja, mata uang melemah, emas terbantu.' },
+    { key: 'michigan', re: /michigan|consumer sentiment/, label: 'Sentimen Konsumen Michigan', category: 'sentimen',
+      desc: 'Survei Universitas Michigan soal sentimen dan ekspektasi inflasi konsumen AS.',
+      channel: 'Sentimen kuat mendukung USD; ekspektasi inflasi yang naik di dalamnya bisa bersifat hawkish dan menekan emas.' },
+    { key: 'building_permits', re: /building permits/, label: 'Building Permits (Izin Bangunan)', category: 'perumahan',
+      desc: 'Jumlah izin pembangunan rumah baru yang diterbitkan pemerintah daerah. Ini petunjuk awal aktivitas konstruksi beberapa bulan ke depan.',
+      channel: 'Izin di atas prakiraan = sektor perumahan/konstruksi lebih hidup, mendukung mata uang; jauh di bawah prakiraan melemahkan mata uang dan membantu emas.' },
+    { key: 'housing_starts', re: /housing starts/, label: 'Housing Starts (Rumah Mulai Dibangun)', category: 'perumahan',
+      desc: 'Jumlah rumah baru yang mulai dibangun. Perumahan sensitif terhadap suku bunga KPR, jadi data ini membaca dampak kebijakan bunga ke ekonomi riil.',
+      channel: 'Starts di atas prakiraan mendukung mata uang; anjlok menandakan suku bunga tinggi mulai menggigit, mata uang melemah, emas terbantu.' },
+    { key: 'home_sales', re: /existing home sales|new home sales|pending home sales/, label: 'Penjualan Rumah', category: 'perumahan',
+      desc: 'Jumlah rumah yang terjual dalam sebulan; membaca permintaan perumahan dan kesehatan konsumen.',
+      channel: 'Penjualan di atas prakiraan mendukung mata uang; lemah melemahkannya.' },
+    { key: 'durable_goods', re: /durable goods/, label: 'Durable Goods Orders', category: 'manufaktur',
+      desc: 'Pesanan barang tahan lama (mesin, kendaraan, elektronik) yang umurnya di atas 3 tahun; membaca investasi bisnis dan manufaktur.',
+      channel: 'Pesanan di atas prakiraan mendukung mata uang dan saham industri; lemah sebaliknya. Angka ini bergejolak karena pesanan pesawat.' },
+    { key: 'industrial_production', re: /industrial production|manufacturing production/, label: 'Produksi Industri', category: 'manufaktur',
+      desc: 'Output pabrik, tambang, dan utilitas. Membaca kekuatan sektor produksi secara langsung.',
+      channel: 'Produksi di atas prakiraan mendukung mata uang; turun melemahkannya dan membantu emas.' },
+    { key: 'trade_balance', re: /trade balance/, label: 'Neraca Perdagangan', category: 'perdagangan',
+      desc: 'Selisih nilai ekspor dan impor. Surplus berarti ekspor lebih besar; defisit berarti impor lebih besar.',
+      channel: 'Neraca lebih baik dari prakiraan (surplus membesar/defisit mengecil) cenderung mendukung mata uang; lebih buruk melemahkannya.' },
+    { key: 'personal_spending', re: /personal spending|personal income/, label: 'Belanja & Pendapatan Pribadi', category: 'konsumsi',
+      desc: 'Perubahan belanja dan pendapatan rumah tangga AS; pasangan data PCE dalam rilis yang sama.',
+      channel: 'Belanja kuat mendukung USD dan saham; belanja lemah melemahkan USD dan membantu emas.' },
+    { key: 'factory_orders', re: /factory orders/, label: 'Factory Orders (Pesanan Pabrik)', category: 'manufaktur',
+      desc: 'Total pesanan baru ke pabrik, termasuk barang tahan lama dan tidak tahan lama.',
+      channel: 'Pesanan di atas prakiraan mendukung mata uang; lemah sebaliknya.' },
+    { key: 'eci', re: /employment cost index|\beci\b/, label: 'Employment Cost Index', category: 'inflasi',
+      desc: 'Perubahan biaya tenaga kerja (upah + tunjangan) bagi perusahaan; diawasi Fed sebagai tekanan inflasi dari sisi upah.',
+      channel: 'ECI panas bersifat hawkish: mata uang menguat, emas tertekan.' },
+    { key: 'import_prices', re: /import prices|export prices/, label: 'Harga Impor/Ekspor', category: 'inflasi',
+      desc: 'Perubahan harga barang yang diimpor/diekspor; harga impor naik bisa menular ke inflasi konsumen.',
+      channel: 'Harga impor di atas prakiraan menambah tekanan inflasi dan mendukung mata uang, menekan emas.' },
+    { key: 'inflation_expectations', re: /inflation expectations|inflation rate/, label: 'Inflasi / Ekspektasi Inflasi', category: 'inflasi',
+      desc: 'Laju inflasi tahunan atau ekspektasi inflasi menurut survei/pasar. Ekspektasi yang lepas kendali membuat bank sentral bertindak lebih keras.',
+      channel: 'Inflasi/ekspektasi di atas prakiraan bersifat hawkish: mata uang menguat, emas tertekan.' },
+    { key: 'current_account', re: /current account/, label: 'Neraca Transaksi Berjalan', category: 'perdagangan',
+      desc: 'Arus uang negara dengan luar negeri dari perdagangan, jasa, dan pendapatan investasi.',
+      channel: 'Surplus lebih besar dari prakiraan mendukung mata uang; defisit membesar melemahkannya.' },
+    { key: 'crude_inventories', re: /crude oil inventories|oil inventories/, label: 'Stok Minyak Mentah', category: 'komoditas', inverse: true,
+      desc: 'Perubahan stok minyak mentah AS. Stok turun lebih dari prakiraan biasanya mengangkat harga minyak.',
+      channel: 'Stok turun tajam mengangkat minyak dan ekspektasi inflasi energi, bisa menekan emas lewat USD/yield; stok naik menekan minyak.' }
+  ];
+
+  function getIndicatorGuide(title) {
+    const t = String(title || '').toLowerCase();
+    for (const g of INDICATOR_GUIDE) {
+      if (g.re.test(t)) {
+        return { key: g.key, label: g.label, category: g.category, inverse: Boolean(g.inverse),
+          known: true, description: g.desc, channel: g.channel };
+      }
+    }
+    return { key: 'lainnya', label: String(title || 'Indikator Ekonomi'), category: 'lainnya',
+      inverse: false, known: false,
+      description: 'Indikator ekonomi terjadwal dari kalender ForexFactory. Deskripsi khusus indikator ini belum ada di kamus LiamvTrade, jadi arah pasarnya tidak ditebak dari judul.',
+      channel: 'Tanpa memahami isi indikatornya, jangan menebak arah: tunggu reaksi harga dan konfirmasi struktur candle.' };
+  }
+
+  // Kecenderungan pair bila mata uang event menguat/melemah. Ini kecenderungan
+  // ekonomi umum, bukan kepastian: reaksi nyata tergantung seberapa besar
+  // kejutan vs yang sudah dihargai pasar (pricing-in) dan positioning.
+  function pairTendencies(ccy, currencyStronger, category) {
+    const t = (dir, note) => ({ dir, note });
+    const riskCat = ['pertumbuhan', 'tenaga-kerja', 'konsumsi', 'manufaktur', 'perumahan', 'sentimen'].includes(category);
+    const rateCat = ['inflasi', 'kebijakan'].includes(category);
+    if (ccy === 'USD') {
+      if (currencyStronger) {
+        return {
+          XAUUSD: t('turun', 'USD kuat + yield naik menekan emas'),
+          EURUSD: t('turun', 'USD menguat melawan EUR'),
+          US100: rateCat ? t('turun', 'suku bunga tinggi lebih lama menekan valuasi saham')
+            : riskCat ? t('naik', 'ekonomi kuat = sentimen risk-on, waspadai yield')
+            : t('netral', 'dua gaya berlawanan: ekonomi vs suku bunga'),
+          BTCUSDT: rateCat ? t('turun', 'likuiditas ketat menekan aset risiko')
+            : riskCat ? t('naik', 'sentimen risk-on membantu kripto')
+            : t('turun', 'USD kuat cenderung menekan BTC')
+        };
+      }
+      return {
+        XAUUSD: t('naik', 'USD lemah + peluang bunga turun mengangkat emas'),
+        EURUSD: t('naik', 'USD melemah melawan EUR'),
+        US100: rateCat ? t('naik', 'inflasi dingin = ruang pemangkasan bunga')
+          : riskCat ? t('turun', 'ekonomi lemah = kekhawatiran laba/resesi')
+          : t('netral', 'dua gaya berlawanan: bunga vs pertumbuhan'),
+        BTCUSDT: rateCat ? t('naik', 'likuiditas lebih longgar membantu kripto')
+          : riskCat ? t('turun', 'risk-off menekan aset risiko')
+          : t('naik', 'USD lemah cenderung membantu BTC')
+      };
+    }
+    if (ccy === 'EUR') {
+      return currencyStronger
+        ? { XAUUSD: t('naik', 'EUR kuat biasanya berarti USD relatif lemah'),
+            EURUSD: t('naik', 'EUR menguat melawan USD'),
+            US100: t('netral', 'dampak tidak langsung lewat USD'),
+            BTCUSDT: t('netral', 'dampak tidak langsung lewat USD') }
+        : { XAUUSD: t('turun', 'EUR lemah biasanya berarti USD relatif kuat'),
+            EURUSD: t('turun', 'EUR melemah melawan USD'),
+            US100: t('netral', 'dampak tidak langsung lewat USD'),
+            BTCUSDT: t('netral', 'dampak tidak langsung lewat USD') };
+    }
+    if (ccy === 'JPY') {
+      // JPY menguat sering berarti risk-off (carry trade ditutup).
+      return currencyStronger
+        ? { XAUUSD: t('naik', 'JPY kuat = risk-off, emas dicari sebagai aset aman'),
+            EURUSD: t('netral', 'dampak tidak langsung'),
+            US100: t('turun', 'risk-off menekan saham'),
+            BTCUSDT: t('turun', 'risk-off menekan aset risiko') }
+        : { XAUUSD: t('turun', 'JPY lemah = risk-on, emas kurang dicari'),
+            EURUSD: t('netral', 'dampak tidak langsung'),
+            US100: t('naik', 'risk-on membantu saham'),
+            BTCUSDT: t('naik', 'risk-on membantu kripto') };
+    }
+    return {
+      XAUUSD: t('netral', `dampak ${ccy} ke emas tidak langsung`),
+      EURUSD: t('netral', `dampak ${ccy} ke EURUSD tidak langsung`),
+      US100: t('netral', 'dampak tidak langsung'),
+      BTCUSDT: t('netral', 'dampak tidak langsung')
+    };
+  }
+
+  function scenarioFor(ccy, guide, aboveForecast) {
+    const currencyStronger = guide.inverse ? !aboveForecast : aboveForecast;
+    const arahData = aboveForecast ? 'di atas prakiraan' : 'di bawah prakiraan';
+    const arahCcy = currencyStronger ? 'menguat' : 'melemah';
+    return {
+      case: aboveForecast ? 'above' : 'below',
+      title: `Jika aktual ${arahData}`,
+      currencyEffect: `${ccy} cenderung ${arahCcy}`,
+      reason: guide.known
+        ? guide.channel
+        : 'Arah ekonominya tidak cukup jelas untuk ditebak dari judul indikator ini.',
+      pairs: guide.known ? pairTendencies(ccy, currencyStronger, guide.category) : null
+    };
+  }
+
+  // Analisa lengkap satu event: pra-rilis (skenario + bias sementara) atau
+  // pasca-rilis (kejutan + arah menurut aturan + kesesuaian skenario).
+  function analyzeNewsEvent(evt) {
+    if (!evt) return null;
+    const guide = getIndicatorGuide(evt.title);
+    const ccy = String(evt.currency || 'USD').toUpperCase();
+    const actualNum = evt.actualNum != null ? evt.actualNum : extractNumericActualForecast(evt.actual);
+    const forecastNum = evt.forecastNum != null ? evt.forecastNum : extractNumericActualForecast(evt.forecast);
+    const previousNum = evt.previousNum != null ? evt.previousNum : extractNumericActualForecast(evt.previous);
+    const released = actualNum !== null;
+    const disclaimer = 'Prediksi sementara berbasis aturan ekonomi umum, bukan kepastian dan bukan sinyal entry. Reaksi nyata tergantung besar kejutan vs yang sudah dihargai pasar.';
+
+    const out = {
+      guide, currency: ccy, released, disclaimer,
+      description: guide.description,
+      source: 'ForexFactory (kalender ekonomi) — angka aktual/prakiraan/sebelumnya dari feed kalender yang sama',
+      scenarios: [scenarioFor(ccy, guide, true), scenarioFor(ccy, guide, false)],
+      preBias: null, post: null
+    };
+
+    if (!released) {
+      // Bias sementara LEMAH dari tren previous -> forecast: hanya menunjukkan
+      // arah yang sedang diharapkan pasar, bukan kejutan.
+      if (guide.known && forecastNum !== null && previousNum !== null && forecastNum !== previousNum) {
+        const naik = forecastNum > previousNum;
+        const currencyStronger = guide.inverse ? !naik : naik;
+        out.preBias = {
+          label: 'Bias sementara (lemah)',
+          text: `Prakiraan (${evt.forecast}) ${naik ? 'lebih tinggi' : 'lebih rendah'} dari sebelumnya (${evt.previous}). Bila hasil sesuai prakiraan, ${ccy} cenderung ${currencyStronger ? 'menguat' : 'melemah'} dibanding periode lalu — tetapi pasar biasanya sudah menghargai prakiraan ini, jadi penggerak harga saat rilis adalah selisih aktual vs prakiraan, bukan vs sebelumnya.`,
+          pairs: pairTendencies(ccy, currencyStronger, guide.category)
+        };
+      } else {
+        out.preBias = {
+          label: 'Bias sementara (lemah)',
+          text: guide.known
+            ? 'Prakiraan sama dengan sebelumnya atau tidak tersedia, jadi tidak ada bias arah sementara. Penggerak harga saat rilis adalah selisih aktual vs prakiraan.'
+            : 'Indikator ini belum ada di kamus, jadi tidak ada bias arah yang ditebak. Tunggu rilis dan reaksi harga.',
+          pairs: null
+        };
+      }
+      return out;
+    }
+
+    // Pasca-rilis
+    if (forecastNum !== null && guide.known) {
+      const surprise = actualNum - forecastNum;
+      const above = surprise > 0;
+      const currencyStronger = guide.inverse ? !above : above;
+      const relPct = forecastNum !== 0 ? Math.abs(surprise / forecastNum) * 100 : null;
+      out.post = {
+        surpriseText: surprise === 0
+          ? `Aktual (${evt.actual}) persis sesuai prakiraan (${evt.forecast}) — tidak ada kejutan, arah biasanya ditentukan faktor lain.`
+          : `Aktual (${evt.actual}) ${above ? 'di atas' : 'di bawah'} prakiraan (${evt.forecast}) sebesar ${Math.abs(surprise).toLocaleString('id-ID', { maximumFractionDigits: 3 })}${relPct !== null && relPct < 1000 ? ` (sekitar ${relPct.toFixed(1).replace('.', ',')}% dari prakiraan)` : ''}, sebelumnya ${evt.previous}. Ini skenario "${above ? 'di atas' : 'di bawah'} prakiraan" yang terjadi.`,
+        currencyEffect: surprise === 0 ? `${ccy} netral dari data ini` : `${ccy} cenderung ${currencyStronger ? 'menguat' : 'melemah'} menurut aturan`,
+        reason: guide.channel,
+        pairs: surprise === 0 ? null : pairTendencies(ccy, currencyStronger, guide.category),
+        note: 'Harga bisa bergerak berlawanan sesaat karena positioning dan pricing-in; konfirmasi tetap dari struktur candle, bukan dari angka ini saja.'
+      };
+    } else {
+      out.post = {
+        surpriseText: `Aktual sudah rilis (${evt.actual}), prakiraan ${evt.forecast}, sebelumnya ${evt.previous}.`,
+        currencyEffect: guide.known ? 'Prakiraan numerik tidak tersedia untuk menghitung kejutan' : 'Arah ekonominya tidak cukup jelas untuk ditebak',
+        reason: guide.channel,
+        pairs: null,
+        note: 'Tunggu reaksi harga dan konfirmasi struktur candle.'
+      };
+    }
+    return out;
+  }
+
+  // ===== Analisa headline wire (kata kunci, indikasi bukan sinyal) =====
+  const WIRE_RULES = [
+    { re: /ceasefire|gencatan senjata|peace deal|de-?escalat|truce/, tag: 'RISK-ON',
+      label: 'De-eskalasi geopolitik',
+      text: 'Ketegangan mereda membuat permintaan aset aman turun: emas cenderung tertekan, saham dan kripto terbantu.',
+      pairs: 'XAU cenderung turun · US100/BTC cenderung naik' },
+    { re: /\bwar\b|perang|attack|serangan|missile|rudal|invasion|invasi|airstrike|strike on|sanction|sanksi|geopolitical|escalat/, tag: 'RISK-OFF',
+      label: 'Geopolitik memanas',
+      text: 'Konflik/sanksi mendorong investor ke aset aman: emas cenderung naik, saham dan kripto tertekan, USD juga sering ikut menguat.',
+      pairs: 'XAU cenderung naik · US100/BTC cenderung turun' },
+    { re: /hawkish|higher for longer|rate hike|raise rates|kenaikan suku bunga/, tag: 'HAWKISH',
+      label: 'Nada hawkish bank sentral',
+      text: 'Suku bunga tinggi lebih lama menguatkan mata uang terkait dan menekan emas serta valuasi saham.',
+      pairs: 'XAU cenderung turun · EURUSD mengikuti mata uangnya' },
+    { re: /dovish|rate cut|cut rates|pemangkasan suku bunga|easing/, tag: 'DOVISH',
+      label: 'Nada dovish bank sentral',
+      text: 'Peluang pemangkasan suku bunga melemahkan mata uang terkait dan membantu emas serta aset risiko.',
+      pairs: 'XAU cenderung naik · US100/BTC cenderung naik' },
+    { re: /inflation (rises|surges|hot|higher|accelerat)|inflasi (naik|memanas|tinggi)/, tag: 'INFLASI PANAS',
+      label: 'Inflasi lebih panas',
+      text: 'Inflasi panas membuat bank sentral sulit memangkas bunga: mata uang menguat, emas tertekan, kecuali inflasi lepas kendali dan emas dicari sebagai lindung nilai.',
+      pairs: 'XAU cenderung turun (jangka pendek)' },
+    { re: /inflation (cools|eases|falls|slows|lower)|inflasi (turun|melandai|dingin)/, tag: 'INFLASI DINGIN',
+      label: 'Inflasi melandai',
+      text: 'Inflasi dingin membuka ruang pemangkasan bunga: mata uang melemah, emas dan saham terbantu.',
+      pairs: 'XAU cenderung naik · US100 cenderung naik' },
+    { re: /strong jobs|jobs report beats|payrolls (beat|surge|strong)|unemployment falls/, tag: 'TENAGA KERJA KUAT',
+      label: 'Tenaga kerja kuat',
+      text: 'Pasar kerja kuat mendukung USD dan menahan pemangkasan bunga: emas tertekan.',
+      pairs: 'XAU cenderung turun · EURUSD cenderung turun' },
+    { re: /weak jobs|payrolls (miss|weak|fall)|unemployment (rises|jumps)|jobless claims (rise|jump)/, tag: 'TENAGA KERJA LEMAH',
+      label: 'Tenaga kerja melemah',
+      text: 'Pasar kerja melemah membuka peluang pemangkasan bunga: USD melemah, emas naik, saham waspada resesi.',
+      pairs: 'XAU cenderung naik · EURUSD cenderung naik' },
+    { re: /dollar (rises|surges|strengthens|gains)|dolar (menguat|naik)/, tag: 'USD KUAT',
+      label: 'Dolar menguat',
+      text: 'USD kuat secara mekanis menekan harga emas dan EURUSD yang berdenominasi dolar.',
+      pairs: 'XAU cenderung turun · EURUSD cenderung turun' },
+    { re: /dollar (falls|weakens|slides|drops)|dolar (melemah|turun)/, tag: 'USD LEMAH',
+      label: 'Dolar melemah',
+      text: 'USD lemah secara mekanis mengangkat emas dan EURUSD.',
+      pairs: 'XAU cenderung naik · EURUSD cenderung naik' },
+    { re: /oil (surges|jumps|spikes)|minyak (naik|melonjak)|opec/, tag: 'MINYAK NAIK',
+      label: 'Harga minyak naik',
+      text: 'Minyak naik menambah tekanan inflasi energi; dampak ke emas dua arah (lindung nilai inflasi vs yield/USD naik), jadi tunggu konfirmasi.',
+      pairs: 'XAU dua arah · waspadai inflasi energi' },
+    { re: /recession|resesi|slowdown|perlambatan/, tag: 'KEKHAWATIRAN RESESI',
+      label: 'Kekhawatiran pertumbuhan',
+      text: 'Kekhawatiran resesi mendorong aset aman dan peluang pemangkasan bunga: emas terbantu, saham tertekan.',
+      pairs: 'XAU cenderung naik · US100 cenderung turun' },
+    { re: /tariff|tarif|trade war|perang dagang/, tag: 'PERANG DAGANG',
+      label: 'Tarif / perang dagang',
+      text: 'Tarif menaikkan harga impor dan ketidakpastian: emas cenderung dicari, saham tertekan, USD bisa menguat sebagai aset aman.',
+      pairs: 'XAU cenderung naik · US100 cenderung turun' },
+    { re: /bitcoin etf|btc etf|crypto (regulation|ban|approval)|sec approves/, tag: 'KRIPTO',
+      label: 'Katalis kripto',
+      text: 'Berita regulasi/ETF memengaruhi arus dana kripto secara langsung; dampak ke emas biasanya tidak langsung.',
+      pairs: 'BTC mengikuti isi beritanya · XAU netral' },
+    { re: /gold (rises|surges|hits|jumps|falls|drops|slides)|emas (naik|turun|melonjak)/, tag: 'EMAS',
+      label: 'Pergerakan emas dilaporkan',
+      text: 'Headline ini melaporkan pergerakan emas yang sudah terjadi, bukan prediksi. Baca isinya untuk tahu pemicunya (USD, yield, atau geopolitik).',
+      pairs: 'Ikuti pemicu di isi berita, bukan judulnya' }
+  ];
+
+  function analyzeWireHeadline(title) {
+    const t = String(title || '').toLowerCase();
+    for (const rule of WIRE_RULES) {
+      if (rule.re.test(t)) {
+        return { tag: rule.tag, label: rule.label, explanation: rule.text, pairs: rule.pairs };
+      }
+    }
+    return { tag: 'PANTAU', label: 'Belum ada indikasi arah jelas',
+      explanation: 'Judul ini tidak memuat kata kunci makro/geopolitik yang jelas, jadi arahnya tidak ditebak. Buka sumbernya untuk membaca konteksnya.',
+      pairs: 'Tidak ada kecenderungan yang ditebak' };
+  }
+
   function mapRawLiveEventToInstitutionalCard(raw) {
 
     const ccy = String(raw.country || 'USD').toUpperCase();
@@ -190,8 +538,6 @@
     if (ccy === 'EUR') primaryPair = 'EURUSD';
     else if (tLow.includes('consumer confidence') || tLow.includes('ism manufacturing') || tLow.includes('nasdaq')) {
       primaryPair = 'US100';
-    } else if (tLow.includes('pce')) {
-      primaryPair = 'BTCUSDT';
     }
 
     const forecastStr = sanitizeActualForecast(raw.forecast, '-');
@@ -199,16 +545,13 @@
     const actualDisplay = sanitizeActualForecast(raw.actual, 'Menunggu Rilis');
     const actualNum = extractNumericActualForecast(raw.actual);
     const forecastNum = extractNumericActualForecast(raw.forecast);
+    const previousNum = extractNumericActualForecast(raw.previous);
+    const guide = getIndicatorGuide(title);
 
     // Arah HANYA dari actual vs forecast numerik yang sama-sama ada dan
     // arah ekonominya jelas. Kata kunci judul tidak pernah menentukan arah.
-    const inverseIndicator =
-      tLow.includes('jobless') ||
-      tLow.includes('unemployment') ||
-      tLow.includes('continuing claims');
-    const knownIndicator =
-      inverseIndicator ||
-      /cpi|pce|ppi|inflation|nfp|non-farm|nonfarm|payroll|employment change|pmi|ism|retail sales|gdp|consumer confidence|durable goods|housing starts|building permits|industrial production|trade balance/.test(tLow);
+    const inverseIndicator = guide.inverse;
+    const knownIndicator = guide.known;
 
     let direction = 'WAIT';
     let verdictConfidence = 'Menunggu rilis data';
@@ -263,7 +606,13 @@
       verdictPair: primaryPair,
       verdictConfidence,
       verdictSummary: `Jadwal Kalender Live (${ccy}): ${title}. Forecast: ${forecastStr} | Previous: ${prevStr} | Actual: ${actualDisplay}. Arah hanya ditampilkan bila actual dan forecast numerik sama-sama tersedia; entry tetap menunggu konfirmasi struktur candle asli.`,
-      fundamentalReasoning: `Data makro ${ccy} (${title}) dipantau langsung pelaku pasar institusional untuk mengukur tekanan inflasi, ketenagakerjaan, dan ekspektasi suku bunga bank sentral.`,
+      fundamentalReasoning: guide.description + ' ' + guide.channel,
+      description: guide.description,
+      indicatorKey: guide.key,
+      indicatorLabel: guide.label,
+      category: guide.category,
+      previousNum,
+      source: 'ForexFactory (kalender ekonomi)',
       poiPreNews,
       poiPostNews,
       tradePlan,
@@ -429,12 +778,21 @@
       if (!res.ok) throw new Error('RSS non-200');
       const data = await res.json();
       if (data && Array.isArray(data.items) && data.items.length > 0) {
-        return data.items.slice(0, 5).map((item) => ({
-          title: item.title || 'Update Pasar Global',
-          source: 'FXSTREET LIVE WIRE',
-          time: item.pubDate ? item.pubDate.slice(11, 16) + ' UTC' : 'Live',
-          impactTag: 'LIVE FEED'
-        }));
+        return data.items.slice(0, 8).map((item) => {
+          const title = item.title || 'Update Pasar Global';
+          const link = typeof item.link === 'string' && /^https?:\/\//i.test(item.link) ? item.link : null;
+          const analysis = analyzeWireHeadline(title);
+          return {
+            title,
+            link,
+            source: 'FXSTREET LIVE WIRE',
+            time: item.pubDate ? item.pubDate.slice(11, 16) + ' UTC' : 'Live',
+            impactTag: analysis.tag,
+            impactLabel: analysis.label,
+            impactExplanation: analysis.explanation,
+            impactPairs: analysis.pairs
+          };
+        });
       }
     } catch (_) {}
 
@@ -483,6 +841,10 @@
     getActiveNewsLock,
     fetchLiveMacroWire,
     pickBestNewsOpportunity,
-    getCalendarStatusMeta
+    getCalendarStatusMeta,
+    getIndicatorGuide,
+    analyzeNewsEvent,
+    analyzeWireHeadline,
+    pairTendencies
   };
 })(window);
