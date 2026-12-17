@@ -183,13 +183,29 @@
       let ts, open, high, low, close;
       if (Array.isArray(c)) {
         ts = Number(c[0]);
+        if (ts >= 1e9 && ts < 1e11) ts *= 1000;
         open = Number(c[1]);
         high = Number(c[2]);
         low = Number(c[3]);
         close = Number(c[4]);
       } else {
-        ts = Number(c.ts || c.time || c.timestamp || 0);
-        if (ts > 0 && ts < 1e12) ts *= 1000;
+        ts = Number(c.ts || c.timestampMs || c.timeMs || c.timestamp || 0);
+        if (!Number.isFinite(ts) || ts <= 0) {
+          // TwelveData: field 'datetime' string UTC tanpa penanda zona
+          // (request memakai timezone=UTC) -> parse eksplisit sebagai UTC.
+          // DULU field ini diabaikan dan ts diganti (i+1)*60000 karangan,
+          // membuat waktu candle meleset total dan urutan terbalik.
+          var rawDt = String(c.datetime || c.time || '').trim();
+          var isoUtc = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(rawDt) &&
+            !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDt)
+            ? rawDt.replace(' ', 'T') + 'Z' : rawDt;
+          var parsedDt = Date.parse(isoUtc);
+          ts = Number.isFinite(parsedDt) ? parsedDt : 0;
+        }
+        // Epoch detik yang masuk akal (2001-2286) -> ms. Nilai kecil lain
+        // BUKAN epoch dan tidak boleh dikali 1000 berulang tiap cache dibaca.
+        if (ts >= 1e9 && ts < 1e11) ts *= 1000;
+        if (!(ts >= 946684800000 && ts <= Date.now() + 86400000)) ts = 0;
         open = Number(c.open !== undefined ? c.open : c.o);
         high = Number(c.high !== undefined ? c.high : c.h);
         low = Number(c.low !== undefined ? c.low : c.l);
@@ -204,7 +220,7 @@
       const realLow = Math.min(open, high, low, close);
       list.push({
         index: list.length,
-        ts: Number.isFinite(ts) && ts > 0 ? ts : (i + 1) * 60000,
+        ts: Number.isFinite(ts) && ts > 0 ? ts : 0,
         open,
         high: realHigh,
         low: realLow,
@@ -215,7 +231,7 @@
         isBear: close < open
       });
     }
-    list.sort((a, b) => a.ts - b.ts);
+    if (list.every((c) => c.ts > 0)) list.sort((a, b) => a.ts - b.ts);
     for (let i = 0; i < list.length; i += 1) list[i].index = i;
     return list;
   }
