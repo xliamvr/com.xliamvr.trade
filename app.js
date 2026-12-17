@@ -2020,7 +2020,9 @@
     const summaryEl = document.getElementById('news-summary-banner');
     if (summaryEl) {
       const highCount = filtered.filter((e) => e.impact === 'high').length;
-      summaryEl.innerHTML = `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Hindari entry agresif ±30 menit menjelang rilis data merah.`;
+      summaryEl.innerHTML = allEvents.length === 0
+        ? 'Kalender live tidak tersedia saat ini. Tidak ada jadwal karangan yang ditampilkan.'
+        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Hindari entry agresif ±30 menit menjelang rilis data merah.`;
     }
 
     const bestEvt = global.LiamNews && typeof global.LiamNews.pickBestNewsOpportunity === 'function'
@@ -2028,10 +2030,15 @@
       : (filtered[0] || allEvents[0]);
 
     const bestContentEl = document.getElementById('best-news-content');
+    if (bestContentEl && !bestEvt) {
+      bestContentEl.innerHTML = '<p class="text-slate-300 text-sm">Kalender live tidak tersedia. Tidak ada event karangan yang ditampilkan.</p>';
+    }
     if (bestContentEl && bestEvt) {
       const dirBadge = bestEvt.verdictDirection === 'BUY'
         ? '<span class="px-2 py-0.5 rounded bg-emerald-500/20 text-emerald-300 font-mono font-extrabold">BUY</span>'
-        : '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono font-extrabold">SELL</span>';
+        : bestEvt.verdictDirection === 'SELL'
+        ? '<span class="px-2 py-0.5 rounded bg-rose-500/20 text-rose-300 font-mono font-extrabold">SELL</span>'
+        : '<span class="px-2 py-0.5 rounded bg-amber-500/20 text-amber-300 font-mono font-extrabold">WAIT</span>';
 
       bestContentEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 flex-wrap">
@@ -2057,10 +2064,10 @@
       const wireData = state.news.wire && state.news.wire.length > 0 ? state.news.wire : [];
       const itemsToRender = wireData.length > 0 ? wireData : [
         {
-          title: 'Likuiditas Sesi Global Aktif — Pantau Reaksi Harga pada Zona POI Sebelum Entry',
-          source: 'QUANT MACRO DESK',
-          time: 'Live WIB',
-          impactTag: 'ACTIVE'
+          title: 'Macro wire live tidak tersedia saat ini.',
+          source: 'LIVE WIRE',
+          time: '—',
+          impactTag: 'OFFLINE'
         }
       ];
 
@@ -2082,7 +2089,13 @@
     if (!eventsContainer) return;
 
     if (filtered.length === 0) {
-      eventsContainer.innerHTML = `
+      eventsContainer.innerHTML = allEvents.length === 0
+        ? `
+        <div class="glass-card rounded-2xl p-5 text-center space-y-2">
+          <div class="text-sm font-bold text-slate-200">Kalender live tidak tersedia</div>
+          <p class="text-xs text-slate-400">Sumber kalender ekonomi sedang tidak bisa diakses. Tidak ada jadwal karangan yang ditampilkan; coba sinkronkan lagi nanti.</p>
+        </div>`
+        : `
         <div class="glass-card rounded-2xl p-5 text-center space-y-2">
           <div class="text-sm font-bold text-slate-200">Tidak ada jadwal news sesuai filter ini</div>
           <p class="text-xs text-slate-400">Coba ubah periode ke "Minggu Ini" atau "Bulan Ini" untuk melihat agenda lanjutan.</p>
@@ -2094,6 +2107,8 @@
       .map((evt) => {
         const isHigh = evt.impact === 'high';
         const isBuy = evt.verdictDirection === 'BUY';
+        const isWait = evt.verdictDirection !== 'BUY' && evt.verdictDirection !== 'SELL';
+        const canTakePlan = !isWait && Boolean(evt.tradePlan && evt.tradePlan.entry);
         const tp = evt.tradePlan || {};
 
         return `
@@ -2134,12 +2149,12 @@
             </div>
 
             <div class="rounded-xl p-3 border ${
-              isBuy ? 'bg-emerald-950/30 border-emerald-500/35' : 'bg-rose-950/30 border-rose-500/35'
+              isWait ? 'bg-amber-950/30 border-amber-500/35' : isBuy ? 'bg-emerald-950/30 border-emerald-500/35' : 'bg-rose-950/30 border-rose-500/35'
             } space-y-1.5">
               <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">ANALISA SEMENTARA (1 ARAH)</span>
+                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">ARAH DARI ACTUAL VS FORECAST</span>
                 <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold ${
-                  isBuy ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'
+                  isWait ? 'bg-amber-500 text-slate-950' : isBuy ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'
                 }">${evt.verdictPair} • ${evt.verdictDirection}</span>
               </div>
               <p class="text-xs text-slate-200 leading-relaxed">${evt.verdictSummary}</p>
@@ -2177,16 +2192,16 @@
             }
 
             <div class="grid grid-cols-3 gap-2 pt-0.5">
-              <button type="button" onclick="executeNewsPlanToJournal('${evt.id}')"
-                class="py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold active:scale-95">
-                ⚡ Ambil ${evt.verdictDirection}
+              <button type="button" ${canTakePlan ? `onclick="executeNewsPlanToJournal('${evt.id}')"` : 'disabled'}
+                class="py-2 rounded-xl text-[11px] font-extrabold ${canTakePlan ? 'bg-blue-600 text-white active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
+                ${canTakePlan ? `⚡ Ambil ${evt.verdictDirection}` : '⏳ WAIT — tanpa plan'}
               </button>
               <button type="button" onclick="copyNewsEventPlan('${evt.id}')"
                 class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold active:scale-95">
-                📋 Copy Plan
+                📋 Copy Info
               </button>
-              <button type="button" onclick="sendNewsEventToTelegram('${evt.id}')"
-                class="py-2 rounded-xl bg-emerald-600 text-white text-[11px] font-extrabold active:scale-95">
+              <button type="button" ${canTakePlan ? `onclick="sendNewsEventToTelegram('${evt.id}')"` : 'disabled'}
+                class="py-2 rounded-xl text-[11px] font-extrabold ${canTakePlan ? 'bg-emerald-600 text-white active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
                 📨 Kirim Tele
               </button>
             </div>
@@ -2198,7 +2213,7 @@
   function findNewsEventById(id) {
     if (!global.LiamNews || typeof global.LiamNews.buildDynamicEconomicEvents !== 'function') return null;
     const events = global.LiamNews.buildDynamicEconomicEvents(state.prices);
-    return events.find((e) => e.id === id) || events[0];
+    return events.find((e) => e.id === id) || null;
   }
 
   function applyNewsEventToSignalTab(id) {
@@ -2220,8 +2235,8 @@
       `📰 NEWS PLAN: ${evt.title} (${evt.timeWib})`,
       `Pair: ${evt.verdictPair} | Arah: ${evt.verdictDirection}`,
       `Forecast: ${evt.forecast} | Prev: ${evt.previous}`,
-      evt.poiPreNews?.range ? `Pre-News POI: ${evt.poiPreNews.range}` : '',
-      evt.poiPostNews?.range ? `Post-News POI: ${evt.poiPostNews.range}` : '',
+      evt.poiPreNews?.range && evt.poiPreNews.range !== '--' ? `Pre-News POI: ${evt.poiPreNews.range}` : '',
+      evt.poiPostNews?.range && evt.poiPostNews.range !== '--' ? `Post-News POI: ${evt.poiPostNews.range}` : '',
       tp.entry ? `Entry: ${tp.entry} | SL: ${tp.sl} | TP1: ${tp.tp1} | TP2: ${tp.tp2}` : ''
     ]
       .filter(Boolean)
@@ -2256,6 +2271,10 @@
   function executeNewsPlanToJournal(id) {
     const evt = findNewsEventById(id);
     if (!evt) return;
+    if ((evt.verdictDirection !== 'BUY' && evt.verdictDirection !== 'SELL') || !evt.tradePlan || !evt.tradePlan.entry) {
+      showToast('News ini WAIT / tanpa trade plan — tidak ada yang dicatat ke jurnal. Entry menunggu struktur candle asli.', 'warn');
+      return;
+    }
     if (!canExecuteNewsPlan()) return;
 
     const acc = getActiveAccount();
@@ -2348,6 +2367,10 @@
   async function sendNewsEventToTelegram(id) {
     const evt = findNewsEventById(id);
     if (!evt) return;
+    if ((evt.verdictDirection !== 'BUY' && evt.verdictDirection !== 'SELL') || !evt.tradePlan || !evt.tradePlan.entry) {
+      showToast('News ini WAIT / tanpa trade plan — tidak dikirim ke Telegram sebagai sinyal.', 'warn');
+      return;
+    }
     const tp = evt.tradePlan || {};
     const msg = [
       `🚨 <b>XLIAMVR NEWS QUANT ALERT</b>`,
@@ -2565,44 +2588,41 @@
     const events = global.LiamNews && typeof global.LiamNews.buildDynamicEconomicEvents === 'function'
       ? global.LiamNews.buildDynamicEconomicEvents(state.prices)
       : [];
-    const activeEvt = events.find((e) => e.impact === 'high') || events[0] || {
-      title: 'Macro Session Liquidity',
-      timeWib: 'Sesi Aktif',
-      verdictPair: state.signal.pair || 'XAUUSD',
-      verdictDirection: 'BUY',
-      verdictSummary: 'Pantau konfluensi struktur dan likuiditas aktif.'
-    };
-    const pair = activeEvt.verdictPair || state.signal.pair || 'XAUUSD';
-    const live = getCalibratedPrice(pair);
-    const spec = getPairSpecSafe(pair);
-    const isBuy = activeEvt.verdictDirection === 'BUY';
+    const activeEvt = events.find((e) => e.impact === 'high') || events[0] || null;
+    const pair = (activeEvt && activeEvt.verdictPair) || state.signal.pair || 'XAUUSD';
 
-    if (!Number.isFinite(live) || live <= 0) {
+    // News tidak pernah mengarang entry/SL/TP dari offset tetap.
+    // Tanpa trade plan nyata dari struktur candle, statusnya WAIT.
+    if (!activeEvt) {
       return {
-        event: activeEvt,
+        event: { title: 'Kalender live tidak tersedia', timeWib: '—' },
         pair,
-        direction: activeEvt.verdictDirection || 'BUY',
+        direction: 'WAIT',
         entryFmt: '--',
         slFmt: '--',
         tpFmt: '--',
-        rationale: 'Menunggu harga live terverifikasi untuk kalkulasi News Sniper.'
+        rationale: 'Kalender live tidak tersedia. Tidak ada setup news karangan yang ditampilkan.'
       };
     }
-
-    const slDist = pair === 'XAUUSD' ? 4.5 : pair === 'US100' ? 45 : pair === 'BTCUSDT' ? 120 : 0.0018;
-    const tpDist = slDist * 2.2;
-
-    const entry = live;
-    const sl = isBuy ? live - slDist : live + slDist;
-    const tp = isBuy ? live + tpDist : live - tpDist;
-
+    if ((activeEvt.verdictDirection !== 'BUY' && activeEvt.verdictDirection !== 'SELL') || !activeEvt.tradePlan || !activeEvt.tradePlan.entry) {
+      return {
+        event: activeEvt,
+        pair,
+        direction: 'WAIT',
+        entryFmt: '--',
+        slFmt: '--',
+        tpFmt: '--',
+        rationale: `${activeEvt.title} (${activeEvt.timeWib}) — ${activeEvt.verdictConfidence || 'Menunggu rilis data'}. Zona dan entry dihitung dari struktur candle asli di tab Chart/Sinyal.`
+      };
+    }
+    const tp = activeEvt.tradePlan;
     return {
       event: activeEvt,
       pair,
       direction: activeEvt.verdictDirection,
-      entryFmt: entry.toFixed(spec.decimals),
-      slFmt: sl.toFixed(spec.decimals),
-      tpFmt: tp.toFixed(spec.decimals),
+      entryFmt: String(tp.entry),
+      slFmt: String(tp.sl || '--'),
+      tpFmt: String(tp.tp2 || tp.tp1 || '--'),
       rationale: `${activeEvt.title} (${activeEvt.timeWib}) — ${activeEvt.verdictSummary}`
     };
   }
@@ -2622,7 +2642,7 @@
     if (badge) {
       badge.textContent = `${ns.direction} ${ns.pair}`;
       badge.className = `px-2 py-0.5 rounded-full text-[10px] font-extrabold ${
-        ns.direction === 'BUY' ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'
+        ns.direction === 'BUY' ? 'bg-emerald-500 text-slate-950' : ns.direction === 'SELL' ? 'bg-rose-500 text-white' : 'bg-amber-500 text-slate-950'
       }`;
     }
     setText('news-sniper-rationale', ns.rationale);
@@ -2633,8 +2653,8 @@
 
   async function dispatchNewsSniperTelegram(showFeedback = true) {
     const ns = buildNewsSniperSetup();
-    if (ns.entryFmt === '--') {
-      if (showFeedback) showToast('Harga live belum tersedia untuk kirim News Sniper.', 'warn');
+    if (ns.direction === 'WAIT' || ns.entryFmt === '--') {
+      if (showFeedback) showToast('News Sniper WAIT / tanpa trade plan — tidak dikirim sebagai sinyal.', 'warn');
       return;
     }
     const msg = [
