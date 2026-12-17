@@ -2165,15 +2165,26 @@
     try {
       if (global.LiamNews && typeof global.LiamNews.fetchLiveMacroWire === 'function') {
         const wireItems = await global.LiamNews.fetchLiveMacroWire();
-        if (Array.isArray(wireItems)) state.news.wire = wireItems;
+        // Wire lama tetap ditampilkan bila sinkronisasi kali ini gagal total.
+        if (Array.isArray(wireItems) && wireItems.length > 0) state.news.wire = wireItems;
       }
     } catch (_) {}
 
     saveState();
 
     if (statusEl) {
-      const nowTime = new Date().toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
-      statusEl.textContent = `● Kalender Terverifikasi + Live Wire (${nowTime} WIB)`;
+      const meta = global.LiamNews && global.LiamNews.getCalendarStatusMeta
+        ? global.LiamNews.getCalendarStatusMeta() : null;
+      const ageText = meta && meta.ageMinutes !== null && meta.ageMinutes !== undefined
+        ? (meta.ageMinutes < 1 ? 'baru saja' : `${meta.ageMinutes} menit lalu`)
+        : null;
+      if (meta && meta.hasCache && !meta.stale) {
+        statusEl.textContent = `● Kalender ForexFactory + Wire FXStreet via worker (data ${ageText})`;
+      } else if (meta && meta.hasCache) {
+        statusEl.textContent = `● Kalender dari cache terakhir (${ageText}) — sumber live sedang gagal, coba Sinkronkan`;
+      } else {
+        statusEl.textContent = '● Kalender live belum tersedia — tidak ada jadwal karangan yang ditampilkan';
+      }
     }
 
     renderNewsSection();
@@ -2437,9 +2448,14 @@
     const summaryEl = document.getElementById('news-summary-banner');
     if (summaryEl) {
       const highCount = filtered.filter((e) => e.impact === 'high').length;
+      const calMeta = global.LiamNews && global.LiamNews.getCalendarStatusMeta
+        ? global.LiamNews.getCalendarStatusMeta() : null;
+      const staleNote = calMeta && calMeta.hasCache && calMeta.stale
+        ? `<span class="block mb-1 text-amber-300">Menampilkan kalender dari cache terakhir (${calMeta.ageMinutes === null ? 'umur tidak diketahui' : calMeta.ageMinutes < 1 ? 'baru saja' : `${calMeta.ageMinutes} menit lalu`}) karena sumber live sedang gagal diambil. Angka aktual bisa belum terbarui.</span>`
+        : '';
       summaryEl.innerHTML = allEvents.length === 0
-        ? 'Kalender live tidak tersedia saat ini. Tidak ada jadwal karangan yang ditampilkan.'
-        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Ketuk kartu event untuk detail, potensi spike, rantai terkait, dan analisa skenario. Hindari entry agresif ±30 menit menjelang rilis data merah.` +
+        ? 'Kalender live tidak tersedia saat ini dan belum ada cache tersimpan. Tidak ada jadwal karangan yang ditampilkan; ketuk Sinkronkan untuk mencoba lagi lewat worker.'
+        : staleNote + `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Ketuk kartu event untuk detail, potensi spike, rantai terkait, dan analisa skenario. Hindari entry agresif ±30 menit menjelang rilis data merah.` +
           (() => {
             const now = Date.now();
             const upcomingHigh = allEvents
@@ -2510,23 +2526,32 @@
           </div>`;
       } else {
         wireListEl.innerHTML = wireData.map((w) => {
+          const description = w.description
+            ? (global.LiamNews && global.LiamNews.cleanWireDescription
+              ? global.LiamNews.cleanWireDescription(w.description)
+              : String(w.description))
+            : '';
           const analysis = w.impactExplanation
             ? { tag: w.impactTag, label: w.impactLabel, explanation: w.impactExplanation, pairs: w.impactPairs }
             : (global.LiamNews && global.LiamNews.analyzeWireHeadline
-              ? global.LiamNews.analyzeWireHeadline(w.title)
+              ? global.LiamNews.analyzeWireHeadline(w.title, description)
               : { tag: w.impactTag || 'PANTAU', label: '', explanation: '', pairs: '' });
-          const inner = `
+          return `
+          <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5">
             <div class="flex items-center justify-between gap-2 text-[10px] font-mono">
               <span class="text-sky-400 font-bold">${escapeHtml(w.source || 'FXSTREET LIVE WIRE')}</span>
               <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">${escapeHtml(analysis.tag || 'PANTAU')} • ${escapeHtml(w.time || '')}</span>
             </div>
             <div class="text-xs font-bold text-slate-100 leading-snug">${escapeHtml(w.title)}</div>
+            ${description ? `
+            <div>
+              <div class="text-[9px] font-extrabold uppercase tracking-wider text-slate-500">Deskripsi singkat (FXStreet)</div>
+              <p class="text-[11px] text-slate-300 leading-relaxed">${escapeHtml(description)}</p>
+            </div>` : ''}
             ${analysis.explanation ? `<p class="text-[11px] text-slate-400 leading-relaxed"><strong class="text-slate-300">${escapeHtml(analysis.label || '')}.</strong> ${escapeHtml(analysis.explanation)}</p>` : ''}
             ${analysis.pairs ? `<div class="text-[10px] font-mono text-cyan-300">${escapeHtml(analysis.pairs)} <span class="text-slate-500">— indikasi, bukan sinyal</span></div>` : ''}
-            ${w.link ? `<div class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-400">Buka sumber FXStreet ${NEWS_SVG.external}</div>` : ''}`;
-          return w.link
-            ? `<a href="${escAttr(w.link)}" target="_blank" rel="noopener noreferrer" class="block rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5 active:scale-[0.99]">${inner}</a>`
-            : `<div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5">${inner}</div>`;
+            ${w.link ? `<a href="${escAttr(w.link)}" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-400">Buka sumber FXStreet ${NEWS_SVG.external} <span class="font-normal text-slate-500">(mungkin terblokir di Indonesia — deskripsi di atas sudah cukup)</span></a>` : ''}
+          </div>`;
         }).join('');
       }
     }
@@ -2539,7 +2564,7 @@
         ? `
         <div class="glass-card rounded-2xl p-5 text-center space-y-2">
           <div class="text-sm font-bold text-slate-200">Kalender live tidak tersedia</div>
-          <p class="text-xs text-slate-400">Sumber kalender ekonomi sedang tidak bisa diakses. Tidak ada jadwal karangan yang ditampilkan; coba sinkronkan lagi nanti.</p>
+          <p class="text-xs text-slate-400">Sumber kalender ekonomi sedang tidak bisa diakses dan belum ada cache tersimpan di HP ini. Tidak ada jadwal karangan yang ditampilkan; ketuk Sinkronkan untuk mencoba lagi lewat worker.</p>
         </div>`
         : `
         <div class="glass-card rounded-2xl p-5 text-center space-y-2">
@@ -5179,7 +5204,7 @@
   }
 
   const VAPID_PUBLIC_KEY = 'BEQAWa6L8N2A0HkpelRPdXxwqwStW9TD3577Brlzfzw3Pn13dXckyzr3smJbO56w3LILLqYUtIbptyfQDc0VBFw';
-  const PUSH_WORKER_URL = 'https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev';
+  const PUSH_WORKER_URL = (global.LiamNews && global.LiamNews.workerBaseUrl) || '';
 
   function urlBase64ToUint8Array(base64String) {
     const padding = '='.repeat((4 - (base64String.length % 4)) % 4);
