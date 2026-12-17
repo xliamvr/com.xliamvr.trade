@@ -159,11 +159,21 @@ function toggleAllGroup(attributeName, state = true) {
 
 // Tes scan manual langsung dari tombol UI
 async function triggerCloudScanNow() {
+  const adminSecret = getAdminSecret();
+  if (!adminSecret) return;
   const btn = document.getElementById("btnCloudTestScan");
   if (btn) btn.disabled = true;
   try {
     setCloudStatusText("Memindai market sekarang...", "loading");
-    const res = await fetch(`${WORKER_URL}/scan`);
+    const res = await fetch(`${WORKER_URL}/scan`, {
+      headers: { Authorization: `Bearer ${adminSecret}` }
+    });
+    if (res.status === 401) {
+      localStorage.removeItem("liam_admin_secret");
+      setCloudStatusText("ADMIN_SECRET salah", "error");
+      alert("ADMIN_SECRET salah. Silakan coba lagi dan masukkan kode yang benar.");
+      return;
+    }
     const data = await res.json();
     if (data && data.ok) {
       const info = Array.isArray(data.logs) && data.logs.length > 0 ? data.logs[0] : "Scan selesai";
