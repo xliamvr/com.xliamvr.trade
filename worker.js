@@ -264,6 +264,11 @@ async function runScanner(env, forceAll = false) {
       if (!tfDue(tf)) {
         continue;
       }
+      // Hemat kuota TwelveData 800/hari: pair TD hanya discan M15/H1/H4.
+      // M5 tetap jalan untuk US100 (Yahoo) dan BTC (Coinbase) yang gratis.
+      if (spec.source === "twelvedata" && tf === "M5" && !forceAll) {
+        continue;
+      }
 
       try {
         const candles = tf === "H1" && h1Candles.length >= 30
