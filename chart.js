@@ -277,8 +277,17 @@
   function normalize(candles) {
     if (!Array.isArray(candles)) return [];
     var out = candles.map(function (c) {
-      var ts = Number(c.ts || c.timestampMs || c.time || c.timestamp);
-      if (Number.isFinite(ts) && ts > 0 && ts < 1e12) ts *= 1000;
+      var ts = Number(c.ts || c.timestampMs || c.timeMs || c.timestamp);
+      if (!Number.isFinite(ts) || ts <= 0) {
+        var rawDt = String(c.datetime || c.time || '').trim();
+        var isoUtc = /^\d{4}-\d{2}-\d{2}[ T]\d{2}:\d{2}/.test(rawDt) &&
+          !/[zZ]|[+-]\d{2}:?\d{2}$/.test(rawDt)
+          ? rawDt.replace(' ', 'T') + 'Z' : rawDt;
+        var parsedDt = Date.parse(isoUtc);
+        ts = Number.isFinite(parsedDt) ? parsedDt : 0;
+      }
+      if (ts >= 1e9 && ts < 1e11) ts *= 1000; // epoch detik -> ms saja
+      if (!(ts >= 946684800000 && ts <= Date.now() + 86400000)) ts = 0;
       return {
         ts: Number.isFinite(ts) && ts > 0 ? ts : null,
         open: Number(c.open), high: Number(c.high),
@@ -401,8 +410,11 @@
       st.lastLivePrice = livePrice;
       var tfMs0 = TF_MS[tf] || 900000;
       var lc = candles[candles.length - 1];
-      // Hanya candle periode berjalan yang diubah visualnya; candle lama tidak dipalsukan.
-      if (lc && (!lc.ts || Date.now() - lc.ts < tfMs0 * 1.5)) {
+      // Hanya candle PERIODE BERJALAN yang diubah visualnya. Bila candle
+      // terakhir sudah lewat periodenya (data basi), OHLC-nya tidak disentuh;
+      // harga live tetap tampil sebagai garis/label terpisah.
+      var nowMs0 = Date.now();
+      if (lc && lc.ts && lc.ts <= nowMs0 && nowMs0 < lc.ts + tfMs0) {
         lc.close = livePrice;
         lc.high = Math.max(lc.high, livePrice);
         lc.low = Math.min(lc.low, livePrice);
