@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v4.1.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=4.1.0" />
+  <title>Liamvtrade Quant Terminal <span data-app-version>v4.2.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=4.2.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4.1.0" />
+  <link rel="stylesheet" href="./style.css?v=4.2.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -438,7 +438,7 @@
     </div>
     <div class="mt-4 text-center space-y-1">
       <div class="text-sm font-extrabold tracking-widest uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.1.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.2.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
 
@@ -839,11 +839,11 @@
           <div>
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-amber-400">PRE &amp; POST-NEWS QUANT ENGINE</span>
             <h2 class="gsap-scroll-title text-lg font-extrabold text-white">Kalender Ekonomi &amp; Analisa</h2>
-            <p id="news-sync-status" class="text-[11px] font-mono text-emerald-400 mt-0.5">● Kalender Terverifikasi + Live Wire</p>
+            <p id="news-sync-status" class="text-[11px] font-mono text-emerald-400 mt-0.5">Kalender ForexFactory + Live Wire FXStreet</p>
           </div>
           <button type="button" onclick="syncNewsEngine(true)"
             class="min-h-[40px] px-3 py-1.5 rounded-xl bg-sky-500/15 border border-sky-400/40 text-sky-300 text-xs font-bold tap-spring shrink-0">
-            🔄 Sync News
+            Sinkronkan
           </button>
         </div>
 
@@ -856,8 +856,8 @@
 
         <div class="grid grid-cols-3 gap-1.5">
           <button type="button" data-news-impact="all" onclick="setNewsImpactFilter('all')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-blue-600 text-white">Semua Dampak</button>
-          <button type="button" data-news-impact="high" onclick="setNewsImpactFilter('high')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-rose-300">🔴 High</button>
-          <button type="button" data-news-impact="medium" onclick="setNewsImpactFilter('medium')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-amber-300">🟠 Medium</button>
+          <button type="button" data-news-impact="high" onclick="setNewsImpactFilter('high')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-rose-300"><span class="inline-block w-2 h-2 rounded-full bg-rose-400 align-middle mr-1"></span>High</button>
+          <button type="button" data-news-impact="medium" onclick="setNewsImpactFilter('medium')" class="news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-amber-300"><span class="inline-block w-2 h-2 rounded-full bg-amber-400 align-middle mr-1"></span>Medium</button>
         </div>
 
         <div class="grid grid-cols-5 gap-1">
@@ -868,13 +868,21 @@
           <button type="button" data-news-pair="BTCUSDT" onclick="setNewsPairFilter('BTCUSDT')" class="news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
         </div>
 
+        <div class="grid grid-cols-5 gap-1" aria-label="Filter mata uang">
+          <button type="button" data-news-currency="ALL" onclick="setNewsCurrencyFilter('ALL')" class="news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 border border-amber-400/50 text-amber-300">Semua $</button>
+          <button type="button" data-news-currency="USD" onclick="setNewsCurrencyFilter('USD')" class="news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">USD</button>
+          <button type="button" data-news-currency="EUR" onclick="setNewsCurrencyFilter('EUR')" class="news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EUR</button>
+          <button type="button" data-news-currency="GBP" onclick="setNewsCurrencyFilter('GBP')" class="news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">GBP</button>
+          <button type="button" data-news-currency="JPY" onclick="setNewsCurrencyFilter('JPY')" class="news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">JPY</button>
+        </div>
+
         <div id="news-summary-banner" class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-300 leading-relaxed">
           Memuat agenda berita makroekonomi...
         </div>
 
         <div id="best-news-opportunity-card" class="rounded-2xl bg-gradient-to-br from-amber-500/15 via-slate-900 to-cyan-500/15 border border-amber-400/40 p-3.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
-            <span class="text-[10px] font-extrabold tracking-wider uppercase text-amber-300">⚡ SCAN PELUANG NEWS TERBAIK</span>
+            <span class="text-[10px] font-extrabold tracking-wider uppercase text-amber-300">SCAN PELUANG NEWS TERBAIK</span>
             <span id="best-news-badge" class="px-2 py-0.5 rounded-full bg-amber-400/20 text-[10px] font-extrabold text-amber-200">TERDETEKSI</span>
           </div>
           <div id="best-news-content" class="text-xs text-slate-200 leading-relaxed">
@@ -885,13 +893,14 @@
 
       <div class="glass-card motion-card rounded-2xl p-4 space-y-2.5">
         <div class="flex items-center justify-between">
-          <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">🌐 LIVE NEWS WIRE &amp; GEOPOLITIK</span>
+          <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">LIVE NEWS WIRE &amp; GEOPOLITIK</span>
           <span class="text-[10px] font-mono text-slate-400">MACRO DESK (WIB)</span>
         </div>
         <div id="breaking-wire-list" class="space-y-2.5"></div>
       </div>
 
       <div id="news-events-list" class="space-y-3.5"></div>
+
     </section>
 
     <!-- TAB 3: SIGNALS -->
@@ -1480,6 +1489,8 @@
           </button>
         </div>
 
+        <div id="chart-news-event-banner" class="hidden items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/40 px-3 py-2"></div>
+
         <div id="liam-chart-stage" class="relative">
         <div id="liam-chart-toolbar" class="relative flex flex-nowrap gap-1.5 overflow-x-auto pb-1" style="scrollbar-width:none;-webkit-overflow-scrolling:touch">
           <button type="button" data-chart-tool="cursor" onclick="setLiamChartTool('cursor')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Kursor</button>
@@ -2011,7 +2022,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.1.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.2.0</span></div>
       <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
     </footer>
   </main>
@@ -2065,6 +2076,15 @@
   </nav>
 
   <!-- MODAL 1: KALIBRASI HARGA BROKER & KALKULATOR LOT -->
+  <!-- DETAIL EVENT NEWS (bottom sheet) -->
+  <div id="news-detail-modal" data-lenis-prevent class="hidden fixed inset-0 z-[90]" role="dialog" aria-modal="true" aria-label="Detail event news">
+    <div class="absolute inset-0 bg-black/70" onclick="closeNewsEventDetail()"></div>
+    <div class="absolute inset-x-0 bottom-0 max-h-[88vh] overflow-y-auto rounded-t-3xl bg-slate-950 border-t border-slate-700 p-4 pb-6 space-y-3 shadow-2xl">
+      <div class="mx-auto w-10 h-1 rounded-full bg-slate-700" aria-hidden="true"></div>
+      <div id="news-detail-body" class="space-y-3"></div>
+    </div>
+  </div>
+
   <div id="modal-calibration" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-3">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
@@ -2209,7 +2229,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.1.0</span></h3>
+        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.2.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2259,19 +2279,19 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=4.1.0"></script>
-  <script src="./candles-adapter.js?v=4.1.0"></script>
-  <script src="./npattern.js?v=4.1.0"></script>
-  <script src="./methods.js?v=4.1.0"></script>
-  <script src="./npattern-bridge.js?v=4.1.0"></script>
-  <script src="./news.js?v=4.1.0"></script>
-  <script src="./price-feed.js?v=4.1.0"></script>
-  <script src="./chart.js?v=4.1.0"></script>
-  <script src="./app.js?v=4.1.0"></script>
-  <script src="./intelligence-upgrade.js?v=4.1.0"></script>
-  <script src="./calibration-fix.js?v=4.1.0"></script>
-  <script src="./ui-picker.js?v=4.1.0"></script>
-  <script src="./cloud-sync.js?v=4.1.0"></script>
+  <script src="./candles.js?v=4.2.0"></script>
+  <script src="./candles-adapter.js?v=4.2.0"></script>
+  <script src="./npattern.js?v=4.2.0"></script>
+  <script src="./methods.js?v=4.2.0"></script>
+  <script src="./npattern-bridge.js?v=4.2.0"></script>
+  <script src="./news.js?v=4.2.0"></script>
+  <script src="./price-feed.js?v=4.2.0"></script>
+  <script src="./chart.js?v=4.2.0"></script>
+  <script src="./app.js?v=4.2.0"></script>
+  <script src="./intelligence-upgrade.js?v=4.2.0"></script>
+  <script src="./calibration-fix.js?v=4.2.0"></script>
+  <script src="./ui-picker.js?v=4.2.0"></script>
+  <script src="./cloud-sync.js?v=4.2.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2407,7 +2427,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=4.1.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=4.2.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
