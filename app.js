@@ -4604,7 +4604,10 @@
       // Harga live aplikasi — sama persis dengan angka real-time di aplikasi.
       livePrice: getCalibratedPrice(pair),
       dataSource: chartDataSourceLabel(pair, bundle),
-      dataFetchedAt: bundle && !Array.isArray(bundle) ? bundle.fetchedAt : null
+      dataFetchedAt: bundle && !Array.isArray(bundle) ? bundle.fetchedAt : null,
+      onPriceAlert: (a) => showToast(
+        `Alert harga ${a.pair} tersentuh di ${formatPriceSafe(a.pair, a.target)} (live ${formatPriceSafe(a.pair, a.price)}).`, 'success'),
+      onReplayChange: () => syncLiamChartToolbar()
     });
     ensureLiamChartRefreshLoop();
     syncLiamChartToolbar();
@@ -4666,6 +4669,99 @@
     });
     const themeBtn = document.getElementById('liam-chart-theme-btn');
     if (themeBtn) themeBtn.textContent = st.theme === 'dark' ? 'Mode Terang' : 'Mode Gelap';
+    document.querySelectorAll('[data-chart-type]').forEach((btn) => {
+      const active = btn.getAttribute('data-chart-type') === st.chartType;
+      btn.classList.toggle('bg-sky-700', active);
+      const check = btn.querySelector('[data-type-check]');
+      if (check) check.textContent = active ? '[x]' : '[ ]';
+    });
+    const magnetBtn = document.getElementById('liam-chart-magnet-btn');
+    if (magnetBtn) {
+      magnetBtn.textContent = st.magnet ? 'Magnet: Nyala' : 'Magnet: Mati';
+      magnetBtn.classList.toggle('bg-sky-600', Boolean(st.magnet));
+      magnetBtn.classList.toggle('bg-slate-800', !st.magnet);
+    }
+    const alertBtn = document.getElementById('liam-chart-alert-btn');
+    if (alertBtn) alertBtn.textContent = st.alerts > 0 ? `Alert Garis (${st.alerts} aktif)` : 'Alert Garis';
+    const replayBar = document.getElementById('liam-chart-replay-bar');
+    if (replayBar) {
+      replayBar.classList.toggle('hidden', !st.replay.active);
+      replayBar.classList.toggle('flex', Boolean(st.replay.active));
+    }
+    const replayLabel = document.getElementById('liam-chart-replay-label');
+    if (replayLabel && st.replay.active) {
+      replayLabel.textContent = `Replay candle ${st.replay.index + 1}${st.replay.playing ? ' · berjalan' : ' · jeda'}`;
+    }
+    const playBtn = document.getElementById('liam-chart-replay-play');
+    if (playBtn) playBtn.textContent = st.replay.playing ? 'Jeda' : 'Putar';
+  }
+
+  function setLiamChartType(type) {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const applied = global.LiamChart.setChartType(canvas, type);
+    document.querySelectorAll('[data-chart-panel]').forEach((el) => el.classList.add('hidden'));
+    syncLiamChartToolbar();
+    const names = { candle: 'Candle', heikin: 'Heikin Ashi (hanya tampilan, indikator/zona dari candle asli)', line: 'Garis', area: 'Area' };
+    showToast(`Jenis chart: ${names[applied] || applied}.`, 'info');
+  }
+  function toggleLiamChartMagnet() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const on = global.LiamChart.toggleMagnet(canvas);
+    syncLiamChartToolbar();
+    showToast(on ? 'Magnet nyala: titik gambar menempel ke OHLC terdekat.' : 'Magnet mati.', 'info');
+  }
+  function toggleLiamChartAlert() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const res = global.LiamChart.toggleAlertSelected(canvas);
+    if (!res) {
+      showToast('Pilih dulu garis horizontal/label harga dengan Kursor, lalu pasang alert.', 'warn');
+      return;
+    }
+    if (res.active && global.Notification && global.Notification.permission === 'default') {
+      global.Notification.requestPermission().catch(() => {});
+    }
+    syncLiamChartToolbar();
+    showToast(res.active
+      ? `Alert aktif di ${formatPriceSafe(state.chart.pair || 'XAUUSD', res.price)}. Hanya berbunyi saat aplikasi terbuka.`
+      : 'Alert garis dimatikan.', res.active ? 'success' : 'info');
+  }
+  function startLiamChartReplay() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const res = global.LiamChart.startReplay(canvas);
+    if (!res) { showToast('Data candle belum cukup untuk replay.', 'warn'); return; }
+    syncLiamChartToolbar();
+    showToast('Mode replay: indikator/zona hanya dari candle sampai titik ini.', 'info');
+  }
+  function stepLiamChartReplay(dir) {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.replayStep(canvas, dir);
+    syncLiamChartToolbar();
+  }
+  function toggleLiamChartReplayPlay() {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.toggleReplayPlay(canvas);
+    syncLiamChartToolbar();
+  }
+  function exitLiamChartReplay() {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.exitReplay(canvas);
+    syncLiamChartToolbar();
+    showToast('Replay selesai, kembali ke chart live.', 'info');
+  }
+  function saveLiamChartTemplate() {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.saveTemplate(canvas);
+    showToast('Template indikator + jenis chart + magnet + tema disimpan.', 'success');
+  }
+  function loadLiamChartTemplate() {
+    const canvas = document.getElementById('liam-chart');
+    const tpl = canvas && global.LiamChart ? global.LiamChart.loadTemplate(canvas) : null;
+    syncLiamChartToolbar();
+    showToast(tpl ? 'Template chart dimuat.' : 'Belum ada template tersimpan.', tpl ? 'success' : 'warn');
   }
 
   function setLiamChartTool(tool) {
@@ -5482,6 +5578,15 @@
     toggleLiamChartIndicator,
     deleteLiamChartDrawing,
     clearLiamChartDrawings,
+    setLiamChartType,
+    toggleLiamChartMagnet,
+    toggleLiamChartAlert,
+    startLiamChartReplay,
+    stepLiamChartReplay,
+    toggleLiamChartReplayPlay,
+    exitLiamChartReplay,
+    saveLiamChartTemplate,
+    loadLiamChartTemplate,
     openTradingViewCompare,
     downloadChartPng,
     sendChartToTelegram,
