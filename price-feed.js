@@ -99,9 +99,22 @@
       source: cached.source || 'Baseline',
       fetchedAtMs: cached.fetchedAtMs || 0,
       liveUpdated: false,
-      isFresh: false
+      isFresh: false,
+      pairUpdatedAtMs: {
+        XAUUSD: 0, US100: 0, BTCUSDT: 0, EURUSD: 0
+      },
+      pairFresh: {
+        XAUUSD: false, US100: false, BTCUSDT: false, EURUSD: false
+      }
+    };
+    const markFresh = (pair) => {
+      result.pairUpdatedAtMs[pair] = Date.now();
+      result.pairFresh[pair] = true;
     };
 
+    // P1: semua sumber diambil PARALEL (dulu berurutan, bisa >30 dtk).
+    await Promise.all([
+      (async () => {
     // 1. TwelveData
     if (tdApiKey && String(tdApiKey).trim().length > 8) {
       try {
@@ -119,10 +132,10 @@
             const pxBtc = pickValidPrice(d['BTC/USD']?.price, 1000, 1000000);
             const pxEur = pickValidPrice(d['EUR/USD']?.price, 0.5, 2.5);
 
-            if (pxXau) { result.XAUUSD = Number(pxXau.toFixed(2)); anyFreshSuccess = true; }
-            if (pxUs)  { result.US100 = Number(pxUs.toFixed(2));   anyFreshSuccess = true; }
-            if (pxBtc) { result.BTCUSDT = Number(pxBtc.toFixed(2)); anyFreshSuccess = true; }
-            if (pxEur) { result.EURUSD = Number(pxEur.toFixed(5));  anyFreshSuccess = true; }
+            if (pxXau) { markFresh('XAUUSD'); result.XAUUSD = Number(pxXau.toFixed(2)); anyFreshSuccess = true; }
+            if (pxUs)  { markFresh('US100'); result.US100 = Number(pxUs.toFixed(2));   anyFreshSuccess = true; }
+            if (pxBtc) { markFresh('BTCUSDT'); result.BTCUSDT = Number(pxBtc.toFixed(2)); anyFreshSuccess = true; }
+            if (pxEur) { markFresh('EURUSD'); result.EURUSD = Number(pxEur.toFixed(5));  anyFreshSuccess = true; }
             if (anyFreshSuccess) {
               detectedSource = 'TwelveData';
               activeSources.push('TwelveData');
@@ -131,7 +144,8 @@
         }
       } catch (_) {}
     }
-
+      })(),
+      (async () => {
     // 2. BTCUSDT (Binance -> CoinGecko)
     let btcUpdated = false;
     try {
@@ -140,7 +154,7 @@
         const j = await r.json();
         const px = pickValidPrice(j?.price, 1000, 1000000);
         if (px) {
-          result.BTCUSDT = Number(px.toFixed(2));
+          markFresh('BTCUSDT'); result.BTCUSDT = Number(px.toFixed(2));
           btcUpdated = true;
           anyFreshSuccess = true;
           if (!detectedSource) detectedSource = 'Binance';
@@ -156,7 +170,7 @@
           const j = await r.json();
           const px = pickValidPrice(j?.bitcoin?.usd, 1000, 1000000);
           if (px) {
-            result.BTCUSDT = Number(px.toFixed(2));
+            markFresh('BTCUSDT'); result.BTCUSDT = Number(px.toFixed(2));
             btcUpdated = true;
             anyFreshSuccess = true;
             if (!detectedSource) detectedSource = 'CoinGecko';
@@ -165,7 +179,8 @@
         }
       } catch (_) {}
     }
-
+      })(),
+      (async () => {
     // 3. XAUUSD (GoldPrice -> Gold-API -> Yahoo GC=F)
     const goldSources = [
       {
@@ -198,7 +213,7 @@
       try {
         const px = await item.fn();
         if (px) {
-          result.XAUUSD = Number(px.toFixed(2));
+          markFresh('XAUUSD'); result.XAUUSD = Number(px.toFixed(2));
           anyFreshSuccess = true;
           if (!detectedSource) detectedSource = item.label;
           activeSources.push(item.label);
@@ -206,7 +221,8 @@
         }
       } catch (_) {}
     }
-
+      })(),
+      (async () => {
     // 4. EURUSD (Frankfurter -> Open ER-API)
     let eurUpdated = false;
     try {
@@ -215,7 +231,7 @@
         const j = await r.json();
         const px = pickValidPrice(j?.rates?.USD, 0.5, 2.5);
         if (px) {
-          result.EURUSD = Number(px.toFixed(5));
+          markFresh('EURUSD'); result.EURUSD = Number(px.toFixed(5));
           eurUpdated = true;
           anyFreshSuccess = true;
           if (!detectedSource) detectedSource = 'Frankfurter';
@@ -231,7 +247,7 @@
           const j = await r.json();
           const px = pickValidPrice(j?.rates?.USD, 0.5, 2.5);
           if (px) {
-            result.EURUSD = Number(px.toFixed(5));
+            markFresh('EURUSD'); result.EURUSD = Number(px.toFixed(5));
             eurUpdated = true;
             anyFreshSuccess = true;
             if (!detectedSource) detectedSource = 'OpenER';
@@ -240,7 +256,8 @@
         }
       } catch (_) {}
     }
-
+      })(),
+      (async () => {
     // 5. US100 (Yahoo NQ=F -> ^NDX -> Stooq)
     const ndxSources = [
       {
@@ -276,7 +293,7 @@
       try {
         const px = await item.fn();
         if (px) {
-          result.US100 = Number(px.toFixed(2));
+          markFresh('US100'); result.US100 = Number(px.toFixed(2));
           anyFreshSuccess = true;
           if (!detectedSource) detectedSource = item.label;
           activeSources.push(item.label);
@@ -284,11 +301,15 @@
         }
       } catch (_) {}
     }
+      })(),
+    ]);
 
     if (anyFreshSuccess) {
       result.fetchedAtMs = Date.now();
       result.liveUpdated = true;
-      result.isFresh = true;
+      // Segar menyeluruh hanya bila SEMUA pair baru terupdate; status per
+      // pair ada di pairFresh/pairUpdatedAtMs.
+      result.isFresh = Object.values(result.pairFresh).every(Boolean);
       const uniqueSources = Array.from(new Set(activeSources));
       result.source = uniqueSources.length > 0
         ? `${uniqueSources.slice(0, 2).join(' + ')} Live`
