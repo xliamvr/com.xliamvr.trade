@@ -4,7 +4,7 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v4.9.0';
+const CACHE_NAME = 'liamvtrade-cache-v4.9.1';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -22,7 +22,14 @@ const CORE_ASSETS = [
   './calibration-fix.js',
   './ui-picker.js',
   './cloud-sync.js',
-  './manifest.json'
+  './manifest.json',
+  './icon-192.png',
+  './icon-512.png',
+  './icon-maskable-512.png',
+  './apple-touch-icon.png',
+  './favicon-32.png',
+  './logo-liamvtrade.png',
+  './logo-keluarga-xliamvr.png'
 ];
 
 self.addEventListener('install', (event) => {
@@ -102,6 +109,8 @@ self.addEventListener('push', (event) => {
     body: data.body || '',
     tag: data.tag || 'liamvtrade-signal',
     renotify: true,
+    icon: data.icon || './icon-192.png',
+    badge: './icon-192.png',
     vibrate: [200, 100, 200],
     data: { url: data.url || './index.html' }
   };
