@@ -1,10 +1,38 @@
 /* ============================================================================
- * Liamvtrade Quant Terminal — methods.js (v3.2.0 ICT/SMC & Pola N Engine)
+ * Liamvtrade Quant Terminal — methods.js (ENGINE INTI BERSAMA v4.0.0)
+ * File ini adalah SATU-SATUNYA logika sinyal: dipakai aplikasi (HP) dan
+ * disalin IDENTIK ke worker.js (Cloudflare) di antara penanda
+ * ENGINE-CORE-START/END. Jangan ubah salinan di worker secara terpisah.
+ *
+ * SKOR BOBOT KONFLUENSI 0-10 (ambang valid 7.0):
+ *   Metode & struktur inti ............ 2.5
+ *   Sweep likuiditas .................. 1.3
+ *   MSS/CHoCH + displacement .......... 1.3  (BOS biasa 0.8)
+ *   Zona FVG/OB segar unmitigated ..... 1.1
+ *   Bias HTF (H4/H1) searah ........... 1.0  (melawan: -0.8, hanya reversal)
+ *   Premium/discount benar ............ 0.8  (tengah range 0.3)
+ *   Killzone/sesi aktif ............... 0.5
+ *   RR NET setelah spread ............. 0.5 (>=1.5) / 0.8 (>=2) / 1.0 (>=2.5)
+ *   Konfluensi metode lain searah ..... +0.4/metode, maks +0.8 (mode auto)
+ *   Penalti: entry jauh >1 ATR -0.5; zona tua >25 bar -0.4.
+ * Sinyal bagus satu metode (sweep+MSS+zona+HTF+PD) ~7.5-8.5 tanpa tumpukan
+ * bonus mustahil; sinyal lemah (tanpa sweep/HTF/killzone) tetap <7.
+ *
+ * SPREAD ESTIMASI (untuk RR net, konservatif, bukan data broker live):
+ *   XAUUSD 2.5 pip ($0.25) | EURUSD 1.0 pip | US100 2.0 poin | BTCUSDT $15.
+ * RR net = (jarak TP - spread) / (jarak SL + spread). SL tidak pernah
+ * dipersempit demi RR; SL selalu di luar struktur + buffer.
+ *
+ * GERBANG KERAS: candle tertutup saja (anti-repaint), feed terverifikasi,
+ * umur candle, news lock +-30 mnt, weekend (non-BTC), premium/discount arah
+ * (BUY hanya posisi range <=55%, SELL >=45% — toleransi 5% di sekitar EQ),
+ * entry belum terlewat & jarak entry ke harga live <=1.5 ATR, zona segar.
  * ============================================================================ */
 (function (global) {
   "use strict";
 
-  const VERSION = "3.2.0";
+  const VERSION = "4.0.0";
+  const MIN_VALID_SCORE = 7.0;
   const MIN_RR_TP1 = 1.5;
 
   const PAIR_SPECS = {
@@ -279,7 +307,8 @@
     const c = candles[idx];
     if (!c) return { valid: false, direction: null };
     const atr = Math.max(1e-9, atrSeries[idx] || c.range);
-    if (c.body >= 1.45 * atr) {
+    // Displacement: body besar DAN wick penolakan kecil (<=35% range).
+    if (c.body >= 1.45 * atr && c.body >= c.range * 0.65) {
       return { valid: true, direction: c.isBull ? "BUY" : "SELL" };
     }
     if (idx >= 2) {
@@ -426,18 +455,38 @@
     return obs;
   }
 
-  function detectStructureShifts(candles, swings) {
+  function detectStructureShifts(candles, swings, atrSeries) {
+    // BOS = break searah tren struktur sebelumnya.
+    // CHoCH = break melawan tren sebelumnya (perubahan karakter).
+    // MSS = CHoCH yang disertai displacement (body >=1.2 ATR, wick kecil).
     const events = [];
+    let trendDir = null;
     for (let i = 1; i < candles.length; i += 1) {
       const c = candles[i];
       const prev = candles[i - 1];
-      const lastHigh = swings.swingHighs.filter((h) => h.index < i).pop();
+      const atr = atrSeries && atrSeries[i] ? atrSeries[i] : c.range;
+      const isDisp = c.body >= 1.2 * atr && c.body >= c.range * 0.6;
+      const lastHigh = swings.swingHighs.filter((h) => h.index < i - 2).pop();
+      const lastLow = swings.swingLows.filter((l) => l.index < i - 2).pop();
+      let ev = null;
       if (lastHigh && c.close > lastHigh.price && prev.close <= lastHigh.price) {
-        events.push({ type: "BOS_BULL", direction: "BUY", level: lastHigh.price, index: i, ts: c.ts });
+        ev = { direction: "BUY", level: lastHigh.price };
+      } else if (lastLow && c.close < lastLow.price && prev.close >= lastLow.price) {
+        ev = { direction: "SELL", level: lastLow.price };
       }
-      const lastLow = swings.swingLows.filter((l) => l.index < i).pop();
-      if (lastLow && c.close < lastLow.price && prev.close >= lastLow.price) {
-        events.push({ type: "BOS_BEAR", direction: "SELL", level: lastLow.price, index: i, ts: c.ts });
+      if (ev) {
+        const isChoch = trendDir !== null && trendDir !== ev.direction;
+        const kind = isChoch ? (isDisp ? "MSS" : "CHoCH") : "BOS";
+        events.push({
+          type: kind + "_" + (ev.direction === "BUY" ? "BULL" : "BEAR"),
+          kind,
+          direction: ev.direction,
+          level: ev.level,
+          index: i,
+          ts: c.ts,
+          displacement: isDisp
+        });
+        trendDir = ev.direction;
       }
     }
     return events;
@@ -481,20 +530,29 @@
       const c = candles[i];
       const ny = getNyParts(c.ts);
       if (!byDate.has(ny.dateKey)) {
-        byDate.set(ny.dateKey, { high: c.high, low: c.low, ts: c.ts });
+        byDate.set(ny.dateKey, { high: c.high, low: c.low, ts: c.ts, endIndex: i });
       } else {
         const d = byDate.get(ny.dateKey);
         if (c.high > d.high) d.high = c.high;
         if (c.low < d.low) d.low = c.low;
+        d.endIndex = i;
       }
-      if (ny.nyHour >= 19) {
-        if (!asiaByDate.has(ny.dateKey)) {
-          asiaByDate.set(ny.dateKey, { high: c.high, low: c.low, ts: c.ts, endTs: c.ts });
+      // Sesi Asia 19:00-02:00 NY; jam 00-02 masuk tanggal sesi malam sebelumnya.
+      let asiaKey = null;
+      if (ny.nyHour >= 19) asiaKey = ny.dateKey;
+      else if (ny.nyHour < 2) {
+        const prev = new Date(c.ts - 86400000);
+        asiaKey = getNyParts(prev.getTime()).dateKey;
+      }
+      if (asiaKey) {
+        if (!asiaByDate.has(asiaKey)) {
+          asiaByDate.set(asiaKey, { high: c.high, low: c.low, ts: c.ts, endTs: c.ts, endIndex: i });
         } else {
-          const a = asiaByDate.get(ny.dateKey);
+          const a = asiaByDate.get(asiaKey);
           if (c.high > a.high) a.high = c.high;
           if (c.low < a.low) a.low = c.low;
           a.endTs = c.ts;
+          a.endIndex = i;
         }
       }
     }
@@ -502,17 +560,22 @@
     const dateKeys = Array.from(byDate.keys()).sort();
     if (dateKeys.length >= 2) {
       const prevDay = byDate.get(dateKeys[dateKeys.length - 2]);
-      levels.push({ kind: "PDH", side: "HIGH", price: prevDay.high, index: candles.length - 1, ts: prevDay.ts, label: `PDH ${formatPrice(pair, prevDay.high)}` });
-      levels.push({ kind: "PDL", side: "LOW", price: prevDay.low, index: candles.length - 1, ts: prevDay.ts, label: `PDL ${formatPrice(pair, prevDay.low)}` });
+      levels.push({ kind: "PDH", side: "HIGH", price: prevDay.high, index: prevDay.endIndex, ts: prevDay.ts, label: `PDH ${formatPrice(pair, prevDay.high)}` });
+      levels.push({ kind: "PDL", side: "LOW", price: prevDay.low, index: prevDay.endIndex, ts: prevDay.ts, label: `PDL ${formatPrice(pair, prevDay.low)}` });
     }
 
     const asiaKeys = Array.from(asiaByDate.keys()).sort();
     let latestAsia = null;
     if (asiaKeys.length > 0) {
-      const lastAsiaKey = asiaKeys[asiaKeys.length - 1];
+      let lastAsiaKey = asiaKeys[asiaKeys.length - 1];
+      // Bila sesi Asia terakhir masih berjalan (belum ada candle sesudahnya)
+      // dan ada sesi sebelumnya, pakai sesi sebelumnya yang sudah selesai.
+      if (asiaByDate.get(lastAsiaKey).endIndex >= candles.length - 1 && asiaKeys.length > 1) {
+        lastAsiaKey = asiaKeys[asiaKeys.length - 2];
+      }
       latestAsia = Object.assign({ dateKey: lastAsiaKey }, asiaByDate.get(lastAsiaKey));
-      levels.push({ kind: "ASIA_HIGH", side: "HIGH", price: latestAsia.high, index: candles.length - 1, ts: latestAsia.endTs, label: `Asia High ${formatPrice(pair, latestAsia.high)}` });
-      levels.push({ kind: "ASIA_LOW", side: "LOW", price: latestAsia.low, index: candles.length - 1, ts: latestAsia.endTs, label: `Asia Low ${formatPrice(pair, latestAsia.low)}` });
+      levels.push({ kind: "ASIA_HIGH", side: "HIGH", price: latestAsia.high, index: latestAsia.endIndex, ts: latestAsia.endTs, label: `Asia High ${formatPrice(pair, latestAsia.high)}` });
+      levels.push({ kind: "ASIA_LOW", side: "LOW", price: latestAsia.low, index: latestAsia.endIndex, ts: latestAsia.endTs, label: `Asia Low ${formatPrice(pair, latestAsia.low)}` });
     }
 
     return { levels, latestAsia };
@@ -582,22 +645,92 @@
     return sweeps;
   }
 
-  function computeHtfBias(h1Candles, entryCandles) {
-    const src = Array.isArray(h1Candles) && h1Candles.length >= 15 ? h1Candles : entryCandles;
-    const tfTag = Array.isArray(h1Candles) && h1Candles.length >= 15 ? "H1" : "TF";
+  function dealingRange(candles, lookback = 60) {
+    const slice = candles.slice(-lookback);
+    if (!slice.length) return null;
+    const high = Math.max.apply(null, slice.map((c) => c.high));
+    const low = Math.min.apply(null, slice.map((c) => c.low));
+    if (!(high > low)) return null;
+    return { high, low, eq: (high + low) / 2 };
+  }
+
+  function biasFromCandles(src, tfTag) {
+    if (!Array.isArray(src) || src.length < 20) return null;
     const swings = detectFractalSwings(src, 3, 3);
-    const breaks = detectStructureShifts(src, swings);
-    const lastBos = breaks.length > 0 ? breaks[breaks.length - 1] : null;
-    const recentSlice = src.slice(-50);
-    const rangeHigh = Math.max.apply(null, recentSlice.map((c) => c.high));
-    const rangeLow = Math.min.apply(null, recentSlice.map((c) => c.low));
-    const eq = (rangeHigh + rangeLow) / 2;
+    const atr = calculateAtrSeries(src, 14);
+    const breaks = detectStructureShifts(src, swings, atr);
+    let votes = 0;
+    const reasons = [];
+    // 1) Struktur HH/HL vs LH/LL dari 2 swing terakhir.
+    const sh = swings.swingHighs.slice(-2);
+    const sl = swings.swingLows.slice(-2);
+    if (sh.length === 2 && sl.length === 2) {
+      if (sh[1].price > sh[0].price && sl[1].price > sl[0].price) { votes += 2; reasons.push("HH/HL"); }
+      else if (sh[1].price < sh[0].price && sl[1].price < sl[0].price) { votes -= 2; reasons.push("LH/LL"); }
+    }
+    // 2) Break struktur terakhir yang masih segar (<=30 bar).
+    const lastBreak = breaks.length ? breaks[breaks.length - 1] : null;
+    if (lastBreak && src.length - 1 - lastBreak.index <= 30) {
+      votes += lastBreak.direction === "BUY" ? 2 : -2;
+      reasons.push(lastBreak.kind + " segar");
+    }
+    // 3) Kemiringan SMA20 (bukan 1 candle noise).
+    if (src.length >= 30) {
+      const sma = (arr) => arr.reduce((a, c) => a + c.close, 0) / arr.length;
+      const now20 = sma(src.slice(-20));
+      const prev20 = sma(src.slice(-30, -10));
+      const atrNow = atr[atr.length - 1] || 0;
+      if (atrNow > 0 && Math.abs(now20 - prev20) > atrNow * 0.15) {
+        votes += now20 > prev20 ? 1 : -1;
+        reasons.push("SMA20 miring");
+      }
+    }
+    const range = dealingRange(src, 50);
     const lastPrice = src[src.length - 1].close;
-    const zone = rangeHigh > rangeLow ? (lastPrice <= eq ? "DISCOUNT" : "PREMIUM") : "EQUILIBRIUM";
-    const direction = lastBos
-      ? lastBos.direction
-      : (src.length >= 2 && lastPrice >= src[src.length - 2].close ? "BUY" : "SELL");
-    return { direction, tfTag, rangeHigh, rangeLow, zone };
+    const zone = range ? (lastPrice <= range.eq ? "DISCOUNT" : "PREMIUM") : "EQUILIBRIUM";
+    const direction = votes >= 2 ? "BUY" : votes <= -2 ? "SELL" : null;
+    return {
+      direction,
+      votes,
+      tfTag,
+      rangeHigh: range ? range.high : lastPrice,
+      rangeLow: range ? range.low : lastPrice,
+      zone,
+      reasons
+    };
+  }
+
+  function computeHtfBias(h1Candles, entryCandles, h4Candles) {
+    // Gabungan H4 (bobot lebih) + H1; fallback TF entry hanya bila keduanya kosong.
+    const h4 = biasFromCandles(h4Candles, "H4");
+    const h1 = biasFromCandles(h1Candles, "H1");
+    const parts = [];
+    let votes = 0;
+    if (h4) { votes += h4.votes * 1.5; parts.push("H4"); }
+    if (h1) { votes += h1.votes; parts.push("H1"); }
+    if (!parts.length) {
+      const fb = biasFromCandles(entryCandles, "TF");
+      if (fb) return fb;
+      const last = entryCandles[entryCandles.length - 1];
+      const range = dealingRange(entryCandles, 50);
+      return {
+        direction: null, votes: 0, tfTag: "TF",
+        rangeHigh: range ? range.high : last.close,
+        rangeLow: range ? range.low : last.close,
+        zone: range && last.close > range.eq ? "PREMIUM" : "DISCOUNT",
+        reasons: ["data HTF kurang"]
+      };
+    }
+    const ref = h1 || h4;
+    return {
+      direction: votes >= 2 ? "BUY" : votes <= -2 ? "SELL" : null,
+      votes,
+      tfTag: parts.join("+"),
+      rangeHigh: ref.rangeHigh,
+      rangeLow: ref.rangeLow,
+      zone: ref.zone,
+      reasons: [].concat(h4 ? h4.reasons : [], h1 ? h1.reasons : [])
+    };
   }
 
   /**
@@ -605,7 +738,9 @@
    */
   function resolveSafeStopLoss(direction, entry, structuralExtreme, zoneBound, atrNow, spreadPrice, pair) {
     const spec = PAIR_SPECS[pair] || PAIR_SPECS.XAUUSD;
-    const minDist = Math.max(spec.pipSize * 4, atrNow * 0.25, spreadPrice * 1.5);
+    // Lantai jarak SL: tidak boleh di dalam spread/noise. SL hanya boleh
+    // DIPERLEBAR dari anchor struktur, tidak pernah dipersempit demi RR.
+    const minDist = Math.max(spec.pipSize * 6, atrNow * 0.35, spreadPrice * 2);
     const pad = Math.max(atrNow * 0.2, spreadPrice);
 
     if (direction === "BUY") {
@@ -634,49 +769,54 @@
   /**
    * Menyusun TP1, TP2, TP3 bertingkat yang terpisah jelas (tanpa duplikat / TP identik tanpa tanda).
    */
-  function buildTieredTargets(direction, entry, sl, liquidityLevels, fvgList, obList, fallbackHigh, fallbackLow, atrNow, pair) {
+  function buildTieredTargets(direction, entry, sl, liquidityLevels, fvgList, obList, fallbackHigh, fallbackLow, atrNow, pair, spreadPrice) {
     const riskDist = Math.abs(entry - sl);
     if (!Number.isFinite(riskDist) || riskDist <= 0) return { targets: [], isSingleTp: false, singleTpReason: "" };
+    const spread = Number.isFinite(spreadPrice) ? spreadPrice : 0;
+    // RR NET: reward dikurangi spread, risiko ditambah spread.
+    const netRr = (price) => {
+      const reward = Math.abs(price - entry) - spread;
+      const risk = riskDist + spread;
+      return reward > 0 ? Number((reward / risk).toFixed(2)) : 0;
+    };
+    const grossRr = (price) => Number((Math.abs(price - entry) / riskDist).toFixed(2));
+    const minRewardDist = MIN_RR_TP1 * (riskDist + spread) + spread;
 
     const rawCandidates = [];
     for (let i = 0; i < liquidityLevels.length; i += 1) {
       const lvl = liquidityLevels[i];
       if (!lvl || !Number.isFinite(lvl.price)) continue;
-      if (direction === "BUY" && lvl.price > entry + riskDist * MIN_RR_TP1) {
+      if (direction === "BUY" && lvl.price > entry + minRewardDist) {
         rawCandidates.push({ price: lvl.price, label: lvl.label });
-      } else if (direction === "SELL" && lvl.price < entry - riskDist * MIN_RR_TP1) {
+      } else if (direction === "SELL" && lvl.price < entry - minRewardDist) {
         rawCandidates.push({ price: lvl.price, label: lvl.label });
       }
     }
-
-    // Tambahkan zona FVG/OB lawan sebagai target likuiditas internal tambahan bila memenuhi RR
     for (let i = 0; i < fvgList.length; i += 1) {
       const f = fvgList[i];
       if (!f || f.mitigated) continue;
-      if (direction === "BUY" && f.direction === "SELL" && f.bottom > entry + riskDist * MIN_RR_TP1) {
+      if (direction === "BUY" && f.direction === "SELL" && f.bottom > entry + minRewardDist) {
         rawCandidates.push({ price: f.bottom, label: `Bearish FVG ${formatPrice(pair, f.bottom)}` });
-      } else if (direction === "SELL" && f.direction === "BUY" && f.top < entry - riskDist * MIN_RR_TP1) {
+      } else if (direction === "SELL" && f.direction === "BUY" && f.top < entry - minRewardDist) {
         rawCandidates.push({ price: f.top, label: `Bullish FVG ${formatPrice(pair, f.top)}` });
       }
     }
-
     for (let i = 0; i < obList.length; i += 1) {
       const o = obList[i];
       if (!o || o.mitigated) continue;
-      if (direction === "BUY" && o.direction === "SELL" && o.bottom > entry + riskDist * MIN_RR_TP1) {
+      if (direction === "BUY" && o.direction === "SELL" && o.bottom > entry + minRewardDist) {
         rawCandidates.push({ price: o.bottom, label: `Bearish OB ${formatPrice(pair, o.bottom)}` });
-      } else if (direction === "SELL" && o.direction === "BUY" && o.top < entry - riskDist * MIN_RR_TP1) {
+      } else if (direction === "SELL" && o.direction === "BUY" && o.top < entry - minRewardDist) {
         rawCandidates.push({ price: o.top, label: `Bullish OB ${formatPrice(pair, o.top)}` });
       }
     }
-
     if (direction === "BUY") {
-      if (Number.isFinite(fallbackHigh) && fallbackHigh > entry + riskDist * MIN_RR_TP1) {
+      if (Number.isFinite(fallbackHigh) && fallbackHigh > entry + minRewardDist) {
         rawCandidates.push({ price: fallbackHigh, label: `Swing High ${formatPrice(pair, fallbackHigh)}` });
       }
       rawCandidates.sort((a, b) => a.price - b.price);
     } else {
-      if (Number.isFinite(fallbackLow) && fallbackLow < entry - riskDist * MIN_RR_TP1) {
+      if (Number.isFinite(fallbackLow) && fallbackLow < entry - minRewardDist) {
         rawCandidates.push({ price: fallbackLow, label: `Swing Low ${formatPrice(pair, fallbackLow)}` });
       }
       rawCandidates.sort((a, b) => b.price - a.price);
@@ -686,50 +826,34 @@
     const uniqueTargets = [];
     for (let i = 0; i < rawCandidates.length; i += 1) {
       const c = rawCandidates[i];
-      const tooClose = uniqueTargets.some((u) => Math.abs(u.price - c.price) < minStep);
-      if (!tooClose) {
-        const rr = Number((Math.abs(c.price - entry) / riskDist).toFixed(2));
-        uniqueTargets.push({ price: c.price, label: c.label, rr });
-      }
+      if (uniqueTargets.some((u) => Math.abs(u.price - c.price) < minStep)) continue;
+      uniqueTargets.push({ price: c.price, label: c.label, rr: netRr(c.price), rrGross: grossRr(c.price) });
       if (uniqueTargets.length >= 3) break;
     }
 
     if (uniqueTargets.length === 0) {
       return { targets: [], isSingleTp: false, singleTpReason: "" };
     }
-
-    if (uniqueTargets.length === 1) {
-      const only = uniqueTargets[0];
-      const t2Price = direction === "BUY" ? only.price + riskDist * 0.75 : only.price - riskDist * 0.75;
-      const t3Price = direction === "BUY" ? only.price + riskDist * 1.5 : only.price - riskDist * 1.5;
+    // Hanya level nyata. Bila <3 level, TP berikutnya = TP terakhir dengan
+    // label jujur (bukan ekstensi karangan, bukan duplikat tanpa tanda).
+    const realCount = uniqueTargets.length;
+    while (uniqueTargets.length < 3) {
+      const last = uniqueTargets[uniqueTargets.length - 1];
       uniqueTargets.push({
-        price: t2Price,
-        label: `Ekstensi +0.75R di atas ${only.label}`,
-        rr: Number((Math.abs(t2Price - entry) / riskDist).toFixed(2))
-      });
-      uniqueTargets.push({
-        price: t3Price,
-        label: `Ekstensi +1.50R di atas ${only.label}`,
-        rr: Number((Math.abs(t3Price - entry) / riskDist).toFixed(2))
-      });
-      return {
-        targets: uniqueTargets,
-        isSingleTp: true,
-        singleTpReason: `Hanya 1 level likuiditas kunci terdeteksi (${only.label}); TP2/TP3 memakai proyeksi ekstensi berjarak.`
-      };
-    }
-
-    if (uniqueTargets.length === 2) {
-      const second = uniqueTargets[1];
-      const t3Price = direction === "BUY" ? second.price + riskDist * 0.8 : second.price - riskDist * 0.8;
-      uniqueTargets.push({
-        price: t3Price,
-        label: `Ekstensi +0.80R di atas ${second.label}`,
-        rr: Number((Math.abs(t3Price - entry) / riskDist).toFixed(2))
+        price: last.price,
+        label: `Tidak ada level nyata TP${uniqueTargets.length + 1} — sama dengan TP${realCount} (${last.label})`,
+        rr: last.rr,
+        rrGross: last.rrGross,
+        isPlaceholder: true
       });
     }
-
-    return { targets: uniqueTargets, isSingleTp: false, singleTpReason: "" };
+    return {
+      targets: uniqueTargets,
+      isSingleTp: realCount === 1,
+      singleTpReason: realCount === 1
+        ? `Hanya 1 level likuiditas nyata terdeteksi (${uniqueTargets[0].label}); TP2/TP3 tidak dikarang.`
+        : ""
+    };
   }
 
   function finalizeSetupWithGates(params) {
@@ -737,50 +861,109 @@
       pair, timeframe, methodKey, direction, entry, sl,
       zoneMin, zoneMax, invalidation, trigger, checklist,
       liquidityLevels, fvgList, obList, swingHigh, swingLow,
-      atrNow, htfBias, nyCtx
+      atrNow, htfBias, nyCtx, features, ctx
     } = params;
+    const f = features || {};
+    const spreadPrice = ctx && Number.isFinite(ctx.spreadPrice) ? ctx.spreadPrice : 0;
+    const livePrice = ctx && Number.isFinite(ctx.livePrice) ? ctx.livePrice : null;
 
     if (!Number.isFinite(entry) || !Number.isFinite(sl) || entry <= 0 || sl <= 0) return null;
     if (direction === "BUY" && !(sl < entry)) return null;
     if (direction === "SELL" && !(sl > entry)) return null;
 
-    // Pastikan SL tidak berada di dalam zona entry/POI
     if (Number.isFinite(zoneMin) && Number.isFinite(zoneMax)) {
-      const zLow = Math.min(zoneMin, zoneMax);
-      const zHigh = Math.max(zoneMin, zoneMax);
-      if (direction === "BUY" && sl >= zLow) return null;
-      if (direction === "SELL" && sl <= zHigh) return null;
+      const zLow0 = Math.min(zoneMin, zoneMax);
+      const zHigh0 = Math.max(zoneMin, zoneMax);
+      if (direction === "BUY" && sl >= zLow0) return null;
+      if (direction === "SELL" && sl <= zHigh0) return null;
     }
 
-    const isReversalSweep = methodKey === "sweep" || methodKey === "judas";
-    if (htfBias && htfBias.direction && htfBias.direction !== direction && !isReversalSweep) {
-      return null;
+    const isReversalSweep = methodKey === "sweep" || methodKey === "judas" || methodKey === "silver_bullet";
+    const htfAligned = Boolean(htfBias && htfBias.direction === direction);
+    const htfOpposite = Boolean(htfBias && htfBias.direction && htfBias.direction !== direction);
+    if (htfOpposite && !isReversalSweep) return null;
+
+    // GERBANG PREMIUM/DISCOUNT: BUY hanya di discount, SELL hanya di premium
+    // dealing range 60 candle tertutup; toleransi 5% di sekitar equilibrium.
+    let pdPct = null;
+    let pdPoints = 0.3;
+    if (ctx && ctx.range60) {
+      const { high, low } = ctx.range60;
+      pdPct = Math.round(((entry - low) / (high - low)) * 100);
+      if (direction === "BUY" && pdPct > 55) return null;
+      if (direction === "SELL" && pdPct < 45) return null;
+      pdPoints = (direction === "BUY" && pdPct <= 45) || (direction === "SELL" && pdPct >= 55) ? 0.8 : 0.3;
     }
 
     const tpBundle = buildTieredTargets(
       direction, entry, sl, liquidityLevels, fvgList, obList,
-      swingHigh, swingLow, atrNow, pair
+      swingHigh, swingLow, atrNow, pair, spreadPrice
     );
     const targets = tpBundle.targets;
     if (!targets.length || targets[0].rr < MIN_RR_TP1) return null;
 
+    // VALIDASI ENTRY vs HARGA LIVE: setup terlewat / invalid / terlalu jauh
+    // tidak boleh VALID. Entry limit BUY harus belum ditembus ke bawah zona,
+    // SL/TP1 belum kena, dan jarak live->entry <= 1.5 ATR.
+    let entryDistanceAtr = null;
+    if (livePrice !== null && livePrice > 0) {
+      const tp1 = targets[0].price;
+      const tol = Math.max(atrNow * 0.1, spreadPrice);
+      if (direction === "BUY") {
+        if (livePrice <= sl + tol) return null;
+        if (livePrice >= tp1 - tol) return null;
+        if (Number.isFinite(zoneMin) && livePrice < Math.min(zoneMin, zoneMax) - tol) return null;
+      } else {
+        if (livePrice >= sl - tol) return null;
+        if (livePrice <= tp1 + tol) return null;
+        if (Number.isFinite(zoneMax) && livePrice > Math.max(zoneMin, zoneMax) + tol) return null;
+      }
+      entryDistanceAtr = atrNow > 0 ? Math.abs(livePrice - entry) / atrNow : 0;
+      if (entryDistanceAtr > 1.5) return null;
+    }
+
+    // SKOR BOBOT KONFLUENSI (lihat dokumentasi header file).
+    const scoreParts = [];
+    const add = (label, pts) => { if (pts) scoreParts.push({ label, points: Number(pts.toFixed(2)) }); };
+    add("Metode & struktur inti", 2.5);
+    if (f.sweep) add("Sweep likuiditas", 1.3);
+    if (f.mss) add("MSS/CHoCH + displacement", 1.3);
+    else if (f.bos) add("BOS struktur", 0.8);
+    if (f.freshZone) add("Zona FVG/OB segar unmitigated", 1.1);
+    if (htfAligned) add(`Bias HTF ${htfBias.tfTag} searah`, 1.0);
+    if (htfOpposite) add("Melawan bias HTF (reversal)", -0.8);
+    add(pdPct === null ? "Premium/discount (range tipis)" : `Premium/discount benar (${pdPct}% range)`, pdPoints);
+    const inKillzone = Boolean(nyCtx && (nyCtx.isJudasWindow || nyCtx.isSilverBulletWindow ||
+      nyCtx.sessionName === "London Killzone" || nyCtx.sessionName === "New York AM Killzone"));
+    if (inKillzone) add(`Killzone aktif (${nyCtx.sessionName})`, 0.5);
+    const rrNet = targets[0].rr;
+    add(`RR net 1:${rrNet} setelah spread`, rrNet >= 2.5 ? 1.0 : rrNet >= 2 ? 0.8 : 0.5);
+    if (entryDistanceAtr !== null && entryDistanceAtr > 1) add("Entry jauh dari harga live (>1 ATR)", -0.5);
+    if (Number.isFinite(f.zoneAgeBars) && f.zoneAgeBars > 25) add("Zona tua (>25 bar)", -0.4);
+    const rawScore = scoreParts.reduce((a, x) => a + x.points, 0);
+    const score = Number(Math.max(0, Math.min(10, rawScore)).toFixed(1));
+
     const finalChecklist = checklist.slice();
-    if (htfBias && htfBias.direction === direction) {
+    if (htfAligned) {
       finalChecklist.push(`✔ Searah bias ${htfBias.tfTag} (${direction}, zona ${htfBias.zone})`);
     }
-    finalChecklist.push(`✔ RR ke TP1 1:${targets[0].rr} (>= 1.5) menuju ${targets[0].label}`);
+    if (pdPct !== null) {
+      finalChecklist.push(`✔ Entry di ${pdPct}% dealing range (${direction === "BUY" ? "discount" : "premium"})`);
+    }
+    finalChecklist.push(`✔ RR net ke TP1 1:${rrNet} (>= 1.5, setelah spread) menuju ${targets[0].label}`);
 
     const tp1 = targets[0].price;
     const tp2 = targets[1] ? targets[1].price : tp1;
     const tp3 = targets[2] ? targets[2].price : tp2;
-
     const zLow = Number.isFinite(zoneMin) ? zoneMin : entry - Math.abs(entry - sl) * 0.2;
     const zHigh = Number.isFinite(zoneMax) ? zoneMax : entry + Math.abs(entry - sl) * 0.2;
 
     return {
       valid: true,
+      status: "VALID",
       pair,
       tf: timeframe,
+      timeframe,
       methodKey,
       selectedMethodKey: methodKey,
       methodLabel: METHOD_LABELS[methodKey] || methodKey.toUpperCase(),
@@ -790,7 +973,8 @@
       trigger,
       invalidation,
       checklist: finalChecklist,
-      score: Math.min(10, Number((finalChecklist.length + (targets[0].rr >= 2 ? 1.5 : 1.0)).toFixed(1))),
+      score,
+      scoreParts,
       entry,
       entryFmt: formatPrice(pair, entry),
       zoneLow: Math.min(zLow, zHigh),
@@ -811,7 +995,10 @@
       tp3Fmt: formatPrice(pair, tp3),
       tp3Pips: toPips(pair, tp3 - entry),
       tp3Label: targets[2] ? targets[2].label : targets[0].label,
-      rrTp1: targets[0].rr,
+      rrTp1: rrNet,
+      rrTp1Gross: targets[0].rrGross,
+      pdPct,
+      entryDistanceAtr: entryDistanceAtr === null ? null : Number(entryDistanceAtr.toFixed(2)),
       isSingleTp: tpBundle.isSingleTp,
       singleTpReason: tpBundle.singleTpReason
     };
@@ -834,7 +1021,7 @@
         const legRange = Math.max(atrNow * 0.5, lastHigh.price - lastLow.price);
         const pbLow = lastHigh.price - legRange * 0.65;
         const pbHigh = lastHigh.price - legRange * 0.35;
-        const entry = Math.min(lastCandle.close, (pbLow + pbHigh) / 2);
+        const entry = (pbLow + pbHigh) / 2;
         const sl = resolveSafeStopLoss("BUY", entry, lastLow.price, pbLow, atrNow, spreadPrice, pair);
         candidate = {
           direction: "BUY",
@@ -854,7 +1041,7 @@
         const legRange = Math.max(atrNow * 0.5, lastHigh.price - lastLow.price);
         const pbLow = lastLow.price + legRange * 0.35;
         const pbHigh = lastLow.price + legRange * 0.65;
-        const entry = Math.max(lastCandle.close, (pbLow + pbHigh) / 2);
+        const entry = (pbLow + pbHigh) / 2;
         const sl = resolveSafeStopLoss("SELL", entry, lastHigh.price, pbHigh, atrNow, spreadPrice, pair);
         candidate = {
           direction: "SELL",
@@ -870,8 +1057,13 @@
       }
     }
     if (!candidate) return null;
+    // Recency: break struktur maks 30 bar lalu, zona pullback segar.
+    const nZone = (ctx.fvgList || []).slice().reverse().find((x) => x.direction === candidate.direction && !x.mitigated && candles.length - 1 - x.createdIndex <= 40) ||
+      (ctx.obList || []).slice().reverse().find((x) => x.direction === candidate.direction && !x.mitigated && candles.length - 1 - x.displacementIndex <= 40);
 
     return finalizeSetupWithGates({
+      features: { bos: true, freshZone: Boolean(nZone), zoneAgeBars: nZone ? candles.length - 1 - (nZone.createdIndex ?? nZone.displacementIndex) : 99 },
+      ctx,
       pair, timeframe, methodKey: "n_pattern", direction: candidate.direction,
       entry: candidate.entry, sl: candidate.sl,
       zoneMin: candidate.zoneMin, zoneMax: candidate.zoneMax,
@@ -894,7 +1086,7 @@
     if (candles.length - 1 - recentSweep.candleIndex > 14) return null;
 
     const dir = recentSweep.direction;
-    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= recentSweep.candleIndex);
+    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= recentSweep.candleIndex && (s.kind === "MSS" || s.kind === "CHoCH"));
     if (!mssAfter) return null;
 
     const fvgAfter = fvgList.slice().reverse().find((f) => f.direction === dir && !f.mitigated && f.createdIndex >= recentSweep.candleIndex);
@@ -907,6 +1099,8 @@
     const sl = resolveSafeStopLoss(dir, entry, recentSweep.extremePrice, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
 
     return finalizeSetupWithGates({
+      features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - (fvgAfter ? fvgAfter.createdIndex : obAfter.displacementIndex) },
+      ctx,
       pair, timeframe, methodKey: "sweep", direction: dir, entry, sl,
       zoneMin, zoneMax,
       invalidation: `Close di luar ekstrem sweep ${formatPrice(pair, recentSweep.extremePrice)}`,
@@ -927,13 +1121,15 @@
 
   function detectJudasSwingSetup(ctx) {
     const { candles, latestAsia, nyCtx, shifts, fvgList, obList, liquidityLevels, spreadPrice, atrNow, pair, timeframe, htfBias } = ctx;
+    if (!nyCtx.isJudasWindow) return null; // tidak bocor di luar jendela Judas
     if (!latestAsia || !(latestAsia.high > latestAsia.low)) return null;
 
     let judasSweep = null;
     for (let i = 0; i < candles.length; i += 1) {
       const p = getNyParts(candles[i].ts);
       const inJudas = (p.nyHour >= 2 && p.nyHour < 5) || (p.nyHour >= 7 && p.nyHour < 9);
-      if (!inJudas && !nyCtx.isJudasWindow) continue;
+      if (!inJudas) continue;
+      if (i <= latestAsia.endIndex) continue; // sweep harus sesudah range Asia selesai
       if (candles[i].high > latestAsia.high && candles[i].close <= latestAsia.high) {
         judasSweep = { side: "HIGH", direction: "SELL", level: latestAsia.high, extreme: candles[i].high, index: i };
       } else if (candles[i].low < latestAsia.low && candles[i].close >= latestAsia.low) {
@@ -941,9 +1137,10 @@
       }
     }
     if (!judasSweep) return null;
+    if (candles.length - 1 - judasSweep.index > 24) return null; // recency
 
     const dir = judasSweep.direction;
-    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= judasSweep.index);
+    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= judasSweep.index && (s.kind === "MSS" || s.kind === "CHoCH"));
     if (!mssAfter) return null;
 
     const retestZone =
@@ -957,6 +1154,8 @@
     const sl = resolveSafeStopLoss(dir, entry, judasSweep.extreme, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
 
     return finalizeSetupWithGates({
+      features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - (retestZone.createdIndex ?? retestZone.displacementIndex) },
+      ctx,
       pair, timeframe, methodKey: "judas", direction: dir, entry, sl,
       zoneMin, zoneMax,
       invalidation: `Tembus ekstrem Judas ${formatPrice(pair, judasSweep.extreme)}`,
@@ -972,16 +1171,35 @@
   }
 
   function detectSmcObSetup(ctx) {
-    const { obList, shifts, fvgList, liquidityLevels, spreadPrice, atrNow, pair, timeframe, htfBias, nyCtx } = ctx;
-    if (!htfBias || !htfBias.direction) return null;
-    const dir = htfBias.direction;
-
-    const validBos = shifts.slice().reverse().find((s) => s.direction === dir);
-    if (!validBos) return null;
-
-    const validOb = obList.slice().reverse().find(
-      (o) => o.direction === dir && !o.mitigated && o.hasFvgOverlap && o.fvg && !o.fvg.mitigated
+    const { candles, obList, shifts, sweeps, fvgList, liquidityLevels, spreadPrice, atrNow, pair, timeframe, htfBias, nyCtx } = ctx;
+    // Arah: bias HTF; bila netral, arah break struktur segar terakhir.
+    let dir = htfBias && htfBias.direction ? htfBias.direction : null;
+    if (!dir) {
+      const lastShift = shifts.slice().reverse().find((x) => candles.length - 1 - x.index <= 30);
+      if (!lastShift) return null;
+      dir = lastShift.direction;
+    }
+    // OB valid: displacement (sudah syarat detektor) + FVG overlap unmitigated
+    // + BOS/MSS searah SESUDAH displacement (terkait, maks 12 bar)
+    // + (sweep searah sebelum displacement maks 24 bar ATAU MSS terkait)
+    // + segar (displacement maks 40 bar lalu).
+    const candidates = obList.slice().reverse().filter(
+      (o) => o.direction === dir && !o.mitigated && o.hasFvgOverlap && o.fvg && !o.fvg.mitigated &&
+        candles.length - 1 - o.displacementIndex <= 40
     );
+    let validOb = null;
+    let relatedShift = null;
+    let relatedSweep = null;
+    for (const o of candidates) {
+      const shift = shifts.find((x) => x.direction === dir && x.index >= o.displacementIndex && x.index <= o.displacementIndex + 12);
+      if (!shift) continue;
+      const sweep = sweeps.slice().reverse().find(
+        (sw) => sw.direction === dir && sw.candleIndex <= o.displacementIndex && o.displacementIndex - sw.candleIndex <= 24
+      );
+      if (!sweep && shift.kind !== "MSS") continue;
+      validOb = o; relatedShift = shift; relatedSweep = sweep || null;
+      break;
+    }
     if (!validOb) return null;
 
     const overlapTop = Math.min(validOb.top, validOb.fvg.top);
@@ -992,12 +1210,20 @@
     const sl = resolveSafeStopLoss(dir, entry, dir === "BUY" ? validOb.bottom : validOb.top, dir === "BUY" ? zoneMin : zoneMax, atrNow, spreadPrice, pair);
 
     return finalizeSetupWithGates({
+      features: {
+        sweep: Boolean(relatedSweep),
+        mss: relatedShift.kind === "MSS",
+        bos: relatedShift.kind !== "MSS",
+        freshZone: true,
+        zoneAgeBars: candles.length - 1 - validOb.displacementIndex
+      },
+      ctx,
       pair, timeframe, methodKey: "smc_ob", direction: dir, entry, sl,
       zoneMin, zoneMax,
       invalidation: `Close melewati wick OB ${formatPrice(pair, dir === "BUY" ? validOb.bottom : validOb.top)}`,
       trigger: `SMC_OB_FVG_OVERLAP @ ${formatPrice(pair, entry)}`,
       checklist: [
-        `✔ Bias HTF ${htfBias.tfTag} ${dir} & BOS di ${formatPrice(pair, validBos.level)}`,
+        `✔ OB displacement + ${relatedShift.kind} terkait di ${formatPrice(pair, relatedShift.level)}${relatedSweep ? ` + sweep ${relatedSweep.side} sebelumnya` : ""}`,
         `✔ OB ${formatPrice(pair, validOb.bottom)}–${formatPrice(pair, validOb.top)} overlap FVG unmitigated`
       ],
       liquidityLevels, fvgList, obList,
@@ -1008,16 +1234,16 @@
 
   function detectSilverBulletSetup(ctx) {
     const { candles, nyCtx, sweeps, shifts, fvgList, obList, liquidityLevels, spreadPrice, atrNow, pair, timeframe, htfBias } = ctx;
+    if (!nyCtx.isSilverBulletWindow) return null; // tidak bocor di luar jendela
     const recentSweep = sweeps.slice().reverse().find((sw) => candles.length - 1 - sw.candleIndex <= 22);
     if (!recentSweep) return null;
 
     const dir = recentSweep.direction;
-    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= recentSweep.candleIndex);
+    const mssAfter = shifts.find((s) => s.direction === dir && s.index >= recentSweep.candleIndex && (s.kind === "MSS" || s.kind === "CHoCH"));
     if (!mssAfter) return null;
 
     const windowFvg = fvgList.slice().reverse().find((f) => {
       if (f.direction !== dir || f.mitigated || f.createdIndex < mssAfter.index) return false;
-      if (!nyCtx.isSilverBulletWindow) return true;
       const p = getNyParts(f.ts);
       return p.nyHour === 3 || p.nyHour === 10 || p.nyHour === 14;
     });
@@ -1035,14 +1261,14 @@
     );
 
     return finalizeSetupWithGates({
+      features: { sweep: true, mss: mssAfter.kind === "MSS", bos: mssAfter.kind !== "MSS", freshZone: true, zoneAgeBars: candles.length - 1 - windowFvg.createdIndex },
+      ctx,
       pair, timeframe, methodKey: "silver_bullet", direction: dir, entry: windowFvg.ce, sl,
       zoneMin: windowFvg.bottom, zoneMax: windowFvg.top,
       invalidation: `Tembus balik candle pertama FVG di ${formatPrice(pair, sl)}`,
       trigger: `SILVER_BULLET_${nyCtx.silverBulletWindow || "ACTIVE"}`,
       checklist: [
-        nyCtx.isSilverBulletWindow
-          ? `✔ Jendela Silver Bullet aktif (${nyCtx.silverBulletWindow})`
-          : "✔ Struktur FVG pasca-sweep & MSS tervalidasi",
+        `✔ Jendela Silver Bullet aktif (${nyCtx.silverBulletWindow})`,
         `✔ Sweep ${recentSweep.side} + MSS & FVG (${formatPrice(pair, windowFvg.bottom)}–${formatPrice(pair, windowFvg.top)})`
       ],
       liquidityLevels, fvgList, obList,
@@ -1083,14 +1309,16 @@
       `✔ Leg impuls ${dir} (${formatPrice(pair, legLow)}–${formatPrice(pair, legHigh)}) setelah MSS`,
       `✔ Zona Fib OTE 0.62–0.79 (${formatPrice(pair, zoneMin)}–${formatPrice(pair, zoneMax)}), entry 0.705 (${formatPrice(pair, entry0705)})`
     ];
-    if (
-      fvgList.some((f) => !f.mitigated && f.top >= zoneMin && f.bottom <= zoneMax) ||
-      obList.some((o) => !o.mitigated && o.top >= zoneMin && o.bottom <= zoneMax)
-    ) {
-      checklist.push("✔ Bonus konfluensi FVG/OB di dalam zona OTE");
+    const otePdArray =
+      fvgList.some((f) => f.direction === dir && !f.mitigated && f.top >= zoneMin && f.bottom <= zoneMax && candles.length - 1 - f.createdIndex <= 40) ||
+      obList.some((o) => o.direction === dir && !o.mitigated && o.top >= zoneMin && o.bottom <= zoneMax && candles.length - 1 - o.displacementIndex <= 40);
+    if (otePdArray) {
+      checklist.push(`✔ PD array ${dir} (FVG/OB searah) di dalam zona OTE`);
     }
 
     return finalizeSetupWithGates({
+      features: { bos: true, freshZone: otePdArray, zoneAgeBars: candles.length - 1 - Math.max(lastHigh.index, lastLow.index) },
+      ctx,
       pair, timeframe, methodKey: "ote", direction: dir, entry: entry0705, sl,
       zoneMin, zoneMax,
       invalidation: `Tembus titik 0 leg impuls di ${formatPrice(pair, sl)}`,
@@ -1101,30 +1329,85 @@
     });
   }
 
+  function closedCandlesOnly(candles, candleMs, nowMs) {
+    // Anti-repaint: hanya candle yang periodenya sudah selesai.
+    return candles.filter((c) => c.ts > 0 && c.ts + candleMs <= nowMs);
+  }
+
+  function blockedResult(pair, timeframe, methodKey, status, reasonCode, reason) {
+    return {
+      valid: false,
+      status,
+      reasonCode,
+      reason,
+      reasonText: reason,
+      pair,
+      tf: timeframe,
+      timeframe,
+      methodKey,
+      methodLabel: METHOD_LABELS[methodKey] || methodKey,
+      score: 0
+    };
+  }
+
   function buildSignalSetup(input) {
     const opts = input || {};
     const pair = normalizePair(opts.pair);
     const timeframe = normalizeTf(opts.timeframe || opts.tf);
     const requestedMethod = normalizeMethod(opts.method || opts.methodKey || "auto");
     const nowMs = Number.isFinite(Number(opts.nowMs)) ? Number(opts.nowMs) : Date.now();
-
     const spec = PAIR_SPECS[pair];
     const tfInfo = TF_SPECS[timeframe];
     const nyCtx = getNySessionContext(nowMs);
-    const candles = normalizeCandleArray(opts.candles || []);
-    const h1Candles = normalizeCandleArray(opts.h1Candles || []);
 
-    if (candles.length < 15) {
-      return {
-        valid: false,
-        status: "NO_SETUP",
-        reason: `Data candle ${pair} ${timeframe} belum mencukupi (${candles.length}/15 candle).`,
-        pair,
-        tf: timeframe,
-        methodKey: requestedMethod,
-        methodLabel: METHOD_LABELS[requestedMethod] || requestedMethod
-      };
+    // GERBANG DATA: feed, weekend, news lock, umur update.
+    if (opts.feedVerifiedLive === false) {
+      return blockedResult(pair, timeframe, requestedMethod, "NO_TRADE", "UNVERIFIED_PRICE_FEED",
+        "Feed harga live belum terverifikasi — sinyal dikunci NO_TRADE.");
     }
+    if (nyCtx.isWeekend && pair !== "BTCUSDT") {
+      return blockedResult(pair, timeframe, requestedMethod, "NO_TRADE", "WEEKEND_CLOSED",
+        `Market ${pair} tutup akhir pekan — tidak ada sinyal.`);
+    }
+    const maxDataAgeMs = Number.isFinite(Number(opts.maxDataAgeMs)) ? Number(opts.maxDataAgeMs) : 120000;
+    if (Number.isFinite(Number(opts.lastUpdateTs)) && Number(opts.lastUpdateTs) > 0 &&
+        nowMs - Number(opts.lastUpdateTs) > maxDataAgeMs) {
+      return blockedResult(pair, timeframe, requestedMethod, "NO_TRADE", "STALE_FEED",
+        `Update harga terakhir ${Math.round((nowMs - Number(opts.lastUpdateTs)) / 1000)} dtk lalu (batas ${Math.round(maxDataAgeMs / 1000)} dtk) — data basi.`);
+    }
+    const newsWindowMs = (Number.isFinite(Number(opts.newsLockWindowMin)) ? Number(opts.newsLockWindowMin) : 30) * 60000;
+    const events = Array.isArray(opts.highImpactEvents) ? opts.highImpactEvents : [];
+    for (const evt of events) {
+      const ts = Number(evt && (evt.timestampMs || evt.ts));
+      if (!Number.isFinite(ts) || ts <= 0) continue;
+      const affected = Array.isArray(evt.affectedPairs) ? evt.affectedPairs.map((x) => String(x).toUpperCase()) : [];
+      if (affected.length && !affected.includes(pair)) continue;
+      if (Math.abs(nowMs - ts) <= newsWindowMs) {
+        return blockedResult(pair, timeframe, requestedMethod, "NO_TRADE", "NEWS_LOCK",
+          `News lock: ${evt.title || "event high-impact"} dalam ±${Math.round(newsWindowMs / 60000)} menit — sinyal diblokir.`);
+      }
+    }
+
+    const rawCandles = normalizeCandleArray(opts.candles || []);
+    const candles = closedCandlesOnly(rawCandles, tfInfo.candleMs, nowMs);
+    const h1Candles = closedCandlesOnly(normalizeCandleArray(opts.h1Candles || []), TF_SPECS.H1.candleMs, nowMs);
+    const h4Candles = closedCandlesOnly(normalizeCandleArray(opts.h4Candles || []), TF_SPECS.H4.candleMs, nowMs);
+
+    if (candles.length < 30) {
+      return blockedResult(pair, timeframe, requestedMethod, "NO_SETUP", "INSUFFICIENT_CANDLES",
+        `Data candle tertutup ${pair} ${timeframe} belum mencukupi (${candles.length}/30 candle).`);
+    }
+    // Umur candle tertutup terakhir: tidak boleh lebih tua dari 2x TF (+15 mnt toleransi fetch).
+    const lastClosed = candles[candles.length - 1];
+    const candleAgeMs = nowMs - (lastClosed.ts + tfInfo.candleMs);
+    if (candleAgeMs > tfInfo.candleMs * 2 + 15 * 60000) {
+      return blockedResult(pair, timeframe, requestedMethod, "NO_TRADE", "STALE_CANDLES",
+        `Candle tertutup terakhir ${pair} ${timeframe} berumur ${Math.round(candleAgeMs / 60000)} menit — data basi, sinyal diblokir.`);
+    }
+
+    const livePrice = Number.isFinite(Number(opts.livePrice)) && Number(opts.livePrice) > 0
+      ? Number(opts.livePrice)
+      : lastClosed.close;
 
     const atrSeries = calculateAtrSeries(candles, 14);
     const rawAtr = atrSeries[atrSeries.length - 1] || spec.baseAtrM15 * tfInfo.atrMult;
@@ -1132,18 +1415,19 @@
     const spreadPrice = spec.defaultSpreadPips * spec.pipSize;
 
     const swings = detectFractalSwings(candles, 3, 3);
-    const shifts = detectStructureShifts(candles, swings);
+    const shifts = detectStructureShifts(candles, swings, atrSeries);
     const fvgList = detectFVGs(candles, atrSeries, 0.25);
     const obList = detectOrderBlocks(candles, atrSeries, fvgList);
     const liqInfo = extractLiquidityLevels(candles, swings, pair);
     const sweeps = detectSweeps(candles, liqInfo.levels);
-    const htfBias = computeHtfBias(h1Candles, candles);
+    const htfBias = computeHtfBias(h1Candles, candles, h4Candles);
 
     const ctx = {
-      pair, timeframe, candles, atrNow, spreadPrice,
+      pair, timeframe, candles, atrNow, spreadPrice, livePrice, nowMs,
       swings, shifts, fvgList, obList,
       liquidityLevels: liqInfo.levels, latestAsia: liqInfo.latestAsia,
-      sweeps, htfBias, nyCtx
+      sweeps, htfBias, nyCtx,
+      range60: dealingRange(candles, 60)
     };
 
     const detectors = {
@@ -1155,62 +1439,52 @@
       ote: function () { return detectFibOteSetup(ctx); }
     };
 
-    const keysToRun = requestedMethod === "auto"
-      ? Object.keys(detectors)
-      : [requestedMethod];
-
+    const keysToRun = requestedMethod === "auto" ? Object.keys(detectors) : [requestedMethod];
     const validSetups = [];
-    for (let i = 0; i < keysToRun.length; i += 1) {
-      const k = keysToRun[i];
+    for (const k of keysToRun) {
       if (!detectors[k]) continue;
       const setup = detectors[k]();
       if (setup && setup.valid) validSetups.push(setup);
     }
 
     if (!validSetups.length) {
-      return {
-        valid: false,
-        status: "NO_SETUP",
-        reason: `Belum ada setup ${METHOD_LABELS[requestedMethod]} yang memenuhi validasi struktur & RR >= 1:${MIN_RR_TP1} pada ${pair} ${timeframe}.`,
-        pair,
-        tf: timeframe,
-        methodKey: requestedMethod,
-        methodLabel: METHOD_LABELS[requestedMethod] || requestedMethod,
-        htfBias,
-        swingHigh: swings.swingHighs.length ? swings.swingHighs[swings.swingHighs.length - 1].price : null,
-        swingLow: swings.swingLows.length ? swings.swingLows[swings.swingLows.length - 1].price : null
-      };
+      const res = blockedResult(pair, timeframe, requestedMethod, "NO_SETUP", "NO_SETUP",
+        `Belum ada setup ${METHOD_LABELS[requestedMethod]} yang memenuhi gerbang struktur, premium/discount, entry live & RR net >= 1:${MIN_RR_TP1} pada ${pair} ${timeframe}.`);
+      res.htfBias = htfBias;
+      res.swingHigh = swings.swingHighs.length ? swings.swingHighs[swings.swingHighs.length - 1].price : null;
+      res.swingLow = swings.swingLows.length ? swings.swingLows[swings.swingLows.length - 1].price : null;
+      return res;
     }
 
-    const dirs = new Set(validSetups.map((s) => s.direction));
+    const dirs = new Set(validSetups.map((x) => x.direction));
     if (dirs.size > 1) {
-      return {
-        valid: false,
-        status: "NO_SETUP",
-        reason: `Konfluensi bentrok (BUY vs SELL terdeteksi bersamaan pada ${pair} ${timeframe}) — dikunci NO_SETUP demi aturan 1 arah.`,
-        pair,
-        tf: timeframe,
-        methodKey: requestedMethod,
-        methodLabel: METHOD_LABELS[requestedMethod] || requestedMethod
-      };
+      return blockedResult(pair, timeframe, requestedMethod, "NO_SETUP", "CONFLICTING_DIRECTIONS",
+        `Konfluensi bentrok (BUY vs SELL terdeteksi bersamaan pada ${pair} ${timeframe}) — dikunci NO_SETUP demi aturan 1 arah.`);
     }
 
     validSetups.sort((a, b) => b.score - a.score);
     const chosen = Object.assign({}, validSetups[0]);
     chosen.status = "VALID";
     chosen.expiresAt = nowMs + tfInfo.expiryMin * 60 * 1000;
+    chosen.engineVersion = VERSION;
+    chosen.minValidScore = MIN_VALID_SCORE;
 
+    if (requestedMethod === "auto" && validSetups.length >= 2) {
+      // Konfluensi metode lain searah (termasuk Pola N): +0.4/metode, maks +0.8.
+      const bonus = Math.min(0.8, 0.4 * (validSetups.length - 1));
+      chosen.score = Number(Math.min(10, chosen.score + bonus).toFixed(1));
+      chosen.scoreParts = (chosen.scoreParts || []).concat([
+        { label: `Konfluensi ${validSetups.length} metode searah`, points: bonus }
+      ]);
+      chosen.checklist = chosen.checklist.concat([
+        `✔ Konfluensi ${validSetups.length} metode searah (${validSetups.map((x) => x.selectedMethodKey.toUpperCase()).join(" + ")})`
+      ]);
+    }
     if (requestedMethod === "auto") {
-      if (validSetups.length >= 2) {
-        chosen.score = Math.min(10, Number((chosen.score + 0.8).toFixed(1)));
-        chosen.checklist = chosen.checklist.concat([
-          `✔ Konfluensi ${validSetups.length} metode searah (${validSetups.map((s) => s.selectedMethodKey.toUpperCase()).join(" + ")})`
-        ]);
-      }
       chosen.methodKey = "auto";
       chosen.methodLabel = `AUTO → ${chosen.selectedMethodKey.toUpperCase()}`;
     }
-
+    chosen.meetsMinScore = chosen.score >= MIN_VALID_SCORE;
     return chosen;
   }
 
@@ -1236,6 +1510,8 @@
     extractLiquidityLevels,
     detectSweeps,
     computeHtfBias,
+    dealingRange,
+    MIN_VALID_SCORE,
     buildSignalSetup
   };
 
