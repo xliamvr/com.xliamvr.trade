@@ -4796,8 +4796,13 @@
         if (el) el.textContent = labels[k];
       });
     }
+    const multiCfg = multiChartConfig();
     document.querySelectorAll('[data-multi-mode]').forEach((btn) => {
-      const active = Number(btn.getAttribute('data-multi-mode')) === multiChartConfig().mode;
+      const active = Number(btn.getAttribute('data-multi-mode')) === multiCfg.mode;
+      btn.classList.toggle('bg-sky-700', active);
+    });
+    document.querySelectorAll('[data-multi-density]').forEach((btn) => {
+      const active = btn.getAttribute('data-multi-density') === multiCfg.density;
       btn.classList.toggle('bg-sky-700', active);
     });
     renderTfFavorites();
@@ -4842,6 +4847,7 @@
     try { cfg = JSON.parse(localStorage.getItem(MULTI_KEY) || 'null'); } catch (_) {}
     const defaults = {
       mode: 1,
+      density: 'clean',
       panels: [
         { pair: 'XAUUSD', tf: 'M15' }, { pair: 'XAUUSD', tf: 'H1' },
         { pair: 'BTCUSDT', tf: 'M15' }, { pair: 'EURUSD', tf: 'M15' }
@@ -4849,6 +4855,7 @@
     };
     if (!cfg || typeof cfg !== 'object') return defaults;
     cfg.mode = [1, 2, 4].includes(cfg.mode) ? cfg.mode : 1;
+    cfg.density = cfg.density === 'full' ? 'full' : 'clean';
     if (!Array.isArray(cfg.panels)) cfg.panels = defaults.panels;
     while (cfg.panels.length < 4) cfg.panels.push(defaults.panels[cfg.panels.length]);
     cfg.panels = cfg.panels.slice(0, 4).map((pn, i) => ({
@@ -4869,6 +4876,16 @@
     renderMultiChart();
     syncLiamChartToolbar();
     showToast(cfg.mode === 1 ? 'Chart utama 1 panel.' : `Multi-chart ${cfg.mode} panel. Ketuk panel untuk fokus.`, 'info');
+  }
+  function setLiamMultiChartDensity(density) {
+    const cfg = multiChartConfig();
+    cfg.density = density === 'full' ? 'full' : 'clean';
+    saveMultiChartConfig(cfg);
+    renderMultiChart();
+    syncLiamChartToolbar();
+    showToast(cfg.density === 'clean'
+      ? 'Panel multi-chart bersih: candle + EMA cepat saja.'
+      : 'Panel multi-chart lengkap: label SMC/struktur ditampilkan.', 'info');
   }
   function updateMultiPanel(index, field, value) {
     const cfg = multiChartConfig();
@@ -4934,7 +4951,8 @@
         if (seq !== multiChartSeq) return;
         const spec = getPairSpecSafe(pn.pair);
         global.LiamChart.render(canvas, bundle.candles || [], {
-          mini: true, hideDrawings: true, pair: pn.pair, timeframe: pn.tf,
+          mini: true, miniDensity: cfg.density, hideDrawings: true,
+          pair: pn.pair, timeframe: pn.tf,
           decimals: spec.decimals, pipSize: spec.pipSize, appTheme: state.theme,
           livePrice: getCalibratedPrice(pn.pair),
           dataSource: chartDataSourceLabel(pn.pair, bundle),
@@ -5863,6 +5881,7 @@
     applyLiamChartParams,
     resetLiamChartParams,
     setLiamMultiChartMode,
+    setLiamMultiChartDensity,
     updateMultiPanel,
     focusMultiPanel,
     selectChartTf,
