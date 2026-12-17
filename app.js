@@ -3660,39 +3660,95 @@
     showToast(`Chart difokuskan ke interval ${intervalCode}m`, 'info');
   }
 
+  const CHART_INTERVAL_TO_TF = { '5': 'M5', '15': 'M15', '60': 'H1', '240': 'H4' };
+  let liamChartSeq = 0;
+
+  async function renderLiamChart(pair, interval = '15') {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const tf = CHART_INTERVAL_TO_TF[String(interval)] || 'M15';
+    const seq = ++liamChartSeq;
+    const spec = getPairSpecSafe(pair);
+    let candles = [];
+    try {
+      if (global.LiamCandles && typeof global.LiamCandles.fetchCandles === 'function') {
+        const bundle = await global.LiamCandles.fetchCandles(pair, tf, {
+          apiKey: state.config.tdApiKey || undefined,
+          limit: 150
+        });
+        candles = Array.isArray(bundle) ? bundle : (bundle.candles || []);
+      }
+    } catch (_) {
+      candles = [];
+    }
+    if (seq !== liamChartSeq) return;
+    const sig = currentSignalObj && !currentSignalObj.isNoSetup &&
+      currentSignalObj.pair === pair
+      ? {
+          direction: currentSignalObj.direction,
+          entry: Number(currentSignalObj.entryFmt),
+          sl: Number(currentSignalObj.slFmt),
+          tp1: Number(currentSignalObj.tp1Fmt),
+          tp2: Number(currentSignalObj.tp2Fmt)
+        }
+      : null;
+    global.LiamChart.render(canvas, candles, {
+      pair, timeframe: tf, decimals: spec.decimals, signal: sig
+    });
+  }
+
+  // Alias nama lama agar pemanggil lain tidak rusak.
   function renderTradingViewChart(pair, interval = '15') {
-    const wrapper = document.getElementById('tv-chart-wrapper');
-    if (!wrapper) return;
+    return renderLiamChart(pair, interval);
+  }
 
-    const symbol = TV_SYMBOL_MAP[pair] || 'OANDA:XAUUSD';
-    const isDark = state.theme === 'dark';
+  function resetLiamChartView() {
+    const canvas = document.getElementById('liam-chart');
+    if (canvas && global.LiamChart) global.LiamChart.resetView(canvas);
+  }
 
-    const widgetConfig = {
-      autosize: true,
-      symbol,
-      interval: String(interval),
-      timezone: 'Asia/Jakarta',
-      theme: isDark ? 'dark' : 'light',
-      style: '1',
-      locale: 'id',
-      enable_publishing: false,
-      allow_symbol_change: true,
-      hide_side_toolbar: false,
-      calendar: false,
-      support_host: 'https://www.tradingview.com'
-    };
+  function downloadChartPng() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const a = document.createElement('a');
+    a.href = global.LiamChart.toPNG(canvas);
+    a.download = `liamvtrade-${state.chart.pair || 'XAUUSD'}-chart.png`;
+    a.click();
+    showToast('Gambar chart diunduh.', 'success');
+  }
 
-    wrapper.innerHTML = '';
-    const iframe = document.createElement('iframe');
-    iframe.style.width = '100%';
-    iframe.style.height = '100%';
-    iframe.style.border = '0';
-    iframe.setAttribute('allowfullscreen', 'true');
-
-    const encodedConfig = encodeURIComponent(JSON.stringify(widgetConfig));
-    iframe.src = `https://s.tradingview.com/widgetembed/?frameElementId=tv_liam_chart&symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&hidesidetoolbar=0&symboledit=1&saveimage=1&toolbarbg=${isDark ? '0f172a' : 'f1f5f9'}&theme=${isDark ? 'dark' : 'light'}&style=1&timezone=Asia%2FJakarta&locale=id#${encodedConfig}`;
-
-    wrapper.appendChild(iframe);
+  function sendChartToTelegram() {
+    const canvas = document.getElementById('liam-chart');
+    const token = (state.config.tgToken || '').trim();
+    const chatId = (state.config.tgChatId || '').trim();
+    if (!token || !chatId) {
+      showToast('Token/Chat ID Telegram belum diisi di tab Profil.', 'warn');
+      return;
+    }
+    if (!canvas) return;
+    const pair = state.chart.pair || 'XAUUSD';
+    const price = getCalibratedPrice(pair);
+    canvas.toBlob(async (blob) => {
+      if (!blob) {
+        showToast('Gagal membuat gambar chart.', 'warn');
+        return;
+      }
+      const form = new FormData();
+      form.append('chat_id', chatId);
+      form.append('photo', blob, `liamvtrade-${pair}.png`);
+      form.append('caption',
+        `LIAMVTRADE ${pair} ${state.signal.timeframe || 'M15'}` +
+        (Number.isFinite(price) ? ` @ ${formatPriceSafe(pair, price)}` : ''));
+      try {
+        const res = await fetch(`https://api.telegram.org/bot${token}/sendPhoto`, {
+          method: 'POST', body: form
+        });
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        showToast('Chart terkirim ke Telegram.', 'success');
+      } catch (err) {
+        showToast(`Gagal kirim chart ke Telegram (${err.message}).`, 'warn');
+      }
+    }, 'image/png');
   }
 
   function scanChartStructure(showFeedback = true) {
@@ -4321,6 +4377,10 @@
     exportJournalCsv,
     changeChartPair,
     focusChartTimeframe,
+    renderLiamChart,
+    resetLiamChartView,
+    downloadChartPng,
+    sendChartToTelegram,
     scanChartStructure,
     runStrategyLabAudit,
     saveOwnerBroadcast,
