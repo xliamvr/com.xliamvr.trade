@@ -3,7 +3,7 @@ const DEFAULT_CONFIG = {
   pairs: ["XAUUSD", "US100", "EURUSD", "BTCUSDT"],
   timeframes: ["M5", "M15", "H1", "H4"],
   methods: ["auto"],
-  minScore: 4,
+  minScore: 7,
   lot: 0.02
 };
 
@@ -19,8 +19,8 @@ const PAIR_SPECS = {
     defaultSpreadPips: 2.5
   },
   US100: {
-    source: "twelvedata",
-    apiSymbol: "NDX",
+    source: "yahoo",
+    apiSymbol: "%5ENDX",
     label: "US100",
     decimals: 2,
     pipSize: 1.0,
@@ -29,7 +29,7 @@ const PAIR_SPECS = {
     defaultSpreadPips: 2.0
   },
   BTCUSDT: {
-    source: "binance",
+    source: "coinbase",
     apiSymbol: "BTCUSDT",
     label: "BTCUSDT",
     decimals: 2,
@@ -340,41 +340,71 @@ async function fetchCandlesRateSafe(spec, tfInfo, env, limit, rateState) {
 }
 
 async function fetchCandles(spec, tfInfo, env, limit = 100) {
-  if (spec.source === "binance") {
+  if (spec.source === "coinbase") {
+    const gran = { "5m": 300, "15m": 900, "1h": 3600, "4h": 3600 }[tfInfo.bn] || 900;
     const res = await fetch(
-      `https://data-api.binance.vision/api/v3/klines?symbol=${spec.apiSymbol}&interval=${tfInfo.bn}&limit=${limit}`,
-      {
-        headers: {
-          "Accept": "application/json",
-          "User-Agent": "Liamvtrade-Quant-Worker/4.1"
-        }
-      }
+      `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=${gran}`,
+      { headers: { "Accept": "application/json", "User-Agent": "Liamvtrade-Quant-Worker/4.2" } }
     );
-    if (!res.ok) throw new Error(`Binance HTTP ${res.status}`);
+    if (!res.ok) throw new Error(`Coinbase HTTP ${res.status}`);
     const data = await res.json();
-    if (!Array.isArray(data)) throw new Error(data.msg || "Respons Binance tidak valid");
-    return normalizeCandleArray(data);
+    if (!Array.isArray(data)) throw new Error("Respons Coinbase tidak valid");
+    let candles = data.slice().reverse().map((c) => ({
+      ts: c[0] * 1000, open: c[3], high: c[2], low: c[1], close: c[4]
+    }));
+    if (tfInfo.bn === "4h") candles = aggregateCandles(candles, 4);
+    return normalizeCandleArray(candles.slice(-limit));
+  }
+
+  if (spec.source === "yahoo") {
+    const interval = { "5min": "5m", "15min": "15m", "1h": "60m", "4h": "60m" }[tfInfo.td] || "15m";
+    const res = await fetch(
+      `https://query1.finance.yahoo.com/v8/finance/chart/${spec.apiSymbol}?interval=${interval}&range=1mo`,
+      { headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" } }
+    );
+    if (!res.ok) throw new Error(`Yahoo HTTP ${res.status}`);
+    const data = await res.json();
+    const result = data && data.chart && data.chart.result && data.chart.result[0];
+    if (!result || !Array.isArray(result.timestamp)) throw new Error("Respons Yahoo tidak valid");
+    const q = result.indicators.quote[0];
+    let candles = result.timestamp.map((t, i) => ({
+      ts: t * 1000, open: q.open[i], high: q.high[i], low: q.low[i], close: q.close[i]
+    })).filter((c) => [c.open, c.high, c.low, c.close].every(Number.isFinite));
+    if (tfInfo.td === "4h") candles = aggregateCandles(candles, 4);
+    return normalizeCandleArray(candles.slice(-limit));
   }
 
   const res = await fetch(
-    `https://api.twelvedata.com/time_series?symbol=${spec.apiSymbol}&interval=${tfInfo.td}&outputsize=${limit}&timezone=UTC&apikey=${env.TWELVEDATA_API_KEY}`
+    `https://api.twelvedata.com/time_series?symbol=${spec.apiSymbol}&interval=${tfInfo.td}&outputsize=${limit}&timezone=UTC&apikey=${env.TWELVEDATA_API_KEY || ""}`
   );
   if (!res.ok) throw new Error(`TwelveData HTTP ${res.status}`);
   const data = await res.json();
   if (data.status === "error") throw new Error(data.message || "TwelveData API error");
   if (!Array.isArray(data.values)) return [];
-
   const formatted = data.values.slice().reverse().map((c) => {
     const parsedTs = Date.parse(String(c.datetime || "").replace(" ", "T") + "Z");
     return {
       ts: Number.isFinite(parsedTs) ? parsedTs : Date.now(),
-      open: parseFloat(c.open),
-      high: parseFloat(c.high),
-      low: parseFloat(c.low),
-      close: parseFloat(c.close)
+      open: parseFloat(c.open), high: parseFloat(c.high),
+      low: parseFloat(c.low), close: parseFloat(c.close)
     };
   });
   return normalizeCandleArray(formatted);
+}
+
+function aggregateCandles(candles, factor) {
+  const out = [];
+  for (let i = 0; i + factor <= candles.length; i += factor) {
+    const chunk = candles.slice(i, i + factor);
+    out.push({
+      ts: chunk[0].ts,
+      open: chunk[0].open,
+      high: Math.max(...chunk.map((c) => c.high)),
+      low: Math.min(...chunk.map((c) => c.low)),
+      close: chunk[chunk.length - 1].close
+    });
+  }
+  return out;
 }
 
 // ============================================================================
