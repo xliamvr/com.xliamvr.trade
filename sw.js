@@ -4,7 +4,7 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v3.4.1';
+const CACHE_NAME = 'liamvtrade-cache-v3.4.2';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -98,8 +98,6 @@ self.addEventListener('push', (event) => {
   const title = data.title || 'LiamvTrade Sinyal';
   const options = {
     body: data.body || '',
-    icon: './manifest.json',
-    badge: './manifest.json',
     tag: data.tag || 'liamvtrade-signal',
     renotify: true,
     vibrate: [200, 100, 200],
