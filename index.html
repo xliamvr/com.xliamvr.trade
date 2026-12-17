@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
   <title>Liamvtrade Quant Terminal v3.2 — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=3.6.1" />
+  <link rel="manifest" href="./manifest.json?v=3.7.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=3.6.1" />
+  <link rel="stylesheet" href="./style.css?v=3.7.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -1447,6 +1447,24 @@
           </button>
         </div>
 
+        <div id="liam-chart-toolbar" class="flex flex-wrap gap-1.5">
+          <button type="button" data-chart-tool="cursor" onclick="setLiamChartTool('cursor')" class="min-h-[38px] px-2.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold tap-spring">🖱️ Kursor</button>
+          <button type="button" data-chart-tool="trend" onclick="setLiamChartTool('trend')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">📈 Garis Tren</button>
+          <button type="button" data-chart-tool="hline" onclick="setLiamChartTool('hline')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">➖ Horizontal</button>
+          <button type="button" data-chart-tool="rect" onclick="setLiamChartTool('rect')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">▭ Kotak/Zona</button>
+          <button type="button" data-chart-tool="fib" onclick="setLiamChartTool('fib')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Fibonacci</button>
+          <button type="button" data-chart-tool="text" onclick="setLiamChartTool('text')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">T Teks</button>
+          <button type="button" onclick="deleteLiamChartDrawing()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-amber-300 text-[11px] font-extrabold tap-spring">Hapus Terpilih</button>
+          <button type="button" onclick="clearLiamChartDrawings()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-rose-300 text-[11px] font-extrabold tap-spring">Hapus Semua</button>
+          <button type="button" onclick="openTradingViewCompare()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-sky-300 text-[11px] font-extrabold tap-spring">TV ↗</button>
+        </div>
+        <div id="liam-chart-indicators" class="flex flex-wrap gap-1.5">
+          <button type="button" data-chart-ind="ema20" onclick="toggleLiamChartIndicator('ema20')" class="min-h-[34px] px-2.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold tap-spring">EMA 20</button>
+          <button type="button" data-chart-ind="ema50" onclick="toggleLiamChartIndicator('ema50')" class="min-h-[34px] px-2.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold tap-spring">EMA 50</button>
+          <button type="button" data-chart-ind="vwap" onclick="toggleLiamChartIndicator('vwap')" class="min-h-[34px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">VWAP</button>
+          <button type="button" data-chart-ind="rsi" onclick="toggleLiamChartIndicator('rsi')" class="min-h-[34px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">RSI 14</button>
+        </div>
+
         <div id="tv-chart-wrapper" class="w-full rounded-2xl overflow-hidden border border-slate-800 bg-[#f7f7f5]">
           <canvas id="liam-chart" class="w-full block" style="height:min(72vh,760px)"></canvas>
         </div>
@@ -2164,19 +2182,19 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=3.6.1"></script>
-  <script src="./candles-adapter.js?v=3.6.1"></script>
-  <script src="./npattern.js?v=3.6.1"></script>
-  <script src="./methods.js?v=3.6.1"></script>
-  <script src="./npattern-bridge.js?v=3.6.1"></script>
-  <script src="./news.js?v=3.6.1"></script>
-  <script src="./price-feed.js?v=3.6.1"></script>
-  <script src="./chart.js?v=3.6.1"></script>
-  <script src="./app.js?v=3.6.1"></script>
-  <script src="./intelligence-upgrade.js?v=3.6.1"></script>
-  <script src="./calibration-fix.js?v=3.6.1"></script>
-  <script src="./ui-picker.js?v=3.6.1"></script>
-  <script src="./cloud-sync.js?v=3.6.1"></script>
+  <script src="./candles.js?v=3.7.0"></script>
+  <script src="./candles-adapter.js?v=3.7.0"></script>
+  <script src="./npattern.js?v=3.7.0"></script>
+  <script src="./methods.js?v=3.7.0"></script>
+  <script src="./npattern-bridge.js?v=3.7.0"></script>
+  <script src="./news.js?v=3.7.0"></script>
+  <script src="./price-feed.js?v=3.7.0"></script>
+  <script src="./chart.js?v=3.7.0"></script>
+  <script src="./app.js?v=3.7.0"></script>
+  <script src="./intelligence-upgrade.js?v=3.7.0"></script>
+  <script src="./calibration-fix.js?v=3.7.0"></script>
+  <script src="./ui-picker.js?v=3.7.0"></script>
+  <script src="./cloud-sync.js?v=3.7.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2312,7 +2330,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=3.6.1', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=3.7.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
