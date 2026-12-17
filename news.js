@@ -164,12 +164,7 @@
     }
   }
 
-  function mapRawLiveEventToInstitutionalCard(raw, prices) {
-    const px = resolveEffectivePrices(prices);
-    const xau = px.XAUUSD;
-    const us100 = px.US100;
-    const eur = px.EURUSD;
-    const btc = px.BTCUSDT;
+  function mapRawLiveEventToInstitutionalCard(raw) {
 
     const ccy = String(raw.country || 'USD').toUpperCase();
     const title = String(raw.title || 'Macro Economic Data');
@@ -198,138 +193,50 @@
       primaryPair = 'BTCUSDT';
     }
 
-    const isBuy =
-      tLow.includes('cpi') ||
-      tLow.includes('pce') ||
-      tLow.includes('nfp') ||
-      tLow.includes('non-farm') ||
-      tLow.includes('jobless') ||
-      tLow.includes('unemployment') ||
-      primaryPair === 'US100' ||
-      primaryPair === 'BTCUSDT';
-
-    const direction = isBuy ? 'BUY' : 'SELL';
     const forecastStr = sanitizeActualForecast(raw.forecast, '-');
     const prevStr = sanitizeActualForecast(raw.previous, '-');
-    const actualDisplay = sanitizeActualForecast(raw.actual, 'Live Kalender');
+    const actualDisplay = sanitizeActualForecast(raw.actual, 'Menunggu Rilis');
     const actualNum = extractNumericActualForecast(raw.actual);
     const forecastNum = extractNumericActualForecast(raw.forecast);
 
-    let poiPreNews;
-    let poiPostNews;
-    let tradePlan;
+    // Arah HANYA dari actual vs forecast numerik yang sama-sama ada dan
+    // arah ekonominya jelas. Kata kunci judul tidak pernah menentukan arah.
+    const inverseIndicator =
+      tLow.includes('jobless') ||
+      tLow.includes('unemployment') ||
+      tLow.includes('continuing claims');
+    const knownIndicator =
+      inverseIndicator ||
+      /cpi|pce|ppi|inflation|nfp|non-farm|nonfarm|payroll|employment change|pmi|ism|retail sales|gdp|consumer confidence|durable goods|housing starts|building permits|industrial production|trade balance/.test(tLow);
 
-    if (primaryPair === 'EURUSD') {
-      poiPreNews = {
-        label: isBuy ? 'Zona Pre-News (Discount FVG EURUSD)' : 'Zona Pre-News (Judas High EURUSD)',
-        range: isBuy
-          ? `${(eur - 0.0025).toFixed(5)} – ${(eur - 0.0015).toFixed(5)}`
-          : `${(eur + 0.0018).toFixed(5)} – ${(eur + 0.0026).toFixed(5)}`,
-        note: isBuy ? 'Bullish FVG M15 sesi London' : 'Bearish Order Block M15 di atas sesi Asia'
-      };
-      poiPostNews = {
-        label: isBuy ? 'Zona Post-News (Premium BSL)' : 'Zona Post-News (Discount Target)',
-        range: isBuy
-          ? `${(eur + 0.0024).toFixed(5)} – ${(eur + 0.0036).toFixed(5)}`
-          : `${(eur - 0.0034).toFixed(5)} – ${(eur - 0.0022).toFixed(5)}`,
-        note: isBuy ? 'Previous Day High Liquidity' : 'Liquidity pool Previous Session Low'
-      };
-      tradePlan = isBuy
-        ? {
-            pair: 'EURUSD',
-            direction: 'BUY',
-            entry: (eur - 0.0019).toFixed(5),
-            sl: (eur - 0.0038).toFixed(5),
-            tp1: (eur + 0.0012).toFixed(5),
-            tp2: (eur + 0.0032).toFixed(5)
-          }
-        : {
-            pair: 'EURUSD',
-            direction: 'SELL',
-            entry: (eur + 0.0021).toFixed(5),
-            sl: (eur + 0.0042).toFixed(5),
-            tp1: (eur - 0.0012).toFixed(5),
-            tp2: (eur - 0.0030).toFixed(5)
-          };
-    } else if (primaryPair === 'US100') {
-      poiPreNews = {
-        label: 'Zona Pre-News (Discount Demand US100)',
-        range: `${(us100 - 95).toFixed(2)} – ${(us100 - 52).toFixed(2)}`,
-        note: 'Bullish Order Block M15 sesi New York Open'
-      };
-      poiPostNews = {
-        label: 'Zona Post-News (Expansion BSL Target)',
-        range: `${(us100 + 115).toFixed(2)} – ${(us100 + 170).toFixed(2)}`,
-        note: 'Buy-Side Liquidity di atas Previous Day High'
-      };
-      tradePlan = {
-        pair: 'US100',
-        direction: 'BUY',
-        entry: (us100 - 68).toFixed(2),
-        sl: (us100 - 135).toFixed(2),
-        tp1: (us100 + 45).toFixed(2),
-        tp2: (us100 + 140).toFixed(2)
-      };
-    } else if (primaryPair === 'BTCUSDT') {
-      poiPreNews = {
-        label: 'Zona Pre-News (Accumulation OB BTC)',
-        range: `${(btc - 850).toFixed(2)} – ${(btc - 420).toFixed(2)}`,
-        note: 'Discount FVG H1 menjelang rilis data'
-      };
-      poiPostNews = {
-        label: 'Zona Post-News (Breakout EQH Target)',
-        range: `${(btc + 1150).toFixed(2)} – ${(btc + 1720).toFixed(2)}`,
-        note: 'Equal Highs H4 Liquidity Pool'
-      };
-      tradePlan = {
-        pair: 'BTCUSDT',
-        direction: 'BUY',
-        entry: (btc - 580).toFixed(2),
-        sl: (btc - 1350).toFixed(2),
-        tp1: (btc + 550).toFixed(2),
-        tp2: (btc + 1450).toFixed(2)
-      };
-    } else {
-      poiPreNews = isBuy
-        ? {
-            label: 'Zona Pre-News (SSL Sweep Discount)',
-            range: `${(xau - 10.5).toFixed(2)} – ${(xau - 5.8).toFixed(2)}`,
-            note: 'Bullish Order Block M15 di bawah London Low'
-          }
-        : {
-            label: 'Zona Pre-News (Liquidity Raid Sell)',
-            range: `${(xau + 6.5).toFixed(2)} – ${(xau + 11.2).toFixed(2)}`,
-            note: 'Premium Bearish FVG H1 + Asia/London High Sweep'
-          };
-      poiPostNews = isBuy
-        ? {
-            label: 'Zona Post-News (BSL Expansion)',
-            range: `${(xau + 9.5).toFixed(2)} – ${(xau + 15.0).toFixed(2)}`,
-            note: 'Target likuiditas atas sesi New York'
-          }
-        : {
-            label: 'Zona Post-News (Displacement Continuation)',
-            range: `${(xau - 14.5).toFixed(2)} – ${(xau - 9.2).toFixed(2)}`,
-            note: 'Target Demand H1 / Sell-Side Liquidity (SSL) Pool'
-          };
-      tradePlan = isBuy
-        ? {
-            pair: 'XAUUSD',
-            direction: 'BUY',
-            entry: (xau - 7.5).toFixed(2),
-            sl: (xau - 15.0).toFixed(2),
-            tp1: (xau + 3.0).toFixed(2),
-            tp2: (xau + 12.5).toFixed(2)
-          }
-        : {
-            pair: 'XAUUSD',
-            direction: 'SELL',
-            entry: (xau + 7.8).toFixed(2),
-            sl: (xau + 15.2).toFixed(2),
-            tp1: (xau - 2.5).toFixed(2),
-            tp2: (xau - 11.5).toFixed(2)
-          };
+    let direction = 'WAIT';
+    let verdictConfidence = 'Menunggu rilis data';
+    if (actualNum !== null && forecastNum !== null && actualNum !== forecastNum && knownIndicator) {
+      // currencyStronger: mata uang event menguat dari data ini.
+      // Indikator terbalik (jobless/unemployment naik = mata uang melemah).
+      const aboveForecast = actualNum > forecastNum;
+      const currencyStronger = inverseIndicator ? !aboveForecast : aboveForecast;
+      if (ccy === 'USD' && (primaryPair === 'XAUUSD' || primaryPair === 'EURUSD')) {
+        // USD kuat menekan XAU & EUR; USD lemah mengangkatnya.
+        direction = currencyStronger ? 'SELL' : 'BUY';
+      } else if (ccy === 'EUR' && primaryPair === 'EURUSD') {
+        direction = currencyStronger ? 'BUY' : 'SELL';
+      }
+      // USD untuk US100/BTC dan mata uang lain: netral, tetap WAIT.
+      verdictConfidence = direction === 'WAIT'
+        ? 'Data sudah rilis — arah pair ini netral/tidak jelas'
+        : 'Berdasarkan actual vs forecast — bukan sinyal entry';
+    } else if (actualNum !== null && forecastNum !== null) {
+      verdictConfidence = actualNum === forecastNum
+        ? 'Actual sesuai forecast — tidak ada kejutan arah'
+        : 'Data sudah rilis — arah ekonominya tidak cukup jelas';
     }
+
+    // POI tidak dikarang dari offset harga tetap.
+    const poiNote = 'Zona dihitung dari struktur candle asli di tab Chart/Sinyal, bukan offset tetap';
+    const poiPreNews = { label: 'Zona Pre-News', range: '--', note: poiNote };
+    const poiPostNews = { label: 'Zona Post-News', range: '--', note: poiNote };
+    const tradePlan = null;
 
     const slug = `${resolvedWib.dateStr}-${ccy}-${title}`
       .toLowerCase()
@@ -353,8 +260,8 @@
       forecastNum,
       verdictDirection: direction,
       verdictPair: primaryPair,
-      verdictConfidence: impact === 'high' ? '85% Live High-Impact Catalyst' : '78% Live Session Catalyst',
-      verdictSummary: `Jadwal Kalender Live (${ccy}): ${title}. Konsensus Forecast: ${forecastStr} vs Previous: ${prevStr}. Waspadai sapuan likuiditas 5–15 menit di sekitar rilis data sebelum konfirmasi arah.`,
+      verdictConfidence,
+      verdictSummary: `Jadwal Kalender Live (${ccy}): ${title}. Forecast: ${forecastStr} | Previous: ${prevStr} | Actual: ${actualDisplay}. Arah hanya ditampilkan bila actual dan forecast numerik sama-sama tersedia; entry tetap menunggu konfirmasi struktur candle asli.`,
       fundamentalReasoning: `Data makro ${ccy} (${title}) dipantau langsung pelaku pasar institusional untuk mengukur tekanan inflasi, ketenagakerjaan, dan ekspektasi suku bunga bank sentral.`,
       poiPreNews,
       poiPostNews,
@@ -363,456 +270,10 @@
     };
   }
 
-  function buildFallbackStaticEvents(prices) {
-    const d = getWibTodayStrings();
-    const px = resolveEffectivePrices(prices);
-    const xau = px.XAUUSD;
-    const us100 = px.US100;
-    const eur = px.EURUSD;
-    const btc = px.BTCUSDT;
-
-    return [
-      {
-        id: 'evt-us-pmi-today',
-        dateStr: d.today,
-        timeWib: '21:45 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US S&P Global Services & Manufacturing PMI (Flash)',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD', 'BTCUSDT'],
-        primaryPair: 'XAUUSD',
-        forecast: '55.2',
-        previous: '55.0',
-        actual: 'Menunggu Rilis',
-        actualNum: null,
-        forecastNum: 55.2,
-        verdictDirection: 'SELL',
-        verdictPair: 'XAUUSD',
-        verdictConfidence: '86% Bearish Gold Bias',
-        verdictSummary:
-          'Konsensus pasar memproyeksikan ekspansi sektor jasa AS tetap kuat di 55.2 (di atas ambang ekspansi 50.0). Jika data Aktual ≥ 55.2, indeks DXY dan Yield US10Y berpotensi melonjak sehingga memicu distribusi jual pada XAUUSD.',
-        fundamentalReasoning:
-          'Sektor jasa menyumbang lebih dari 70% Produk Domestik Bruto (PDB) Amerika Serikat. Ketahanan sektor jasa menandakan daya beli domestik masih panas, sehingga membatasi ruang The Fed untuk memangkas suku bunga secara agresif.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Liquidity Raid Sell)',
-          range: `${(xau + 6.5).toFixed(2)} – ${(xau + 11.2).toFixed(2)}`,
-          note: 'Premium Bearish FVG H1 + Asia/London High Sweep'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Displacement Continuation)',
-          range: `${(xau - 14.5).toFixed(2)} – ${(xau - 9.2).toFixed(2)}`,
-          note: 'Target Demand H1 / Sell-Side Liquidity (SSL) Pool'
-        },
-        tradePlan: {
-          pair: 'XAUUSD',
-          direction: 'SELL',
-          entry: (xau + 7.8).toFixed(2),
-          sl: (xau + 15.2).toFixed(2),
-          tp1: (xau - 2.5).toFixed(2),
-          tp2: (xau - 11.5).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-eur-ifo-today',
-        dateStr: d.today,
-        timeWib: '16:00 WIB',
-        currency: 'EUR',
-        impact: 'medium',
-        title: 'German Ifo Business Climate & Expectations Index',
-        affectedPairs: ['EURUSD'],
-        primaryPair: 'EURUSD',
-        forecast: '86.1',
-        previous: '86.5',
-        actual: 'Menunggu Rilis',
-        actualNum: null,
-        forecastNum: 86.1,
-        verdictDirection: 'SELL',
-        verdictPair: 'EURUSD',
-        verdictConfidence: '79% Bearish EUR Bias',
-        verdictSummary:
-          'Ekspektasi iklim bisnis Jerman diperkirakan turun ke 86.1. Tekanan sektor industri Eropa cenderung memicu manipulasi naik (Judas Swing) di sesi London sebelum penurunan lanjutan pada EURUSD.',
-        fundamentalReasoning:
-          'Jerman merupakan ekonomi terbesar Zona Euro. Pelemahan survei manajer bisnis Ifo memperkuat ekspektasi pelonggaran kebijakan moneter lanjutan oleh Bank Sentral Eropa (ECB).',
-        poiPreNews: {
-          label: 'Zona Pre-News (Judas High EURUSD)',
-          range: `${(eur + 0.0018).toFixed(5)} – ${(eur + 0.0026).toFixed(5)}`,
-          note: 'Bearish Order Block M15 di atas sesi Asia'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Discount Target)',
-          range: `${(eur - 0.0034).toFixed(5)} – ${(eur - 0.0022).toFixed(5)}`,
-          note: 'Liquidity pool Previous Session Low'
-        },
-        tradePlan: {
-          pair: 'EURUSD',
-          direction: 'SELL',
-          entry: (eur + 0.0021).toFixed(5),
-          sl: (eur + 0.0042).toFixed(5),
-          tp1: (eur - 0.0012).toFixed(5),
-          tp2: (eur - 0.0030).toFixed(5)
-        }
-      },
-      {
-        id: 'evt-us-cb-confidence',
-        dateStr: d.day1,
-        timeWib: '22:00 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US CB Consumer Confidence & New Home Sales',
-        affectedPairs: ['US100', 'XAUUSD', 'BTCUSDT'],
-        primaryPair: 'US100',
-        forecast: '111.8',
-        previous: '108.7',
-        actual: 'Terjadwal',
-        actualNum: null,
-        forecastNum: 111.8,
-        verdictDirection: 'BUY',
-        verdictPair: 'US100',
-        verdictConfidence: '84% Bullish Nasdaq Bias',
-        verdictSummary:
-          'Optimisme konsumen AS diproyeksikan naik dari 108.7 ke 111.8. Sentimen konsumsi rumah tangga yang solid mendorong aliran dana institusional masuk ke indeks teknologi US100 (Nasdaq).',
-        fundamentalReasoning:
-          'Kenaikan kepercayaan konsumen tanpa lonjakan ekspektasi inflasi mendukung skenario soft-landing ekonomi AS yang sangat positif bagi saham pertumbuhan (Big Tech) dan aset risiko.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Discount Demand US100)',
-          range: `${(us100 - 95).toFixed(2)} – ${(us100 - 52).toFixed(2)}`,
-          note: 'Bullish Order Block M15 sesi New York Open'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Expansion BSL Target)',
-          range: `${(us100 + 115).toFixed(2)} – ${(us100 + 170).toFixed(2)}`,
-          note: 'Buy-Side Liquidity di atas Previous Day High'
-        },
-        tradePlan: {
-          pair: 'US100',
-          direction: 'BUY',
-          entry: (us100 - 68).toFixed(2),
-          sl: (us100 - 135).toFixed(2),
-          tp1: (us100 + 45).toFixed(2),
-          tp2: (us100 + 140).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-fomc-minutes',
-        dateStr: d.day2,
-        timeWib: '02:00 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'FOMC Meeting Minutes (Risalah Kebijakan The Fed)',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD', 'BTCUSDT'],
-        primaryPair: 'XAUUSD',
-        forecast: 'Hawkish Hold',
-        previous: 'Data-Dependent',
-        actual: 'Terjadwal',
-        actualNum: null,
-        forecastNum: null,
-        verdictDirection: 'SELL',
-        verdictPair: 'XAUUSD',
-        verdictConfidence: '87% High-Volatility Setup',
-        verdictSummary:
-          'Risalah FOMC cenderung memicu sapuan dua arah (whipsaw) pada 5 menit awal. Bias utama condong ke penguatan DXY jika risalah menegaskan kehati-hatian pemangkasan suku bunga.',
-        fundamentalReasoning:
-          'Pelaku pasar membedah seberapa banyak anggota komite FOMC yang menilai risiko inflasi jasa masih lengket. Nada hawkish menjaga imbal hasil Treasury 10Y tetap tinggi dan menekan emas.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Upper Liquidity Sweep)',
-          range: `${(xau + 9.0).toFixed(2)} – ${(xau + 14.5).toFixed(2)}`,
-          note: 'Premium FVG H1 di atas Equal Highs'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (HTF FVG Mitigation)',
-          range: `${(xau - 18.0).toFixed(2)} – ${(xau - 12.0).toFixed(2)}`,
-          note: 'Zona keseimbangan H4 pasca-risalah'
-        },
-        tradePlan: {
-          pair: 'XAUUSD',
-          direction: 'SELL',
-          entry: (xau + 11.2).toFixed(2),
-          sl: (xau + 19.5).toFixed(2),
-          tp1: (xau - 3.5).toFixed(2),
-          tp2: (xau - 15.0).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-jobless-claims',
-        dateStr: d.day3,
-        timeWib: '20:30 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US Initial Jobless Claims & Core Durable Goods Orders',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD'],
-        primaryPair: 'XAUUSD',
-        forecast: '224K',
-        previous: '217K',
-        actual: 'Terjadwal',
-        actualNum: null,
-        forecastNum: 224,
-        verdictDirection: 'BUY',
-        verdictPair: 'XAUUSD',
-        verdictConfidence: '81% Bullish Reversal Play',
-        verdictSummary:
-          'Klaim pengangguran mingguan diproyeksikan naik tipis dari 217K ke 224K. Jika rilis Aktual menembus > 225K, pelemahan DXY berpotensi memicu pantulan kuat XAUUSD dari zona Discount.',
-        fundamentalReasoning:
-          'Klaim pengangguran awal merupakan indikator tercepat (high-frequency) untuk mendeteksi pendinginan pasar tenaga kerja AS yang menjadi acuan utama kebijakan suku bunga The Fed.',
-        poiPreNews: {
-          label: 'Zona Pre-News (SSL Sweep Discount)',
-          range: `${(xau - 10.5).toFixed(2)} – ${(xau - 5.8).toFixed(2)}`,
-          note: 'Bullish Order Block M15 di bawah London Low'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (BSL Expansion)',
-          range: `${(xau + 9.5).toFixed(2)} – ${(xau + 15.0).toFixed(2)}`,
-          note: 'Target likuiditas atas sesi New York'
-        },
-        tradePlan: {
-          pair: 'XAUUSD',
-          direction: 'BUY',
-          entry: (xau - 7.5).toFixed(2),
-          sl: (xau - 15.0).toFixed(2),
-          tp1: (xau + 3.0).toFixed(2),
-          tp2: (xau + 12.5).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-core-pce',
-        dateStr: d.day4,
-        timeWib: '20:30 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US Core PCE Price Index m/m & Personal Spending',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD', 'BTCUSDT'],
-        primaryPair: 'BTCUSDT',
-        forecast: '0.2%',
-        previous: '0.3%',
-        actual: 'Terjadwal',
-        actualNum: null,
-        forecastNum: 0.2,
-        verdictDirection: 'BUY',
-        verdictPair: 'BTCUSDT',
-        verdictConfidence: '85% Risk-On Liquidity Surge',
-        verdictSummary:
-          'Core PCE merupakan tolok ukur inflasi favorit The Fed. Proyeksi melandai ke 0.2% membuka peluang arus masuk likuiditas besar ke aset kripto (BTCUSDT) dan indeks saham AS.',
-        fundamentalReasoning:
-          'Penurunan tekanan inflasi inti meredam kekhawatiran suku bunga tinggi berkepanjangan, menekan imbal hasil obligasi riil AS dan mendorong rotasi modal ke aset beta tinggi.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Accumulation OB BTC)',
-          range: `${(btc - 850).toFixed(2)} – ${(btc - 420).toFixed(2)}`,
-          note: 'Discount FVG H1 menjelang rilis PCE'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Breakout EQH Target)',
-          range: `${(btc + 1150).toFixed(2)} – ${(btc + 1720).toFixed(2)}`,
-          note: 'Equal Highs H4 Liquidity Pool'
-        },
-        tradePlan: {
-          pair: 'BTCUSDT',
-          direction: 'BUY',
-          entry: (btc - 580).toFixed(2),
-          sl: (btc - 1350).toFixed(2),
-          tp1: (btc + 550).toFixed(2),
-          tp2: (btc + 1450).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-eur-cpi-flash',
-        dateStr: d.day6,
-        timeWib: '17:00 WIB',
-        currency: 'EUR',
-        impact: 'high',
-        title: 'Eurozone Core CPI Flash Estimate y/y',
-        affectedPairs: ['EURUSD'],
-        primaryPair: 'EURUSD',
-        forecast: '2.7%',
-        previous: '2.7%',
-        actual: 'Bulan Ini',
-        actualNum: null,
-        forecastNum: 2.7,
-        verdictDirection: 'BUY',
-        verdictPair: 'EURUSD',
-        verdictConfidence: '80% Bullish EUR Reclaim',
-        verdictSummary:
-          'Inflasi inti Zona Euro diperkirakan tertahan di 2.7% (masih di atas target 2.0% ECB). Jika rilis Aktual ≥ 2.7%, EURUSD berpotensi melakukan sapuan low lalu reli menuju sesi NY.',
-        fundamentalReasoning:
-          'Inflasi sektor jasa Eropa yang masih bertahan di atas target memaksa ECB menjaga suku bunga lebih bertahap, menopang nilai tukar Euro terhadap Dolar AS.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Discount FVG EURUSD)',
-          range: `${(eur - 0.0025).toFixed(5)} – ${(eur - 0.0015).toFixed(5)}`,
-          note: 'Bullish FVG M15 sesi London'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Premium BSL)',
-          range: `${(eur + 0.0024).toFixed(5)} – ${(eur + 0.0036).toFixed(5)}`,
-          note: 'Previous Day High Liquidity'
-        },
-        tradePlan: {
-          pair: 'EURUSD',
-          direction: 'BUY',
-          entry: (eur - 0.0019).toFixed(5),
-          sl: (eur - 0.0038).toFixed(5),
-          tp1: (eur + 0.0012).toFixed(5),
-          tp2: (eur + 0.0032).toFixed(5)
-        }
-      },
-      {
-        id: 'evt-us-ism-mfg',
-        dateStr: d.day8,
-        timeWib: '22:00 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US ISM Manufacturing PMI & Prices Paid',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD'],
-        primaryPair: 'US100',
-        forecast: '47.6',
-        previous: '46.5',
-        actual: 'Bulan Ini',
-        actualNum: null,
-        forecastNum: 47.6,
-        verdictDirection: 'BUY',
-        verdictPair: 'US100',
-        verdictConfidence: '82% Bullish Recovery',
-        verdictSummary:
-          'Perbaikan bertahap ISM Manufaktur dari 46.5 menuju 47.6 tanpa lonjakan komponen harga (Prices Paid) mendukung ekspansi indeks US100 pada jam pertama New York.',
-        fundamentalReasoning:
-          'ISM Manufacturing merupakan survei paling diawasi institusi Wall Street setiap awal bulan untuk membaca siklus ekspansi maupun kontraksi korporasi AS.',
-        poiPreNews: {
-          label: 'Zona Pre-News (NY Open Demand)',
-          range: `${(us100 - 110).toFixed(2)} – ${(us100 - 65).toFixed(2)}`,
-          note: 'Bullish Order Block H1'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (HTF Swing Target)',
-          range: `${(us100 + 130).toFixed(2)} – ${(us100 + 195).toFixed(2)}`,
-          note: 'Weekly Buy-Side Liquidity'
-        },
-        tradePlan: {
-          pair: 'US100',
-          direction: 'BUY',
-          entry: (us100 - 82).toFixed(2),
-          sl: (us100 - 165).toFixed(2),
-          tp1: (us100 + 60).toFixed(2),
-          tp2: (us100 + 165).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-nfp-monthly',
-        dateStr: d.day10,
-        timeWib: '20:30 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US Non-Farm Payrolls (NFP) & Unemployment Rate',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD', 'BTCUSDT'],
-        primaryPair: 'XAUUSD',
-        forecast: '185K',
-        previous: '227K',
-        actual: 'Bulan Ini',
-        actualNum: null,
-        forecastNum: 185,
-        verdictDirection: 'BUY',
-        verdictPair: 'XAUUSD',
-        verdictConfidence: '89% Major Macro Catalyst',
-        verdictSummary:
-          'Pertumbuhan lapangan kerja AS diproyeksikan melandai dari 227K ke 185K. Pendinginan tenaga kerja menjadi katalis utama pelemahan DXY dan reli besar XAUUSD pasca-sapuan awal.',
-        fundamentalReasoning:
-          'Mandat ganda The Fed sangat sensitif terhadap tingkat pengangguran dan NFP. Penambahan tenaga kerja di bawah 185K memperkuat ekspektasi pelonggaran likuiditas dolar.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Stop-Hunt Demand Gold)',
-          range: `${(xau - 12.0).toFixed(2)} – ${(xau - 6.8).toFixed(2)}`,
-          note: 'Bullish OB H1 di bawah Asia/London Low'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Major BSL Target)',
-          range: `${(xau + 16.5).toFixed(2)} – ${(xau + 25.0).toFixed(2)}`,
-          note: 'Weekly High Liquidity Pool'
-        },
-        tradePlan: {
-          pair: 'XAUUSD',
-          direction: 'BUY',
-          entry: (xau - 8.8).toFixed(2),
-          sl: (xau - 17.5).toFixed(2),
-          tp1: (xau + 5.5).toFixed(2),
-          tp2: (xau + 21.0).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-cpi-monthly',
-        dateStr: d.day14,
-        timeWib: '20:30 WIB',
-        currency: 'USD',
-        impact: 'high',
-        title: 'US Consumer Price Index (CPI) y/y & Core CPI m/m',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD', 'BTCUSDT'],
-        primaryPair: 'XAUUSD',
-        forecast: '2.6%',
-        previous: '2.7%',
-        actual: 'Bulan Ini',
-        actualNum: null,
-        forecastNum: 2.6,
-        verdictDirection: 'BUY',
-        verdictPair: 'XAUUSD',
-        verdictConfidence: '88% Tier-1 Inflation Play',
-        verdictSummary:
-          'Inflasi tahunan AS diproyeksikan turun dari 2.7% ke 2.6%. Data CPI di bawah ekspektasi secara historis memicu pelemahan tajam DXY dan lonjakan harga emas dalam hitungan menit.',
-        fundamentalReasoning:
-          'CPI adalah data inflasi paling volatil di pasar global karena langsung menentukan ekspektasi suku bunga FOMC berikutnya.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Discount OB Gold)',
-          range: `${(xau - 11.0).toFixed(2)} – ${(xau - 6.0).toFixed(2)}`,
-          note: 'Demand H1 menjelang rilis CPI'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (Liquidity Expansion)',
-          range: `${(xau + 15.0).toFixed(2)} – ${(xau + 23.0).toFixed(2)}`,
-          note: 'Target Swing High H4'
-        },
-        tradePlan: {
-          pair: 'XAUUSD',
-          direction: 'BUY',
-          entry: (xau - 8.2).toFixed(2),
-          sl: (xau - 16.5).toFixed(2),
-          tp1: (xau + 5.0).toFixed(2),
-          tp2: (xau + 19.5).toFixed(2)
-        }
-      },
-      {
-        id: 'evt-us-retail-sales',
-        dateStr: d.day18,
-        timeWib: '20:30 WIB',
-        currency: 'USD',
-        impact: 'medium',
-        title: 'US Core Retail Sales m/m & Philly Fed Manufacturing',
-        affectedPairs: ['XAUUSD', 'US100', 'EURUSD'],
-        primaryPair: 'EURUSD',
-        forecast: '0.3%',
-        previous: '0.4%',
-        actual: 'Bulan Ini',
-        actualNum: null,
-        forecastNum: 0.3,
-        verdictDirection: 'BUY',
-        verdictPair: 'EURUSD',
-        verdictConfidence: '77% Moderate USD Pullback',
-        verdictSummary:
-          'Penjualan ritel inti AS diperkirakan melandai ke 0.3% dari 0.4%, membuka ruang koreksi DXY dan pantulan teknikal pada EURUSD di sesi New York.',
-        fundamentalReasoning:
-          'Belanja ritel mencerminkan kekuatan konsumsi konsumen AS secara langsung.',
-        poiPreNews: {
-          label: 'Zona Pre-News (Discount Demand)',
-          range: `${(eur - 0.0022).toFixed(5)} – ${(eur - 0.0014).toFixed(5)}`,
-          note: 'Bullish FVG M15'
-        },
-        poiPostNews: {
-          label: 'Zona Post-News (BSL Target)',
-          range: `${(eur + 0.0020).toFixed(5)} – ${(eur + 0.0031).toFixed(5)}`,
-          note: 'Asia/London High Pool'
-        },
-        tradePlan: {
-          pair: 'EURUSD',
-          direction: 'BUY',
-          entry: (eur - 0.0017).toFixed(5),
-          sl: (eur - 0.0035).toFixed(5),
-          tp1: (eur + 0.0011).toFixed(5),
-          tp2: (eur + 0.0028).toFixed(5)
-        }
-      }
-    ];
+  function buildFallbackStaticEvents() {
+    // Tidak ada jadwal karangan: bila kalender live tidak tersedia,
+    // UI menampilkan keadaan kosong yang jujur.
+    return [];
   }
 
   function buildDynamicEconomicEvents(prices) {
@@ -938,32 +399,8 @@
   }
 
   function getStaticFallbackWire() {
-    return [
-      {
-        title: 'US Treasury 10Y Yield Bertahan di Zona Kunci Menjelang Rilis Data Makro AS',
-        source: 'MACRO DESK • USD / GOLD',
-        time: 'Update Sesi WIB',
-        impactTag: 'HIGH IMPACT'
-      },
-      {
-        title: 'Aliran Dana Institusional ETF & Tech Megacap Menjaga Volatilitas Nasdaq (US100) di Sesi NY',
-        source: 'EQUITY WIRE • US100',
-        time: 'Update Sesi WIB',
-        impactTag: 'MEDIUM-HIGH'
-      },
-      {
-        title: 'Pejabat ECB Soroti Pertumbuhan Moderat Zona Euro; Trader Pantau Likuiditas EURUSD',
-        source: 'FX DESK • EURUSD',
-        time: 'Update Sesi WIB',
-        impactTag: 'MEDIUM'
-      },
-      {
-        title: 'Likuiditas BTCUSDT Meningkat di Sesi Amerika Seiring Pergerakan Indeks Dolar (DXY)',
-        source: 'CRYPTO DESK • BTCUSDT',
-        time: 'Update Sesi WIB',
-        impactTag: 'HIGH IMPACT'
-      }
-    ];
+    // Tidak ada headline karangan bila feed live gagal.
+    return [];
   }
 
   async function fetchLiveMacroWire() {
@@ -993,6 +430,7 @@
   }
 
   function pickBestNewsOpportunity(events, pairFilter) {
+    if (!Array.isArray(events) || events.length === 0) return null;
     const nowMs = Date.now();
     const pool =
       pairFilter && pairFilter !== 'ALL'
@@ -1006,7 +444,7 @@
       return ts && ts >= nowMs - 30 * 60000;
     });
 
-    return upcoming[0] || candidates[0] || events[0];
+    return upcoming[0] || candidates[0] || null;
   }
 
   function getCalendarStatusMeta() {
@@ -1019,7 +457,7 @@
         ageMinutes: Math.floor(ageMs / 60000)
       };
     }
-    return { isLive: false, count: 11, ageMinutes: null };
+    return { isLive: false, count: 0, ageMinutes: null };
   }
 
   syncLiveEconomicCalendar();
