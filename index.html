@@ -9,7 +9,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
   <title>Liamvtrade Quant Terminal v3.2 — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=3.9.0" />
+  <link rel="manifest" href="./manifest.json?v=3.9.1" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=3.9.0" />
+  <link rel="stylesheet" href="./style.css?v=3.9.1" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -1448,55 +1448,55 @@
         </div>
 
         <div id="liam-chart-toolbar" class="relative flex flex-wrap gap-1.5">
-          <button type="button" data-chart-tool="cursor" onclick="setLiamChartTool('cursor')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">🖱️ Kursor</button>
-          <button type="button" onclick="toggleLiamChartPanel('lines')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">📈 Garis ▾</button>
-          <button type="button" onclick="toggleLiamChartPanel('shapes')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">▭ Bentuk ▾</button>
+          <button type="button" data-chart-tool="cursor" onclick="setLiamChartTool('cursor')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Kursor</button>
+          <button type="button" onclick="toggleLiamChartPanel('lines')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Garis ▾</button>
+          <button type="button" onclick="toggleLiamChartPanel('shapes')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Bentuk ▾</button>
           <button type="button" onclick="toggleLiamChartPanel('fib')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Fibonacci ▾</button>
           <button type="button" onclick="toggleLiamChartPanel('notes')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">T Anotasi ▾</button>
-          <button type="button" data-chart-tool="measure" onclick="setLiamChartTool('measure')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">📏 Ukur</button>
-          <button type="button" onclick="toggleLiamChartPanel('indicators')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">ƒx Indikator ▾</button>
-          <button type="button" onclick="toggleLiamChartPanel('auto')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">🤖 Otomatis ▾</button>
-          <button type="button" id="liam-chart-theme-btn" onclick="toggleLiamChartTheme()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">🌙 Gelap</button>
+          <button type="button" data-chart-tool="measure" onclick="setLiamChartTool('measure')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Ukur</button>
+          <button type="button" onclick="toggleLiamChartPanel('indicators')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">fx Indikator ▾</button>
+          <button type="button" onclick="toggleLiamChartPanel('auto')" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Otomatis ▾</button>
+          <button type="button" id="liam-chart-theme-btn" onclick="toggleLiamChartTheme()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring">Mode Gelap</button>
           <button type="button" onclick="deleteLiamChartDrawing()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-amber-300">Hapus Terpilih</button>
           <button type="button" onclick="clearLiamChartDrawings()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-rose-300">Hapus Semua</button>
-          <button type="button" onclick="drawSignalOnChart()" class="min-h-[38px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold tap-spring">🎯 Gambar Sinyal</button>
-          <button type="button" onclick="openTradingViewCompare()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-sky-300">TV ↗</button>
+          <button type="button" onclick="drawSignalOnChart()" class="min-h-[38px] px-2.5 rounded-lg bg-emerald-600 text-white text-[11px] font-extrabold tap-spring">Gambar Sinyal</button>
+          <button type="button" onclick="openTradingViewCompare()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-sky-300">TV</button>
 
           <div data-chart-panel="lines" class="hidden absolute z-30 top-full left-0 mt-1 w-52 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
-            <button type="button" data-chart-tool="trend" onclick="setLiamChartTool('trend')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">📈 Garis Tren</button>
-            <button type="button" data-chart-tool="hline" onclick="setLiamChartTool('hline')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">➖ Garis Horizontal</button>
-            <button type="button" data-chart-tool="vline" onclick="setLiamChartTool('vline')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">│ Garis Vertikal</button>
-            <button type="button" data-chart-tool="ray" onclick="setLiamChartTool('ray')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">↗ Sinar (Ray)</button>
-            <button type="button" data-chart-tool="arrow" onclick="setLiamChartTool('arrow')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">➶ Panah</button>
+            <button type="button" data-chart-tool="trend" onclick="setLiamChartTool('trend')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Garis Tren</button>
+            <button type="button" data-chart-tool="hline" onclick="setLiamChartTool('hline')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Garis Horizontal</button>
+            <button type="button" data-chart-tool="vline" onclick="setLiamChartTool('vline')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Garis Vertikal</button>
+            <button type="button" data-chart-tool="ray" onclick="setLiamChartTool('ray')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Sinar (Ray)</button>
+            <button type="button" data-chart-tool="arrow" onclick="setLiamChartTool('arrow')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Panah</button>
           </div>
           <div data-chart-panel="shapes" class="hidden absolute z-30 top-full left-0 mt-1 w-52 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
-            <button type="button" data-chart-tool="rect" onclick="setLiamChartTool('rect')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">▭ Kotak / Zona</button>
-            <button type="button" data-chart-tool="ellipse" onclick="setLiamChartTool('ellipse')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">⬭ Lingkaran / Elips</button>
+            <button type="button" data-chart-tool="rect" onclick="setLiamChartTool('rect')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Kotak / Zona</button>
+            <button type="button" data-chart-tool="ellipse" onclick="setLiamChartTool('ellipse')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Lingkaran / Elips</button>
           </div>
           <div data-chart-panel="fib" class="hidden absolute z-30 top-full left-0 mt-1 w-56 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
             <button type="button" data-chart-tool="fib" onclick="setLiamChartTool('fib')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Fib Retracement</button>
             <button type="button" data-chart-tool="fibext" onclick="setLiamChartTool('fibext')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Fib Extension</button>
-            <button type="button" data-chart-ind="autofib" onclick="toggleLiamChartIndicator('autofib')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="autofib">☐</span> Fibo Otomatis</button>
+            <button type="button" data-chart-ind="autofib" onclick="toggleLiamChartIndicator('autofib')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="autofib">[ ]</span> Fibo Otomatis</button>
           </div>
           <div data-chart-panel="notes" class="hidden absolute z-30 top-full left-0 mt-1 w-52 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
             <button type="button" data-chart-tool="text" onclick="setLiamChartTool('text')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">T Teks Label</button>
-            <button type="button" data-chart-tool="pricelabel" onclick="setLiamChartTool('pricelabel')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">🏷️ Label Harga</button>
+            <button type="button" data-chart-tool="pricelabel" onclick="setLiamChartTool('pricelabel')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Label Harga</button>
           </div>
           <div data-chart-panel="indicators" class="hidden absolute z-30 top-full left-0 mt-1 w-56 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
-            <button type="button" data-chart-ind="ema20" onclick="toggleLiamChartIndicator('ema20')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="ema20">☐</span> EMA 20</button>
-            <button type="button" data-chart-ind="ema50" onclick="toggleLiamChartIndicator('ema50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="ema50">☐</span> EMA 50</button>
-            <button type="button" data-chart-ind="sma50" onclick="toggleLiamChartIndicator('sma50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sma50">☐</span> SMA 50</button>
-            <button type="button" data-chart-ind="bb" onclick="toggleLiamChartIndicator('bb')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="bb">☐</span> Bollinger Bands 20/2</button>
-            <button type="button" data-chart-ind="vwap" onclick="toggleLiamChartIndicator('vwap')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="vwap">☐</span> VWAP</button>
-            <button type="button" data-chart-ind="rsi" onclick="toggleLiamChartIndicator('rsi')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="rsi">☐</span> RSI 14</button>
-            <button type="button" data-chart-ind="macd" onclick="toggleLiamChartIndicator('macd')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="macd">☐</span> MACD 12/26/9</button>
-            <button type="button" data-chart-ind="stoch" onclick="toggleLiamChartIndicator('stoch')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="stoch">☐</span> Stochastic 14/3/3</button>
+            <button type="button" data-chart-ind="ema20" onclick="toggleLiamChartIndicator('ema20')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="ema20">[ ]</span> EMA 20</button>
+            <button type="button" data-chart-ind="ema50" onclick="toggleLiamChartIndicator('ema50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="ema50">[ ]</span> EMA 50</button>
+            <button type="button" data-chart-ind="sma50" onclick="toggleLiamChartIndicator('sma50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sma50">[ ]</span> SMA 50</button>
+            <button type="button" data-chart-ind="bb" onclick="toggleLiamChartIndicator('bb')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="bb">[ ]</span> Bollinger Bands 20/2</button>
+            <button type="button" data-chart-ind="vwap" onclick="toggleLiamChartIndicator('vwap')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="vwap">[ ]</span> VWAP</button>
+            <button type="button" data-chart-ind="rsi" onclick="toggleLiamChartIndicator('rsi')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="rsi">[ ]</span> RSI 14</button>
+            <button type="button" data-chart-ind="macd" onclick="toggleLiamChartIndicator('macd')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="macd">[ ]</span> MACD 12/26/9</button>
+            <button type="button" data-chart-ind="stoch" onclick="toggleLiamChartIndicator('stoch')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="stoch">[ ]</span> Stochastic 14/3/3</button>
           </div>
           <div data-chart-panel="auto" class="hidden absolute z-30 top-full left-0 mt-1 w-56 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
-            <button type="button" data-chart-ind="smc" onclick="toggleLiamChartIndicator('smc')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="smc">☐</span> SMC Otomatis (FVG/OB/BSL/SSL)</button>
-            <button type="button" data-chart-ind="autofib" onclick="toggleLiamChartIndicator('autofib')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="autofib">☐</span> Fibo Otomatis</button>
-            <button type="button" data-chart-ind="sessions" onclick="toggleLiamChartIndicator('sessions')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sessions">☐</span> Sesi Asia/London/NY</button>
-            <button type="button" data-chart-ind="structure" onclick="toggleLiamChartIndicator('structure')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="structure">☐</span> Struktur BOS/CHoCH</button>
+            <button type="button" data-chart-ind="smc" onclick="toggleLiamChartIndicator('smc')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="smc">[ ]</span> SMC Otomatis (FVG/OB/BSL/SSL)</button>
+            <button type="button" data-chart-ind="autofib" onclick="toggleLiamChartIndicator('autofib')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="autofib">[ ]</span> Fibo Otomatis</button>
+            <button type="button" data-chart-ind="sessions" onclick="toggleLiamChartIndicator('sessions')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sessions">[ ]</span> Sesi Asia/London/NY</button>
+            <button type="button" data-chart-ind="structure" onclick="toggleLiamChartIndicator('structure')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="structure">[ ]</span> Struktur BOS/CHoCH</button>
           </div>
         </div>
 
@@ -1506,7 +1506,7 @@
             <button type="button" onclick="zoomLiamChart(1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">+</button>
             <button type="button" onclick="zoomLiamChart(-1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">−</button>
             <button type="button" onclick="resetLiamChartView()" class="h-10 px-3 rounded-lg bg-slate-900/80 text-white text-[11px] font-extrabold tap-spring">Reset</button>
-            <button type="button" onclick="goLiveLiamChart()" class="h-10 px-3 rounded-lg bg-sky-600/90 text-white text-[11px] font-extrabold tap-spring">⏵ Ke Live</button>
+            <button type="button" onclick="goLiveLiamChart()" class="h-10 px-3 rounded-lg bg-sky-600/90 text-white text-[11px] font-extrabold tap-spring">Ke Live</button>
           </div>
         </div>
         <div class="grid grid-cols-3 gap-2">
@@ -2223,19 +2223,19 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=3.9.0"></script>
-  <script src="./candles-adapter.js?v=3.9.0"></script>
-  <script src="./npattern.js?v=3.9.0"></script>
-  <script src="./methods.js?v=3.9.0"></script>
-  <script src="./npattern-bridge.js?v=3.9.0"></script>
-  <script src="./news.js?v=3.9.0"></script>
-  <script src="./price-feed.js?v=3.9.0"></script>
-  <script src="./chart.js?v=3.9.0"></script>
-  <script src="./app.js?v=3.9.0"></script>
-  <script src="./intelligence-upgrade.js?v=3.9.0"></script>
-  <script src="./calibration-fix.js?v=3.9.0"></script>
-  <script src="./ui-picker.js?v=3.9.0"></script>
-  <script src="./cloud-sync.js?v=3.9.0"></script>
+  <script src="./candles.js?v=3.9.1"></script>
+  <script src="./candles-adapter.js?v=3.9.1"></script>
+  <script src="./npattern.js?v=3.9.1"></script>
+  <script src="./methods.js?v=3.9.1"></script>
+  <script src="./npattern-bridge.js?v=3.9.1"></script>
+  <script src="./news.js?v=3.9.1"></script>
+  <script src="./price-feed.js?v=3.9.1"></script>
+  <script src="./chart.js?v=3.9.1"></script>
+  <script src="./app.js?v=3.9.1"></script>
+  <script src="./intelligence-upgrade.js?v=3.9.1"></script>
+  <script src="./calibration-fix.js?v=3.9.1"></script>
+  <script src="./ui-picker.js?v=3.9.1"></script>
+  <script src="./cloud-sync.js?v=3.9.1"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2371,7 +2371,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=3.9.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=3.9.1', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
