@@ -193,6 +193,19 @@ async function runScanner(env, forceAll = false) {
   const wibHour = (now.getUTCHours() + 7) % 24;
   const nyCtx = getNySessionContext(nowMs);
   const currentMinute = now.getUTCMinutes();
+  const currentHourUtc = now.getUTCHours();
+  // P1: scan sejajar batas candle (+1 menit agar candle tertutup tersedia).
+  const tfDue = (tf) => {
+    if (forceAll) return true;
+    if (tf === "M5") return currentMinute % 5 === 1;
+    if (tf === "M15") return currentMinute % 15 === 1;
+    if (tf === "H1") return currentMinute === 1;
+    if (tf === "H4") return currentHourUtc % 4 === 0 && currentMinute === 1;
+    return false;
+  };
+  if (!forceAll && !cfg.timeframes.some(tfDue)) {
+    return ["Menunggu batas candle berikutnya"];
+  }
   const isLiquidHour = wibHour >= 12 || wibHour <= 3;
 
   const logs = [];
@@ -226,7 +239,7 @@ async function runScanner(env, forceAll = false) {
       const tfInfo = TF_MAP[tf];
       if (!tfInfo) continue;
 
-      if (!forceAll && currentMinute % tfInfo.intervalMin !== 0) {
+      if (!tfDue(tf)) {
         continue;
       }
 
