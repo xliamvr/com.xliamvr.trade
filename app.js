@@ -367,7 +367,7 @@
     try {
       new Notification(title, {
         body: String(body || '').slice(0, 180),
-        icon: 'https://xliamvr.github.io/com.xliamvr.scan/icon-192.png',
+        icon: './icon-192.png',
         tag: dedupeKey || undefined
       });
     } catch (_) {}
@@ -5705,7 +5705,7 @@
     const cal = getCalibratedPrice(state.signal.pair);
     new Notification('Liamvtrade Quant Terminal', {
       body: `Test Notifikasi HP aktif • ${state.signal.pair} @ ${cal !== null ? formatPriceSafe(state.signal.pair, cal) : '--'}`,
-      icon: 'https://xliamvr.github.io/com.xliamvr.scan/icon-192.png'
+      icon: './icon-192.png'
     });
     showToast('Notifikasi tes dikirim ke perangkat!', 'success');
   }
