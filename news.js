@@ -437,6 +437,218 @@
     return out;
   }
 
+  // ===== Analisa konteks multi-faktor berbasis data sebelumnya =====
+  // Hanya memakai data asli kalender (previous/forecast/actual event yang
+  // sudah rilis). Skor faktor transparan: tiap indikator terkait yang sudah
+  // rilis dinilai dari tanda kejutan aktual-prakiraan (dibalik untuk
+  // indikator inverse), bobot 0,5/1/1,5 menurut besar kejutan relatif.
+  // Positif = condong mata uang menguat / hawkish, negatif = melemah/dovish.
+  const CONTEXT_FAMILIES = {
+    inflasi: { label: 'Inflasi', hot: 'panas', cold: 'dingin',
+      keys: ['core_cpi', 'cpi', 'core_pce', 'pce', 'ppi', 'avg_earnings', 'eci', 'import_prices', 'inflation_expectations'] },
+    'tenaga-kerja': { label: 'Tenaga kerja', hot: 'ketat/kuat', cold: 'longgar/lemah',
+      keys: ['nfp', 'unemployment_rate', 'jobless_claims', 'adp', 'jolts', 'employment_change'] },
+    pertumbuhan: { label: 'Pertumbuhan & aktivitas', hot: 'kuat', cold: 'lemah',
+      keys: ['gdp', 'retail_sales', 'ism_manufacturing', 'ism_services', 'pmi', 'consumer_confidence',
+        'michigan', 'building_permits', 'housing_starts', 'home_sales', 'durable_goods',
+        'industrial_production', 'personal_spending', 'factory_orders'] },
+    kebijakan: { label: 'Kebijakan bank sentral', hot: 'hawkish', cold: 'dovish',
+      keys: ['fomc_rate', 'fomc_minutes', 'speech'] }
+  };
+  // Keluarga yang relevan dibaca sebelum tiap kategori event.
+  const CONTEXT_RELATED = {
+    inflasi: ['inflasi', 'tenaga-kerja', 'kebijakan'],
+    'tenaga-kerja': ['tenaga-kerja', 'inflasi', 'kebijakan'],
+    kebijakan: ['inflasi', 'tenaga-kerja', 'pertumbuhan', 'kebijakan'],
+    pertumbuhan: ['pertumbuhan', 'tenaga-kerja', 'inflasi'],
+    konsumsi: ['pertumbuhan', 'tenaga-kerja', 'inflasi'],
+    manufaktur: ['pertumbuhan', 'inflasi'],
+    perumahan: ['pertumbuhan', 'kebijakan'],
+    sentimen: ['pertumbuhan', 'inflasi'],
+    perdagangan: ['pertumbuhan'],
+    komoditas: ['inflasi'],
+    lainnya: ['inflasi', 'tenaga-kerja', 'pertumbuhan']
+  };
+
+  function eventTsMs(e) {
+    if (!e) return null;
+    if (Number.isFinite(e.timestampMs)) return e.timestampMs;
+    return parseWibDateTimeMs(e.dateStr, e.timeWib);
+  }
+  function evtNums(e) {
+    return {
+      actual: e.actualNum != null ? e.actualNum : extractNumericActualForecast(e.actual),
+      forecast: e.forecastNum != null ? e.forecastNum : extractNumericActualForecast(e.forecast),
+      previous: e.previousNum != null ? e.previousNum : extractNumericActualForecast(e.previous)
+    };
+  }
+  function familyOfKey(key) {
+    for (const [fam, def] of Object.entries(CONTEXT_FAMILIES)) {
+      if (def.keys.includes(key)) return fam;
+    }
+    return null;
+  }
+
+  // Skor satu faktor: null bila belum rilis / angka tidak lengkap / sesuai
+  // prakiraan persis (tidak ada kejutan = tidak memberi arah).
+  function factorScore(e) {
+    const guide = getIndicatorGuide(e.title);
+    const { actual, forecast, previous } = evtNums(e);
+    if (!guide.known || actual === null || forecast === null || actual === forecast) return null;
+    const surprise = actual - forecast;
+    const stronger = guide.inverse ? surprise < 0 : surprise > 0;
+    const scale = Math.max(Math.abs(forecast), Math.abs(previous || 0), 0.0001);
+    const rel = Math.abs(surprise) / scale;
+    const weight = rel >= 0.1 ? 1.5 : rel >= 0.02 ? 1 : 0.5;
+    return { guide, actual, forecast, previous, surprise, rel, stronger,
+      score: (stronger ? 1 : -1) * weight };
+  }
+
+  function analyzeNewsContext(evt, allEvents) {
+    if (!evt) return null;
+    const guide = getIndicatorGuide(evt.title);
+    const ccy = String(evt.currency || 'USD').toUpperCase();
+    const events = Array.isArray(allEvents) ? allEvents : buildDynamicEconomicEvents();
+    const evtTs = eventTsMs(evt);
+    const nums = evtNums(evt);
+    const disclaimer = 'Analisa konteks berbasis data sebelumnya dari kalender ForexFactory — bukan kepastian dan bukan sinyal entry. Faktor yang datanya tidak ada dinyatakan tidak tersedia, tidak dikarang.';
+
+    // 1) Tren data sebelumnya + riwayat indikator yang sama di data 2 minggu.
+    let trendText;
+    if (nums.forecast !== null && nums.previous !== null && nums.forecast !== nums.previous) {
+      const naik = nums.forecast > nums.previous;
+      const stronger = guide.inverse ? !naik : naik;
+      trendText = `Prakiraan (${evt.forecast}) ${naik ? 'lebih tinggi' : 'lebih rendah'} dari sebelumnya (${evt.previous}): pasar mengharapkan data ${guide.inverse ? (naik ? 'melemah' : 'menguat') : (naik ? 'menguat' : 'melemah')} dibanding periode lalu, yang bila terwujud cenderung ${stronger ? 'menguatkan' : 'melemahkan'} ${ccy}. Ekspektasi ini biasanya sudah dihargai pasar; penggerak saat rilis adalah selisih aktual vs prakiraan.`;
+    } else if (nums.forecast !== null && nums.previous !== null) {
+      trendText = `Prakiraan (${evt.forecast}) sama dengan sebelumnya (${evt.previous}): pasar mengharapkan data stabil. Penggerak saat rilis adalah selisih aktual vs prakiraan.`;
+    } else {
+      trendText = 'Prakiraan/sebelumnya tidak lengkap di kalender, jadi tren ekspektasi tidak bisa dibaca. Tidak ditebak.';
+    }
+    const history = events
+      .filter((e) => e !== evt && e.id !== evt.id
+        && String(e.currency || '').toUpperCase() === ccy
+        && getIndicatorGuide(e.title).key === guide.key && guide.key !== 'lainnya')
+      .sort((a, b) => (eventTsMs(a) || 0) - (eventTsMs(b) || 0))
+      .map((e) => ({ dateStr: e.dateStr, timeWib: e.timeWib, actual: e.actual,
+        forecast: e.forecast, previous: e.previous, released: evtNums(e).actual !== null }));
+
+    // 2) Faktor terkait yang sudah rilis sebelum event ini (maks 14 hari).
+    const relatedFams = CONTEXT_RELATED[guide.category] || CONTEXT_RELATED.lainnya;
+    const windowStart = evtTs ? evtTs - 14 * 24 * 3600 * 1000 : null;
+    const factors = [];
+    const familyScores = {};
+    for (const fam of relatedFams) familyScores[fam] = { score: 0, count: 0, items: [] };
+    for (const e of events) {
+      if (e === evt || e.id === evt.id) continue;
+      if (String(e.currency || '').toUpperCase() !== ccy) continue;
+      const eGuide = getIndicatorGuide(e.title);
+      if (eGuide.key === guide.key) continue; // indikator sama = riwayat, bukan faktor
+      const fam = familyOfKey(eGuide.key);
+      if (!fam || !relatedFams.includes(fam)) continue;
+      const ts = eventTsMs(e);
+      if (evtTs && ts && (ts >= evtTs || (windowStart && ts < windowStart))) continue;
+      const fs = factorScore(e);
+      if (!fs) continue;
+      const def = CONTEXT_FAMILIES[fam];
+      const item = {
+        title: e.title, label: fs.guide.label, family: fam, familyLabel: def.label,
+        dateStr: e.dateStr, timeWib: e.timeWib,
+        actual: e.actual, forecast: e.forecast, previous: e.previous,
+        score: fs.score, stronger: fs.stronger,
+        reading: fs.stronger ? def.hot : def.cold,
+        reason: `${fs.guide.label} aktual ${e.actual} vs prakiraan ${e.forecast} (${fs.surprise > 0 ? 'di atas' : 'di bawah'} prakiraan${fs.guide.inverse ? ', indikator terbalik' : ''}) → ${def.label.toLowerCase()} terbaca ${fs.stronger ? def.hot : def.cold}, condong ${fs.stronger ? 'menguatkan' : 'melemahkan'} ${ccy}. Skor faktor ${fs.score > 0 ? '+' : ''}${String(fs.score).replace('.', ',')}.`
+      };
+      factors.push(item);
+      familyScores[fam].score += fs.score;
+      familyScores[fam].count += 1;
+      familyScores[fam].items.push(item);
+    }
+    factors.sort((a, b) => Math.abs(b.score) - Math.abs(a.score));
+    const families = relatedFams.map((fam) => {
+      const def = CONTEXT_FAMILIES[fam];
+      const fs = familyScores[fam];
+      return { family: fam, label: def.label, count: fs.count, score: fs.score,
+        reading: fs.count === 0 ? 'tidak tersedia'
+          : fs.score > 0.25 ? def.hot : fs.score < -0.25 ? def.cold : 'campuran/netral' };
+    });
+
+    // 3) Konteks suku bunga dari keputusan terakhir & berikutnya di kalender.
+    const rateEvents = events
+      .filter((e) => String(e.currency || '').toUpperCase() === ccy
+        && getIndicatorGuide(e.title).key === 'fomc_rate')
+      .sort((a, b) => (eventTsMs(a) || 0) - (eventTsMs(b) || 0));
+    const lastRate = [...rateEvents].reverse().find((e) => evtNums(e).actual !== null
+      && (!evtTs || !eventTsMs(e) || eventTsMs(e) <= evtTs));
+    const nextRate = rateEvents.find((e) => evtNums(e).actual === null
+      && (!evtTs || !eventTsMs(e) || eventTsMs(e) >= evtTs));
+    const inflScore = familyScores.inflasi ? familyScores.inflasi.score : 0;
+    const laborScore = familyScores['tenaga-kerja'] ? familyScores['tenaga-kerja'].score : 0;
+    const pathScore = inflScore + laborScore;
+    const ratePath = (familyScores.inflasi?.count || 0) + (familyScores['tenaga-kerja']?.count || 0) === 0
+      ? 'Jalur suku bunga tidak bisa disimpulkan: belum ada data inflasi/tenaga kerja terkait yang rilis di kalender ini.'
+      : pathScore > 0.5
+        ? `Inferensi jalur bunga: data inflasi/tenaga kerja terakhir condong panas/ketat, jadi bank sentral ${ccy} cenderung menahan suku bunga tinggi lebih lama (peluang naik/tetap lebih besar dari turun) — mendukung ${ccy}, menekan emas.`
+        : pathScore < -0.5
+          ? `Inferensi jalur bunga: data inflasi/tenaga kerja terakhir condong dingin/longgar, jadi peluang pemangkasan suku bunga ${ccy} membesar — melemahkan ${ccy}, membantu emas.`
+          : 'Inferensi jalur bunga: data inflasi/tenaga kerja terakhir campuran, jalur suku bunga belum condong jelas ke satu arah.';
+    const rateContext = {
+      available: Boolean(lastRate || nextRate),
+      lastText: lastRate
+        ? `Keputusan suku bunga terakhir di kalender: aktual ${lastRate.actual} (prakiraan ${lastRate.forecast}, sebelumnya ${lastRate.previous}) pada ${lastRate.dateStr} ${lastRate.timeWib}.`
+        : 'Keputusan suku bunga terakhir tidak ada di data kalender 2 minggu ini — tidak dikarang.',
+      nextText: nextRate
+        ? `Keputusan berikutnya terjadwal ${nextRate.dateStr} ${nextRate.timeWib}: prakiraan ${nextRate.forecast}, sebelumnya ${nextRate.previous}.`
+        : 'Jadwal keputusan suku bunga berikutnya tidak ada di data kalender 2 minggu ini.',
+      pathText: ratePath
+    };
+
+    // 4) Kesimpulan bias konteks + syarat entry aman.
+    const totalScore = factors.reduce((s, f) => s + f.score, 0);
+    const agree = factors.length
+      ? factors.filter((f) => Math.sign(f.score) === Math.sign(totalScore)).length / factors.length
+      : 0;
+    let bias = null;
+    if (factors.length >= 2 && Math.abs(totalScore) >= 1) {
+      const stronger = totalScore > 0;
+      const confidence = factors.length >= 3 && agree >= 0.75 && Math.abs(totalScore) >= 2.5
+        ? 'sedang' : 'rendah';
+      const xau = pairTendencies(ccy, stronger, guide.category).XAUUSD;
+      bias = {
+        stronger, confidence, totalScore, factorCount: factors.length,
+        currencyText: `Konteks: ${ccy} condong ${stronger ? 'kuat' : 'lemah'}`,
+        xauText: `Untuk XAUUSD, konteks data sebelumnya condong ${xau.dir === 'naik' ? 'mendukung kenaikan' : xau.dir === 'turun' ? 'menekan' : 'netral'} (${xau.note}). Ini bias latar sebelum rilis, bukan alasan entry sendirian.`,
+        reason: `${factors.length} faktor terkait yang sudah rilis memberi skor gabungan ${totalScore > 0 ? '+' : ''}${String(Math.round(totalScore * 10) / 10).replace('.', ',')} (${Math.round(agree * 100)}% faktor searah). Keyakinan ${confidence}: konteks bisa dibalik oleh satu kejutan besar pada rilis ini sendiri.`
+      };
+    }
+    const entryRules = [
+      'News lock ±30 menit dari rilis: jangan entry agresif di jendela ini (spread melebar, slippage besar).',
+      'Jangan entry sebelum rilis hanya dari bias konteks ini; bias adalah latar, bukan sinyal.',
+      'Setelah rilis, tunggu candle konfirmasi (mis. M5/M15 tutup) searah struktur sebelum mempertimbangkan entry.',
+      `Invalidasi: bila aktual ${guide.label} berlawanan arah kejutan dari bias konteks (mis. bias ${ccy} kuat tapi aktual jauh di bawah prakiraan untuk indikator normal), buang bias lama dan baca ulang dari angka rilisnya.`,
+      'Sesuaikan ukuran posisi dengan volatilitas news; SL di luar struktur, bukan di tengah zona.'
+    ];
+
+    return {
+      disclaimer, trendText, history,
+      historyText: history.length
+        ? `Indikator yang sama muncul ${history.length}× lagi di data kalender 2 minggu ini (lihat daftar). Riwayat lebih panjang dari itu tidak tersedia di feed ini.`
+        : 'Riwayat indikator yang sama tidak ada di data kalender 2 minggu ini — hanya previous vs forecast di atas yang bisa dibaca.',
+      factors, families, rateContext, bias,
+      insufficientText: bias ? null
+        : `Faktor terkait yang sudah rilis belum cukup (${factors.length} faktor terbaca) untuk menyimpulkan bias konteks. Tidak ditebak — tunggu data terkait rilis atau baca skenario pra-rilisnya saja.`,
+      entryRules
+    };
+  }
+
+  // Badge singkat untuk daftar event berdampak tinggi.
+  function newsContextBadge(evt, allEvents) {
+    if (!evt || evt.impact !== 'high') return null;
+    const ctx = analyzeNewsContext(evt, allEvents);
+    if (!ctx || !ctx.bias) return null;
+    return { text: ctx.bias.currencyText, stronger: ctx.bias.stronger,
+      confidence: ctx.bias.confidence };
+  }
+
   // ===== Analisa headline wire (kata kunci, indikasi bukan sinyal) =====
   const WIRE_RULES = [
     { re: /ceasefire|gencatan senjata|peace deal|de-?escalat|truce/, tag: 'RISK-ON',
@@ -844,6 +1056,8 @@
     getCalendarStatusMeta,
     getIndicatorGuide,
     analyzeNewsEvent,
+    analyzeNewsContext,
+    newsContextBadge,
     analyzeWireHeadline,
     pairTendencies
   };
