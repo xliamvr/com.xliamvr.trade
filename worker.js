@@ -432,7 +432,11 @@ function aggregateCandles(candles, factor) {
 // ============================================================================
 // NEWS PUBLIK BACA-SAJA (/news/calendar, /news/wire)
 // Hanya dua sumber tetap di bawah ini; URL tidak pernah diambil dari user.
-// Cache KV: segar 15 menit (kalender) / 5 menit (wire); salinan lama tetap
+// Refresh adaptif hemat data: rapat (kalender 1 mnt, wire 5 mnt) hanya di
+// jendela event High impact USD/EUR/GBP/JPY (30 mnt sebelum s.d. 30 mnt
+// sesudah, diperpanjang sampai actual terisi atau 60 mnt setelah rilis);
+// di luar jendela santai (kalender 60 mnt, wire penjaga 15 mnt; headline
+// breaking/geopolitik memicu wire rapat 2 mnt selama 30 mnt). Salinan lama tetap
 // disimpan 24 jam sebagai fallback jujur bila sumber sedang gagal.
 // ============================================================================
 const NEWS_CALENDAR_URLS = [
@@ -440,8 +444,137 @@ const NEWS_CALENDAR_URLS = [
   "https://nfs.faireconomy.media/ff_calendar_nextweek.json"
 ];
 const NEWS_WIRE_RSS_URL = "https://www.fxstreet.com/rss/news";
-const NEWS_CALENDAR_FRESH_MS = 3 * 60 * 1000;
-const NEWS_WIRE_FRESH_MS = 5 * 60 * 1000;
+const NEWS_CALENDAR_TTL_RELAXED_MS = 60 * 60 * 1000;
+const NEWS_CALENDAR_TTL_TIGHT_MS = 1 * 60 * 1000;
+const NEWS_WIRE_TTL_RELAXED_MS = 15 * 60 * 1000;
+const NEWS_WIRE_TTL_TIGHT_MS = 5 * 60 * 1000;
+const NEWS_WIRE_TTL_BREAKING_MS = 2 * 60 * 1000;
+const NEWS_BREAKING_TIGHT_DURATION_MS = 30 * 60 * 1000;
+const NEWS_BREAKING_KEYWORDS = [
+  "breaking", "war", "perang", "attack", "serangan", "missile", "rudal",
+  "invasion", "invasi", "sanctions", "sanksi", "emergency", "darurat",
+  "airstrike", "strike on", "explosion", "ledakan", "troops", "nuclear",
+  "nuklir", "ceasefire collapse", "martial law"
+];
+
+function detectBreakingWire(items) {
+  const list = Array.isArray(items) ? items : [];
+  for (const item of list.slice(0, 8)) {
+    const title = String((item && item.title) || "");
+    const hay = `${title} ${String((item && item.description) || "")}`.toLowerCase();
+    const hit = NEWS_BREAKING_KEYWORDS.find((kw) => hay.includes(kw));
+    if (hit) {
+      return {
+        title, keyword: hit,
+        pubDate: item && item.pubDate ? String(item.pubDate) : "",
+        key: `${title}|${item && item.pubDate ? item.pubDate : ""}`
+      };
+    }
+  }
+  return null;
+}
+
+async function readBreakingState(env) {
+  try {
+    const state = await env.LIAM_KV.get("state_breaking_wire_v1", "json");
+    return state && Number(state.untilMs) > Date.now() ? state : null;
+  } catch (_) { return null; }
+}
+
+async function noteBreakingWire(env, items, nowMs = Date.now()) {
+  const found = detectBreakingWire(items);
+  let prev = null;
+  try { prev = await env.LIAM_KV.get("state_breaking_wire_v1", "json"); } catch (_) {}
+  if (found && (!prev || prev.key !== found.key)) {
+    const state = {
+      key: found.key, title: found.title, keyword: found.keyword,
+      detectedAtMs: nowMs, untilMs: nowMs + NEWS_BREAKING_TIGHT_DURATION_MS
+    };
+    try {
+      await env.LIAM_KV.put("state_breaking_wire_v1", JSON.stringify(state), {
+        expirationTtl: 3600
+      });
+    } catch (_) {}
+    return state;
+  }
+  return prev && Number(prev.untilMs) > nowMs ? prev : null;
+}
+
+function withBreakingWireMode(refresh, breaking) {
+  if (!breaking) return { ...refresh, wireMode: refresh.mode, breaking: null };
+  const untilWib = new Date(Number(breaking.untilMs) + 7 * 3600000);
+  const hh = String(untilWib.getUTCHours()).padStart(2, "0");
+  const mm = String(untilWib.getUTCMinutes()).padStart(2, "0");
+  return {
+    ...refresh,
+    wireTtlMs: NEWS_WIRE_TTL_BREAKING_MS,
+    wireMode: "breaking",
+    breaking,
+    label: `${refresh.label} · Wire rapat 2 mnt: berita mendadak (${breaking.title}) sampai ${hh}:${mm} WIB`
+  };
+}
+const NEWS_WINDOW_BEFORE_MS = 30 * 60 * 1000;
+const NEWS_WINDOW_AFTER_MS = 30 * 60 * 1000;
+const NEWS_WAIT_ACTUAL_MAX_MS = 60 * 60 * 1000;
+const NEWS_RELEVANT_CURRENCIES = ["USD", "EUR", "GBP", "JPY"];
+
+// Sama persis logikanya dengan getAdaptiveNewsRefresh di news.js aplikasi.
+function getAdaptiveNewsRefresh(items, nowMs = Date.now()) {
+  const list = Array.isArray(items) ? items : [];
+  let tight = null;
+  let nextHigh = null;
+  for (const e of list) {
+    if (!e || String(e.impact || "").toLowerCase() !== "high") continue;
+    if (!NEWS_RELEVANT_CURRENCIES.includes(String(e.country || "").toUpperCase())) continue;
+    const ts = Date.parse(e.date);
+    if (!Number.isFinite(ts)) continue;
+    const actualEmpty = e.actual === null || e.actual === undefined ||
+      String(e.actual).trim() === "";
+    let phase = null;
+    if (nowMs >= ts - NEWS_WINDOW_BEFORE_MS && nowMs <= ts + NEWS_WINDOW_AFTER_MS) {
+      phase = ts > nowMs ? "before" : "after";
+    } else if (nowMs > ts + NEWS_WINDOW_AFTER_MS &&
+               nowMs <= ts + NEWS_WAIT_ACTUAL_MAX_MS && actualEmpty) {
+      phase = "waiting-actual";
+    }
+    if (phase) {
+      const cand = { title: String(e.title || "Event High"), currency: String(e.country || ""), ts, phase, actualEmpty };
+      if (!tight || Math.abs(ts - nowMs) < Math.abs(tight.ts - nowMs)) tight = cand;
+    } else if (ts > nowMs && (!nextHigh || ts < nextHigh.ts)) {
+      nextHigh = { title: String(e.title || "Event High"), currency: String(e.country || ""), ts };
+    }
+  }
+  if (tight) {
+    const diffMin = Math.round((tight.ts - nowMs) / 60000);
+    let label;
+    if (tight.phase === "before") {
+      label = `Refresh rapat 1 mnt: event High dalam ${Math.max(0, diffMin)} mnt (${tight.currency} ${tight.title})`;
+    } else if (tight.phase === "waiting-actual") {
+      label = `Refresh rapat 1 mnt: menunggu actual ${tight.currency} ${tight.title} (${Math.abs(diffMin)} mnt setelah rilis)`;
+    } else {
+      label = `Refresh rapat 1 mnt: event High ${Math.abs(diffMin)} mnt lalu (${tight.currency} ${tight.title})`;
+    }
+    return {
+      mode: "tight", phase: tight.phase, label,
+      calendarTtlMs: NEWS_CALENDAR_TTL_TIGHT_MS, wireTtlMs: NEWS_WIRE_TTL_TIGHT_MS,
+      eventTitle: tight.title, eventCurrency: tight.currency,
+      eventTs: tight.ts, minutesAway: diffMin
+    };
+  }
+  let label = "Refresh santai 60 mnt";
+  if (nextHigh) {
+    const mins = Math.round((nextHigh.ts - nowMs) / 60000);
+    if (mins <= 6 * 60) label += ` · event High berikutnya dalam ${mins} mnt (${nextHigh.currency} ${nextHigh.title})`;
+  }
+  return {
+    mode: "relaxed", phase: "outside", label,
+    calendarTtlMs: NEWS_CALENDAR_TTL_RELAXED_MS, wireTtlMs: NEWS_WIRE_TTL_RELAXED_MS,
+    eventTitle: nextHigh ? nextHigh.title : null,
+    eventCurrency: nextHigh ? nextHigh.currency : null,
+    eventTs: nextHigh ? nextHigh.ts : null,
+    minutesAway: nextHigh ? Math.round((nextHigh.ts - nowMs) / 60000) : null
+  };
+}
 const NEWS_CACHE_KEEP_TTL_S = 24 * 3600;
 
 function newsCorsHeaders(request) {
@@ -506,8 +639,9 @@ async function handleNewsCalendar(request, env) {
   const cacheKey = "cache_news_calendar_v1";
   const cached = await readNewsKvCache(env, cacheKey);
   const now = Date.now();
-  if (cached && now - Number(cached.fetchedAtMs || 0) < NEWS_CALENDAR_FRESH_MS) {
-    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
+  const refresh = getAdaptiveNewsRefresh(cached ? cached.items : [], now);
+  if (cached && now - Number(cached.fetchedAtMs || 0) < refresh.calendarTtlMs) {
+    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true, refresh });
   }
   try {
     // Sumber utama: kalender ekonomi TradingView (terbuka, ada actual/forecast).
@@ -531,7 +665,7 @@ async function handleNewsCalendar(request, env) {
           actual: fmtVal(e.actual, e.unit)
         }));
         if (tvItems.length > 0) {
-          const payload = { ok: true, source: "TradingView Economic Calendar via worker", fetchedAtMs: now, count: tvItems.length, items: tvItems };
+          const payload = { ok: true, source: "TradingView Economic Calendar via worker", fetchedAtMs: now, count: tvItems.length, items: tvItems, refresh: getAdaptiveNewsRefresh(tvItems, now) };
           await writeNewsKvCache(env, cacheKey, payload);
           return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
         }
@@ -572,6 +706,7 @@ async function handleNewsCalendar(request, env) {
     if (items.length === 0) throw new Error("kalender upstream kosong");
     const payload = {
       ok: true,
+      refresh: getAdaptiveNewsRefresh(items, now),
       source: "ForexFactory via worker",
       fetchedAtMs: now,
       count: items.length,
@@ -581,10 +716,11 @@ async function handleNewsCalendar(request, env) {
     return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
   } catch (_) {
     if (cached) {
-      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true });
+      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true, refresh });
     }
     return newsJsonResponse(request, {
       ok: false,
+      refresh,
       error: "Kalender ForexFactory sedang tidak bisa diambil worker",
       source: "ForexFactory via worker",
       fetchedAtMs: null,
@@ -653,8 +789,13 @@ async function handleNewsWire(request, env) {
   const cacheKey = "cache_news_wire_v1";
   const cached = await readNewsKvCache(env, cacheKey);
   const now = Date.now();
-  if (cached && now - Number(cached.fetchedAtMs || 0) < NEWS_WIRE_FRESH_MS) {
-    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
+  const calendarCached = await readNewsKvCache(env, "cache_news_calendar_v1");
+  const breakingBefore = await readBreakingState(env);
+  const refresh = withBreakingWireMode(
+    getAdaptiveNewsRefresh(calendarCached ? calendarCached.items : [], now),
+    breakingBefore);
+  if (cached && now - Number(cached.fetchedAtMs || 0) < refresh.wireTtlMs) {
+    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true, refresh });
   }
   try {
     let items = [];
@@ -684,8 +825,10 @@ async function handleNewsWire(request, env) {
       })).filter((it) => it.title);
     }
     if (items.length === 0) throw new Error("RSS upstream kosong");
+    const breakingNow = await noteBreakingWire(env, items, now);
     const payload = {
       ok: true,
+      refresh: withBreakingWireMode(refresh, breakingNow),
       source: "Yahoo Finance/FXStreet RSS via worker",
       fetchedAtMs: now,
       count: items.length,
@@ -695,10 +838,11 @@ async function handleNewsWire(request, env) {
     return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
   } catch (_) {
     if (cached) {
-      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true });
+      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true, refresh });
     }
     return newsJsonResponse(request, {
       ok: false,
+      refresh,
       error: "Wire FXStreet sedang tidak bisa diambil worker",
       source: "FXStreet RSS via worker",
       fetchedAtMs: null,
