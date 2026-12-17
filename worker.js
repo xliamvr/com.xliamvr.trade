@@ -95,6 +95,18 @@ export default {
 
     const url = new URL(request.url);
 
+    // News publik baca-saja: sumber TETAP server-side (bukan proxy terbuka).
+    // Browser HP sering gagal fetch ForexFactory/FXStreet langsung
+    // (CORS/ISP/situs terblokir), jadi worker yang mengambilkannya.
+    if (url.pathname === "/news/calendar" || url.pathname === "/news/wire") {
+      if (request.method !== "GET") {
+        return newsJsonResponse(request, { error: "Method not allowed" }, 405);
+      }
+      return url.pathname === "/news/calendar"
+        ? handleNewsCalendar(request, env)
+        : handleNewsWire(request, env);
+    }
+
     if (url.pathname === "/config" && request.method === "GET") {
       const cfg = await getConfig(env);
       return jsonResponse(cfg);
@@ -414,6 +426,231 @@ function aggregateCandles(candles, factor) {
     }
   }
   return Array.from(buckets.values()).sort((a, b) => a.ts - b.ts);
+}
+
+
+// ============================================================================
+// NEWS PUBLIK BACA-SAJA (/news/calendar, /news/wire)
+// Hanya dua sumber tetap di bawah ini; URL tidak pernah diambil dari user.
+// Cache KV: segar 15 menit (kalender) / 5 menit (wire); salinan lama tetap
+// disimpan 24 jam sebagai fallback jujur bila sumber sedang gagal.
+// ============================================================================
+const NEWS_CALENDAR_URLS = [
+  "https://nfs.faireconomy.media/ff_calendar_thisweek.json",
+  "https://nfs.faireconomy.media/ff_calendar_nextweek.json"
+];
+const NEWS_WIRE_RSS_URL = "https://www.fxstreet.com/rss/news";
+const NEWS_CALENDAR_FRESH_MS = 15 * 60 * 1000;
+const NEWS_WIRE_FRESH_MS = 5 * 60 * 1000;
+const NEWS_CACHE_KEEP_TTL_S = 24 * 3600;
+
+function newsCorsHeaders(request) {
+  const origin = request.headers.get("Origin") || "";
+  const allowed =
+    origin === "https://xliamvr.github.io" ||
+    /^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  const headers = {
+    "Content-Type": "application/json; charset=utf-8",
+    "Cache-Control": "public, max-age=60",
+    "Vary": "Origin"
+  };
+  if (allowed) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Methods"] = "GET, OPTIONS";
+  }
+  return headers;
+}
+
+function newsJsonResponse(request, data, status = 200) {
+  return new Response(JSON.stringify(data), {
+    status,
+    headers: newsCorsHeaders(request)
+  });
+}
+
+async function readNewsKvCache(env, key) {
+  try {
+    const cached = await env.LIAM_KV.get(key, "json");
+    if (cached && Array.isArray(cached.items) && cached.items.length > 0) return cached;
+  } catch (_) {}
+  return null;
+}
+
+async function writeNewsKvCache(env, key, payload) {
+  try {
+    await env.LIAM_KV.put(key, JSON.stringify(payload), {
+      expirationTtl: NEWS_CACHE_KEEP_TTL_S
+    });
+  } catch (_) {}
+}
+
+async function fetchUpstream(url, accept) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), 8000);
+  try {
+    return await fetch(url, {
+      signal: ctrl.signal,
+      headers: {
+        "Accept": accept,
+        "User-Agent": "Mozilla/5.0 (compatible; LiamvTradeNews/1.0)"
+      }
+    });
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
+async function handleNewsCalendar(request, env) {
+  const cacheKey = "cache_news_calendar_v1";
+  const cached = await readNewsKvCache(env, cacheKey);
+  const now = Date.now();
+  if (cached && now - Number(cached.fetchedAtMs || 0) < NEWS_CALENDAR_FRESH_MS) {
+    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
+  }
+  try {
+    const weeks = await Promise.all(NEWS_CALENDAR_URLS.map(async (weekUrl) => {
+      try {
+        const res = await fetchUpstream(weekUrl, "application/json");
+        if (!res.ok) return [];
+        const data = await res.json();
+        return Array.isArray(data) ? data : [];
+      } catch (_) {
+        return [];
+      }
+    }));
+    const seen = new Set();
+    const items = weeks.flat().filter((e) => {
+      if (!e || !e.title || !e.date) return false;
+      const key = `${e.date}|${e.country || ""}|${e.title}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).map((e) => ({
+      title: String(e.title),
+      country: String(e.country || ""),
+      date: String(e.date),
+      impact: String(e.impact || ""),
+      forecast: e.forecast == null ? "" : String(e.forecast),
+      previous: e.previous == null ? "" : String(e.previous),
+      actual: e.actual == null ? "" : String(e.actual)
+    }));
+    if (items.length === 0) throw new Error("kalender upstream kosong");
+    const payload = {
+      ok: true,
+      source: "ForexFactory via worker",
+      fetchedAtMs: now,
+      count: items.length,
+      items
+    };
+    await writeNewsKvCache(env, cacheKey, payload);
+    return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
+  } catch (_) {
+    if (cached) {
+      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true });
+    }
+    return newsJsonResponse(request, {
+      ok: false,
+      error: "Kalender ForexFactory sedang tidak bisa diambil worker",
+      source: "ForexFactory via worker",
+      fetchedAtMs: null,
+      count: 0,
+      items: []
+    }, 502);
+  }
+}
+
+function decodeXmlEntities(text) {
+  return String(text || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#0?39;|&apos;/g, "'")
+    .replace(/&#(\d+);/g, (_, n) => {
+      const code = Number(n);
+      return Number.isFinite(code) ? String.fromCodePoint(code) : "";
+    })
+    .replace(/&nbsp;/g, " ")
+    .replace(/&amp;/g, "&");
+}
+
+function cleanRssText(raw, maxLen = 900) {
+  const text = decodeXmlEntities(raw)
+    .replace(/<script[\s\S]*?<\/script>/gi, " ")
+    .replace(/<style[\s\S]*?<\/style>/gi, " ")
+    .replace(/<[^>]+>/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+  return text.length > maxLen ? `${text.slice(0, maxLen).trim()}…` : text;
+}
+
+function rssTag(block, tag) {
+  const m = block.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)</${tag}>`, "i"));
+  return m ? m[1] : "";
+}
+
+function parseFxStreetRss(xml) {
+  const blocks = String(xml || "").match(/<item(?:\s[^>]*)?>[\s\S]*?<\/item>/gi) || [];
+  const items = [];
+  for (const block of blocks.slice(0, 12)) {
+    const title = cleanRssText(rssTag(block, "title"), 300);
+    if (!title) continue;
+    let link = decodeXmlEntities(rssTag(block, "link")).trim();
+    try {
+      const u = new URL(link);
+      if (u.protocol !== "https:" || !/(^|\.)fxstreet\.com$/i.test(u.hostname)) link = "";
+    } catch (_) {
+      link = "";
+    }
+    items.push({
+      title,
+      link: link || null,
+      pubDate: cleanRssText(rssTag(block, "pubDate"), 80),
+      description: cleanRssText(
+        rssTag(block, "description") || rssTag(block, "content:encoded")
+      )
+    });
+  }
+  return items;
+}
+
+async function handleNewsWire(request, env) {
+  const cacheKey = "cache_news_wire_v1";
+  const cached = await readNewsKvCache(env, cacheKey);
+  const now = Date.now();
+  if (cached && now - Number(cached.fetchedAtMs || 0) < NEWS_WIRE_FRESH_MS) {
+    return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
+  }
+  try {
+    const res = await fetchUpstream(
+      NEWS_WIRE_RSS_URL,
+      "application/rss+xml, application/xml, text/xml"
+    );
+    if (!res.ok) throw new Error(`RSS HTTP ${res.status}`);
+    const items = parseFxStreetRss(await res.text());
+    if (items.length === 0) throw new Error("RSS upstream kosong");
+    const payload = {
+      ok: true,
+      source: "FXStreet RSS via worker",
+      fetchedAtMs: now,
+      count: items.length,
+      items
+    };
+    await writeNewsKvCache(env, cacheKey, payload);
+    return newsJsonResponse(request, { ...payload, stale: false, fromCache: false });
+  } catch (_) {
+    if (cached) {
+      return newsJsonResponse(request, { ...cached, stale: true, fromCache: true });
+    }
+    return newsJsonResponse(request, {
+      ok: false,
+      error: "Wire FXStreet sedang tidak bisa diambil worker",
+      source: "FXStreet RSS via worker",
+      fetchedAtMs: null,
+      count: 0,
+      items: []
+    }, 502);
+  }
 }
 
 async function fetchHighImpactEvents(env) {
