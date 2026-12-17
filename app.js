@@ -608,6 +608,15 @@
         : 'px-2.5 py-1 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 transition';
     }
 
+    // P1: jam sesi dari zona asli London/New York (ikut DST), bukan hardcode WIB.
+    const tzHour = (tz) => {
+      try {
+        return Number(new Intl.DateTimeFormat('en-GB', { timeZone: tz, hour: '2-digit', hour12: false }).format(new Date())) % 24;
+      } catch (_) { return -1; }
+    };
+    const londonHour = tzHour('Europe/London');
+    const nyHour = tzHour('America/New_York');
+
     const badgeEl = document.getElementById('session-badge');
     const titleEl = document.getElementById('session-title');
     const descEl = document.getElementById('session-desc');
@@ -620,19 +629,19 @@
       if (descEl) descEl.textContent = 'Pasar forex & indeks tutup akhir pekan; fokus pada likuiditas BTCUSDT, Equal High/Low, dan Order Block H1/M15.';
       if (tipEl) tipEl.textContent = 'Pantau sweep range weekend pada BTCUSDT';
       if (nextKzEl) nextKzEl.textContent = 'Senin 05:00 WIB';
-    } else if (ctx.hour >= 13 && ctx.hour < 17) {
+    } else if (londonHour >= 7 && londonHour < 11) {
       if (badgeEl) badgeEl.textContent = 'LONDON KZ';
       if (titleEl) titleEl.textContent = 'London Killzone & Judas Swing';
       if (descEl) descEl.textContent = 'Sesi pembukaan Eropa dengan potensi manipulasi awal (Judas Swing) menyapu High/Low Asia sebelum ekspansi tren.';
       if (tipEl) tipEl.textContent = 'Waspadai fakeout Asia High/Low & cari MSS M15';
       if (nextKzEl) nextKzEl.textContent = formatCountdownToHour(wib, 19);
-    } else if (ctx.hour >= 19 && ctx.hour < 23) {
+    } else if (nyHour >= 7 && nyHour < 11) {
       if (badgeEl) badgeEl.textContent = 'NEW YORK KZ';
       if (titleEl) titleEl.textContent = 'New York AM Killzone (Prime)';
       if (descEl) descEl.textContent = 'Volatilitas tertinggi XAUUSD, US100, dan EURUSD. Likuiditas institusional aktif penuh dan sering mengejar target harian.';
       if (tipEl) tipEl.textContent = 'Eksekusi POI diskon/premium terbaik (Max 2 setup)';
       if (nextKzEl) nextKzEl.textContent = 'Killzone Aktif';
-    } else if (ctx.hour >= 0 && ctx.hour < 3) {
+    } else if (nyHour >= 13 && nyHour < 17) {
       if (badgeEl) badgeEl.textContent = 'NY PM / CLOSE';
       if (titleEl) titleEl.textContent = 'New York PM Re-Distribution';
       if (descEl) descEl.textContent = 'Fase konsolidasi atau kelanjutan tren akhir sesi Amerika. Hindari entry terburu-buru menjelang penutupan harian.';
@@ -912,7 +921,59 @@
     updateFeedIntegrityStrip();
   }
 
+  // P1: BTC real-time via WebSocket Binance (gratis). Harga lain tetap polling.
+  let btcWs = null;
+  let btcWsRetryMs = 2000;
+  let btcWsLastRenderMs = 0;
+  function startBtcWebSocket() {
+    if (typeof WebSocket === 'undefined') return;
+    if (btcWs && (btcWs.readyState === WebSocket.OPEN || btcWs.readyState === WebSocket.CONNECTING)) return;
+    try {
+      btcWs = new WebSocket('wss://stream.binance.com:9443/ws/btcusdt@miniTicker');
+    } catch (_) { return; }
+    btcWs.onopen = () => { btcWsRetryMs = 2000; };
+    btcWs.onmessage = (ev) => {
+      try {
+        const d = JSON.parse(ev.data);
+        const px = Number(d && d.c);
+        if (!Number.isFinite(px) || px <= 0) return;
+        state.prices.BTCUSDT = px;
+        state.pairFresh = state.pairFresh || {};
+        state.pairUpdatedAtMs = state.pairUpdatedAtMs || {};
+        state.pairFresh.BTCUSDT = true;
+        state.pairUpdatedAtMs.BTCUSDT = Date.now();
+        if (state.signal.pair === 'BTCUSDT') {
+          state.feedVerifiedLive = true;
+          state.lastPriceSyncMs = Date.now();
+          state.priceSourceLabel = 'Binance WebSocket Live';
+        }
+        const now = Date.now();
+        if (now - btcWsLastRenderMs >= 1000) {
+          btcWsLastRenderMs = now;
+          renderPriceDisplays();
+        }
+      } catch (_) {}
+    };
+    btcWs.onclose = () => {
+      btcWs = null;
+      setTimeout(startBtcWebSocket, btcWsRetryMs);
+      btcWsRetryMs = Math.min(30000, btcWsRetryMs * 2);
+    };
+    btcWs.onerror = () => { try { btcWs.close(); } catch (_) {} };
+  }
+
+  let priceSyncInFlight = false;
   async function syncLiveMarketPrices(forceShowToast = false) {
+    if (priceSyncInFlight) return; // P1: jangan tumpang tindih
+    priceSyncInFlight = true;
+    try {
+      await syncLiveMarketPricesInner(forceShowToast);
+    } finally {
+      priceSyncInFlight = false;
+    }
+  }
+
+  async function syncLiveMarketPricesInner(forceShowToast = false) {
     let liveVerified = false;
     let fetchedAtMs = 0;
     let sourceTag = state.lastPriceSyncMs > 0 ? (state.priceSourceLabel || 'Cached Feed') : 'Belum Ada Feed Live';
@@ -928,7 +989,12 @@
           if (Number(live.EURUSD) > 0) { state.prices.EURUSD = Number(live.EURUSD); anyPriceInPayload = true; }
 
           const parsedFetchedAt = Number(live.fetchedAtMs || live.timestampMs || 0);
-          liveVerified = Boolean(live.liveUpdated === true && anyPriceInPayload);
+          state.pairFresh = live.pairFresh || state.pairFresh || {};
+          state.pairUpdatedAtMs = live.pairUpdatedAtMs || state.pairUpdatedAtMs || {};
+          const activePairFresh = live.pairFresh
+            ? Boolean(live.pairFresh[state.signal.pair])
+            : Boolean(live.liveUpdated);
+          liveVerified = Boolean(activePairFresh && anyPriceInPayload);
           if (liveVerified) {
             fetchedAtMs = parsedFetchedAt > 0 ? parsedFetchedAt : Date.now();
             if (live.source) sourceTag = String(live.source);
@@ -3013,10 +3079,15 @@
     const maxWindowMs = tfMin * 60000;
     const now = Date.now();
     let endMs = Number(state.signal?.expiryEndMs) || 0;
-    if (!Number.isFinite(endMs) || endMs <= now || endMs - now > maxWindowMs) {
+    if (!Number.isFinite(endMs) || endMs <= 0 || endMs - now > maxWindowMs) {
       endMs = now + maxWindowMs;
       state.signal.expiryEndMs = endMs;
       saveState();
+    }
+    if (endMs <= now) {
+      // P1: expiry sungguhan — jangan diatur ulang diam-diam.
+      el.innerHTML = '<span class="text-rose-300 font-extrabold">EXPIRED — pindai ulang</span>';
+      return;
     }
     const remSec = Math.max(0, Math.floor((endMs - now) / 1000));
     const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
@@ -4207,12 +4278,17 @@
     syncNewsEngine(false);
 
     setInterval(updateClockAndSessions, 1000);
-    setInterval(() => syncLiveMarketPrices(false), 25000);
+    setInterval(() => syncLiveMarketPrices(false), 15000);
+    startBtcWebSocket();
     setInterval(() => flushNotificationQueue(false), 30000);
   });
 
   window.addEventListener('online', () => {
     flushNotificationQueue(true);
     syncLiveMarketPrices(false);
+  });
+
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) syncLiveMarketPrices(false);
   });
 })(window);
