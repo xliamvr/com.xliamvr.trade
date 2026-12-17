@@ -31,12 +31,11 @@
 
     result.nPattern = pattern;
 
-    if (result.status === 'SIGNAL') {
+    if (result.status === 'SIGNAL' || result.status === 'VALID' || result.valid) {
       const sameDir = pattern.detected && pattern.direction === result.direction;
       if (sameDir) {
-        if (Number.isFinite(Number(result.score))) {
-          result.score = Number(Math.min(9.9, Number(result.score) + 0.5).toFixed(1));
-        }
+        // Bonus Pola N kini dihitung di engine inti (konfluensi metode),
+        // bridge hanya menambah catatan agar skor HP = skor worker.
         if (Array.isArray(result.checklist)) {
           result.checklist.push(`✔ ${pattern.patternName} terkonfirmasi (${pattern.confidence}/10)`);
         }
