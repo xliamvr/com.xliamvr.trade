@@ -51,6 +51,37 @@
     smc: true, autofib: false, sessions: false, structure: true
   };
   var PANEL_INDS = ['rsi', 'macd', 'stoch'];
+  var RIGHT_OFFSET_RATIO = 0.15; // margin kanan ala TV: candle terakhir ~85% lebar
+  var TF_MS = { M1: 60000, M5: 300000, M15: 900000, M30: 1800000, H1: 3600000, H4: 14400000, D1: 86400000 };
+  function defaultView() {
+    return { count: 70, offset: -70 * RIGHT_OFFSET_RATIO, priceScale: 1, priceCenter: null };
+  }
+  function clampView(view, candleCount) {
+    view.count = Math.max(12, Math.min(candleCount + 60, view.count));
+    // Pan bebas: boleh jauh ke area kosong kanan (offset negatif besar)
+    // dan ke kiri melewati candle pertama secukupnya.
+    var minOffset = -Math.max(24, view.count * 0.8);
+    var maxOffset = candleCount - Math.max(4, view.count * 0.2);
+    view.offset = Math.max(minOffset, Math.min(maxOffset, view.offset));
+    return view;
+  }
+  function fmtAge(fetchedAt) {
+    var t = Number(fetchedAt);
+    if (!Number.isFinite(t) || t <= 0) return '';
+    var sec = Math.max(0, Math.round((Date.now() - t) / 1000));
+    if (sec < 5) return 'baru saja';
+    if (sec < 60) return sec + ' dtk lalu';
+    var min = Math.floor(sec / 60);
+    if (min < 60) return min + ' mnt lalu';
+    return Math.floor(min / 60) + ' jam lalu';
+  }
+  function fmtCountdown(ms) {
+    if (!Number.isFinite(ms)) return '';
+    var sec = Math.max(0, Math.ceil(ms / 1000));
+    var h = Math.floor(sec / 3600), m = Math.floor(sec % 3600 / 60), ss = sec % 60;
+    var mm = String(m).padStart(2, '0'), s2 = String(ss).padStart(2, '0');
+    return h > 0 ? h + ':' + mm + ':' + s2 : mm + ':' + s2;
+  }
 
   function loadJSON(key, fallback) {
     try {
@@ -78,7 +109,7 @@
       canvas._liamState = {
         tool: 'cursor', drawings: [], selectedId: null, pending: null,
         crosshair: null, key: null, indicators: indicatorSettings(),
-        theme: loadJSON(THEME_KEY, null), panelOrder: []
+        theme: loadJSON(THEME_KEY, null), panelOrder: [], lastLivePrice: null, liveDir: 0
       };
       var st0 = canvas._liamState;
       PANEL_INDS.forEach(function (p) { if (st0.indicators[p]) st0.panelOrder.push(p); });
@@ -335,6 +366,24 @@
     var pipSize = Number.isFinite(opts.pipSize) && opts.pipSize > 0 ? opts.pipSize : 0.1;
     var st = chartState(canvas);
     var C = palette(canvas, opts);
+    // Harga live aplikasi (tick) — garis/label & candle terakhir mengikuti ini,
+    // bukan close candle cache, agar sama persis dengan harga real-time aplikasi.
+    var livePrice = Number(opts.livePrice);
+    var hasLive = Number.isFinite(livePrice) && livePrice > 0;
+    if (hasLive) {
+      if (Number.isFinite(st.lastLivePrice) && livePrice !== st.lastLivePrice) {
+        st.liveDir = livePrice > st.lastLivePrice ? 1 : -1;
+      }
+      st.lastLivePrice = livePrice;
+      var tfMs0 = TF_MS[tf] || 900000;
+      var lc = candles[candles.length - 1];
+      // Hanya candle periode berjalan yang diubah visualnya; candle lama tidak dipalsukan.
+      if (lc && (!lc.ts || Date.now() - lc.ts < tfMs0 * 1.5)) {
+        lc.close = livePrice;
+        lc.high = Math.max(lc.high, livePrice);
+        lc.low = Math.min(lc.low, livePrice);
+      }
+    }
     var drawKey = 'liamvtrade_drawings_' + pair + '_' + tf;
     if (st.key !== drawKey) {
       st.key = drawKey;
@@ -377,6 +426,13 @@
     ctx.fillStyle = C.axisText;
     ctx.font = '600 10px ui-monospace, monospace';
     ctx.fillText(clockWIB(), cssW - 8, 18);
+    var srcLabel = opts.dataSource ? String(opts.dataSource) : '';
+    var ageLabel = fmtAge(opts.dataFetchedAt);
+    if (srcLabel || ageLabel) {
+      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.fillStyle = C.axisText;
+      ctx.fillText([srcLabel, ageLabel].filter(Boolean).join(' · '), cssW - 8, 32);
+    }
     ctx.fillStyle = C.watermark;
     ctx.font = '700 44px system-ui, sans-serif';
     ctx.textAlign = 'center';
@@ -394,16 +450,13 @@
     }
 
     // Viewport kontinu: count (zoom waktu), offsetFloat (pan), skala harga manual
-    var view = canvas._liamView ||
-      { count: 70, offset: 0, priceScale: 1, priceCenter: null };
-    view.count = Math.max(12, Math.min(candles.length + 30, view.count));
-    view.offset = Math.max(-10, Math.min(candles.length - 12, view.offset));
+    var view = clampView(canvas._liamView || defaultView(), candles.length);
     canvas._liamView = view;
     var endFloat = candles.length - view.offset;
     var startFloat = endFloat - view.count;
-    var baseIndex = Math.floor(startFloat);
+    var baseIndex = Math.max(0, Math.floor(startFloat));
     var endIndex = Math.min(candles.length, Math.ceil(endFloat));
-    var visible = candles.slice(Math.max(0, baseIndex), endIndex);
+    var visible = candles.slice(baseIndex, endIndex);
 
     var axisW = 66;
     var plotW = cssW - axisW - 6;
@@ -417,9 +470,10 @@
     visible.forEach(function (c) {
       minP = Math.min(minP, c.low); maxP = Math.max(maxP, c.high);
     });
+    if (hasLive) { minP = Math.min(minP, livePrice); maxP = Math.max(maxP, livePrice); }
     var sig = opts.signal || null;
     if (sig) {
-      [sig.entry, sig.sl, sig.tp1, sig.tp2].forEach(function (v) {
+      [sig.entry, sig.sl, sig.tp1, sig.tp2, sig.tp3].forEach(function (v) {
         if (Number.isFinite(Number(v))) {
           minP = Math.min(minP, Number(v)); maxP = Math.max(maxP, Number(v));
         }
@@ -572,10 +626,11 @@
       });
     }
 
-    // Sinyal aktif
+    // Sinyal BUY/SELL: kotak risiko/reward + garis entry/SL/TP + label arah besar.
     if (sig && Number.isFinite(Number(sig.entry))) {
       var entry = Number(sig.entry), sl = Number(sig.sl), tp2 = Number(sig.tp2 || sig.tp1);
-      var sigX = x(candles.length - 12);
+      var sigFrom = Math.max(0, candles.length - 12);
+      var sigX = Math.max(0, x(sigFrom));
       if (Number.isFinite(sl)) {
         ctx.fillStyle = C.risk;
         ctx.fillRect(sigX, Math.min(y(entry), y(sl)), plotW + 4 - sigX, Math.abs(y(sl) - y(entry)));
@@ -584,10 +639,36 @@
         ctx.fillStyle = C.reward;
         ctx.fillRect(sigX, Math.min(y(entry), y(tp2)), plotW + 4 - sigX, Math.abs(y(tp2) - y(entry)));
       }
-      levelLine(candles.length - 12, entry, C.line, false, (sig.direction || '') + ' ENTRY');
-      if (Number.isFinite(sl)) levelLine(candles.length - 12, sl, C.lineRed, false, 'SL');
-      if (Number.isFinite(Number(sig.tp1))) levelLine(candles.length - 12, Number(sig.tp1), C.lastPrice, false, 'TP1');
-      if (Number.isFinite(tp2)) levelLine(candles.length - 12, tp2, C.lastPrice, false, 'TP2');
+      // Garis entry berkedip halus saat harga live mendekati entry (<0,1%).
+      var nearEntry = hasLive && Math.abs(livePrice - entry) / entry < 0.001;
+      if (nearEntry) {
+        ctx.save();
+        ctx.globalAlpha = 0.45 + 0.4 * Math.abs(Math.sin(Date.now() / 280));
+        ctx.strokeStyle = '#ff9800'; ctx.lineWidth = 3.4;
+        ctx.beginPath(); ctx.moveTo(sigX, y(entry)); ctx.lineTo(plotW + 4, y(entry)); ctx.stroke();
+        ctx.restore();
+      }
+      levelLine(sigFrom, entry, nearEntry ? '#ff9800' : C.line, false,
+        (sig.direction || '') + ' ENTRY' + (nearEntry ? ' — harga dekat!' : ''));
+      if (Number.isFinite(sl)) levelLine(sigFrom, sl, C.lineRed, false, 'SL');
+      if (Number.isFinite(Number(sig.tp1))) levelLine(sigFrom, Number(sig.tp1), C.lastPrice, false, 'TP1');
+      if (Number.isFinite(tp2)) levelLine(sigFrom, tp2, C.lastPrice, false, 'TP2');
+      if (Number.isFinite(Number(sig.tp3))) levelLine(sigFrom, Number(sig.tp3), C.lastPrice, true, 'TP3');
+      // Label arah besar + skor (kiri atas area plot, di bawah legenda indikator).
+      var isBuy = String(sig.direction || '').toUpperCase() === 'BUY';
+      var scoreTxt = Number.isFinite(Number(sig.score))
+        ? ' · Skor ' + Number(sig.score).toFixed(1) + '/10' : '';
+      var badge = (isBuy ? '▲ BUY' : '▼ SELL') + scoreTxt +
+        (sig.timeframe ? ' · ' + sig.timeframe : '');
+      ctx.font = '800 13px system-ui, sans-serif';
+      var bw = ctx.measureText(badge).width + 18;
+      ctx.fillStyle = isBuy ? '#1e7d46' : '#c0392b';
+      ctx.beginPath();
+      if (ctx.roundRect) ctx.roundRect(6, plotTop + 20, bw, 24, 7);
+      else ctx.rect(6, plotTop + 20, bw, 24);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff'; ctx.textAlign = 'left';
+      ctx.fillText(badge, 15, plotTop + 37);
     }
 
     // Candle
@@ -872,16 +953,26 @@
       ctx.fillText(legend, 11, plotTop + 29);
     }
 
-    // Harga terakhir
-    ctx.strokeStyle = C.lastPrice;
+    // Garis + label harga LIVE aplikasi (fallback: close candle terakhir).
+    var shownPrice = hasLive ? livePrice : last.close;
+    var tickColor = st.liveDir > 0 ? '#26a69a' : (st.liveDir < 0 ? '#ef5350' : C.lastPrice);
+    ctx.strokeStyle = tickColor;
     ctx.setLineDash([3, 4]);
-    ctx.beginPath(); ctx.moveTo(0, y(last.close)); ctx.lineTo(plotW + 4, y(last.close)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(0, y(shownPrice)); ctx.lineTo(plotW + 4, y(shownPrice)); ctx.stroke();
     ctx.setLineDash([]);
-    ctx.fillStyle = C.lastPrice;
-    ctx.fillRect(plotW + 5, y(last.close) - 9, axisW - 4, 18);
+    var tfMs = TF_MS[tf] || 900000;
+    var countdown = last.ts ? fmtCountdown(last.ts + tfMs - Date.now()) : '';
+    var labelH = countdown ? 29 : 18;
+    var labelY = Math.max(plotTop, Math.min(plotTop + plotH - labelH, y(shownPrice) - labelH / 2));
+    ctx.fillStyle = tickColor;
+    ctx.fillRect(plotW + 5, labelY, axisW - 4, labelH);
     ctx.fillStyle = '#ffffff';
     ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'left';
-    ctx.fillText(fmt(last.close, decimals), plotW + 8, y(last.close) + 3.5);
+    ctx.fillText(fmt(shownPrice, decimals), plotW + 8, labelY + 12);
+    if (countdown) {
+      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.fillText('⏱ ' + countdown, plotW + 8, labelY + 24);
+    }
 
     // Sumbu waktu
     ctx.fillStyle = C.axisText;
@@ -933,9 +1024,7 @@
       return { x: e.clientX - rect.left, y: e.clientY - rect.top };
     }
     function view() {
-      if (!canvas._liamView) {
-        canvas._liamView = { count: 70, offset: 0, priceScale: 1, priceCenter: null };
-      }
+      if (!canvas._liamView) canvas._liamView = defaultView();
       return canvas._liamView;
     }
     function pointAt(pos) {
@@ -943,14 +1032,15 @@
       if (!g || !last) return null;
       var candles = last.candles;
       var idxFloat = g.startFloat + (pos.x - 4) / g.step - 0.5;
-      idxFloat = Math.max(-30, Math.min(candles.length + 30, idxFloat));
+      idxFloat = Math.max(-80, Math.min(candles.length + 80, idxFloat));
       var price = g.maxP - (pos.y - g.plotTop) / g.plotH * (g.maxP - g.minP);
       var i0 = Math.max(0, Math.min(candles.length - 2, Math.floor(idxFloat)));
-      var frac = idxFloat - i0, ts = null;
+      var ts = null;
       if (candles[i0] && candles[i0].ts) {
         var nextTs = candles[i0 + 1] && candles[i0 + 1].ts
           ? candles[i0 + 1].ts : candles[i0].ts + 900000;
-        ts = Math.round(candles[i0].ts + (nextTs - candles[i0].ts) * frac);
+        // Ekstrapolasi jujur ke area kosong kiri/kanan memakai jarak candle terakhir.
+        ts = Math.round(candles[i0].ts + (nextTs - candles[i0].ts) * (idxFloat - i0));
       }
       return { idxFloat: idxFloat, point: { ts: ts, price: price } };
     }
@@ -970,7 +1060,7 @@
       if (!g) return;
       var candles = canvas._liamLast.candles;
       var idxAtCenter = g.startFloat + (centerX - 4) / g.step;
-      var newCount = Math.max(12, Math.min(candles.length + 30, v.count * factor));
+      var newCount = Math.max(12, Math.min(candles.length + 60, v.count * factor));
       var ratio = (centerX - 4) / g.plotW;
       var newStart = idxAtCenter - ratio * newCount;
       v.count = newCount;
@@ -987,12 +1077,20 @@
       function px(pt) {
         var candles = last.candles, idx = g.baseIndex;
         if (pt.ts && candles.length) {
-          idx = candles.length - 1;
-          for (var i = 1; i < candles.length; i += 1) {
-            if (candles[i].ts >= pt.ts) {
-              var span = candles[i].ts - candles[i - 1].ts || 1;
-              idx = (i - 1) + (pt.ts - candles[i - 1].ts) / span;
-              break;
+          var n = candles.length;
+          var stepMs = n > 1 && candles[n - 1].ts && candles[n - 2].ts
+            ? (candles[n - 1].ts - candles[n - 2].ts || 900000) : 900000;
+          if (pt.ts <= candles[0].ts) {
+            idx = (pt.ts - candles[0].ts) / stepMs;
+          } else if (pt.ts >= candles[n - 1].ts) {
+            idx = (n - 1) + (pt.ts - candles[n - 1].ts) / stepMs;
+          } else {
+            for (var i = 1; i < n; i += 1) {
+              if (candles[i].ts >= pt.ts) {
+                var span = candles[i].ts - candles[i - 1].ts || 1;
+                idx = (i - 1) + (pt.ts - candles[i - 1].ts) / span;
+                break;
+              }
             }
           }
         }
@@ -1172,14 +1270,14 @@
       if (g && pos.x > g.plotW + 4) {
         v.priceScale = 1; v.priceCenter = null; // auto skala harga
       } else if (chartState(canvas).tool === 'cursor') {
-        canvas._liamView = { count: 70, offset: 0, priceScale: 1, priceCenter: null };
+        canvas._liamView = defaultView();
       }
       rerender();
     });
-    // Jam header berjalan (1 dtk, hanya bila canvas terlihat)
+    // Jam/countdown/kedip entry berjalan (0,5 dtk, hanya bila canvas terlihat)
     setInterval(function () {
       if (canvas.offsetParent !== null && canvas._liamLast) rerender();
-    }, 1000);
+    }, 500);
   }
 
   function rerenderCanvas(canvas) {
@@ -1188,7 +1286,44 @@
   }
   function resetView(canvas) {
     if (!canvas) return;
-    canvas._liamView = { count: 70, offset: 0, priceScale: 1, priceCenter: null };
+    canvas._liamView = defaultView();
+    rerenderCanvas(canvas);
+  }
+  // Kembali ke candle terakhir dengan margin kanan (tidak mentok kanan).
+  function goLive(canvas) {
+    if (!canvas) return;
+    var v = canvas._liamView || defaultView();
+    v.offset = -v.count * RIGHT_OFFSET_RATIO;
+    v.priceScale = 1; v.priceCenter = null;
+    canvas._liamView = v;
+    rerenderCanvas(canvas);
+  }
+  // Pusatkan tampilan ke harga tertentu (mis. entry sinyal): candle terakhir
+  // di ~62% lebar, skala harga menyesuaikan rentang SL–TP bila diberikan.
+  function centerOnPrice(canvas, price, spanPrice) {
+    if (!canvas || !Number.isFinite(Number(price))) return;
+    var v = canvas._liamView || defaultView();
+    v.offset = -v.count * 0.38;
+    v.priceCenter = Number(price);
+    var g = canvas._liamGeom;
+    if (g && Number.isFinite(Number(spanPrice)) && Number(spanPrice) > 0) {
+      var curRange = g.maxP - g.minP;
+      v.priceScale = Math.max(0.2, Math.min(8, curRange / (Number(spanPrice) / 0.72)));
+    }
+    canvas._liamView = v;
+    rerenderCanvas(canvas);
+  }
+  // Update tick live tanpa fetch candle ulang.
+  function updateLivePrice(canvas, price, meta) {
+    if (!canvas || !canvas._liamLast) return;
+    var opts = canvas._liamLast.opts || {};
+    if (Number.isFinite(Number(price)) && Number(price) > 0) opts.livePrice = Number(price);
+    if (meta && typeof meta === 'object') {
+      if (meta.dataSource) opts.dataSource = meta.dataSource;
+      if (meta.dataFetchedAt) opts.dataFetchedAt = meta.dataFetchedAt;
+      if ('signal' in meta) opts.signal = meta.signal;
+    }
+    canvas._liamLast.opts = opts;
     rerenderCanvas(canvas);
   }
   function zoomStep(canvas, dir) {
@@ -1198,7 +1333,7 @@
     var candles = canvas._liamLast.candles;
     var centerX = g.plotW / 2;
     var idxAtCenter = g.startFloat + (centerX - 4) / g.step;
-    var newCount = Math.max(12, Math.min(candles.length + 30,
+    var newCount = Math.max(12, Math.min(candles.length + 60,
       v.count * (dir > 0 ? 0.75 : 1.33)));
     var newStart = idxAtCenter - 0.5 * newCount;
     v.count = newCount;
@@ -1274,7 +1409,9 @@
   }
 
   global.LiamChart = {
-    render: render, resetView: resetView, toPNG: toPNG, zoomStep: zoomStep,
+    render: render, resetView: resetView, goLive: goLive,
+    centerOnPrice: centerOnPrice, updateLivePrice: updateLivePrice,
+    toPNG: toPNG, zoomStep: zoomStep,
     setTool: setTool, deleteSelected: deleteSelected,
     clearDrawings: clearDrawings, toggleIndicator: toggleIndicator,
     setTheme: setTheme, toggleTheme: toggleTheme, getState: getState
