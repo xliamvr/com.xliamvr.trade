@@ -8,8 +8,12 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v4.9.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=4.9.0" />
+  <title>Liamvtrade Quant Terminal <span data-app-version>v4.9.1</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=4.9.1" />
+  <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
+  <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
+  <link rel="shortcut icon" href="./favicon.ico" />
+  <link rel="apple-touch-icon" sizes="180x180" href="./apple-touch-icon.png" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +31,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4.9.0" />
+  <link rel="stylesheet" href="./style.css?v=4.9.1" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -430,15 +434,11 @@
       <svg class="w-24 h-24 intro-ring-spin text-amber-400/70" viewBox="0 0 100 100" fill="none">
         <circle cx="50" cy="50" r="44" stroke="currentColor" stroke-width="1.5" stroke-dasharray="18 10" />
       </svg>
-      <div class="absolute w-14 h-14 rounded-2xl rotate-45 bg-gradient-to-br from-amber-400 to-yellow-600 flex items-center justify-center shadow-lg shadow-amber-500/30">
-        <svg class="w-7 h-7 -rotate-45 text-slate-950" fill="none" stroke="currentColor" stroke-width="2.6" viewBox="0 0 24 24">
-          <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h4l3-7 4 14 3-7h4" />
-        </svg>
-      </div>
+      <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="absolute w-20 h-20 rounded-2xl object-cover bg-black shadow-lg shadow-amber-500/30" />
     </div>
     <div class="mt-4 text-center space-y-1">
       <div class="text-sm font-extrabold tracking-widest uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.9.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.9.1</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
 
@@ -472,11 +472,7 @@
   <header class="sticky top-0 z-40 bg-[#07080b]/95 backdrop-blur-md border-b border-slate-800/80 px-3.5 py-2.5">
     <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
       <div class="flex items-center gap-2 min-w-0">
-        <div class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-400/25 to-sky-400/10 border border-amber-400/40 flex items-center justify-center shrink-0">
-          <svg class="w-4 h-4 text-amber-300" fill="none" stroke="currentColor" stroke-width="2.4" viewBox="0 0 24 24">
-            <path stroke-linecap="round" stroke-linejoin="round" d="M3 17l6-6 4 4 8-8M17 7h4v4" />
-          </svg>
-        </div>
+        <img src="./icon-192.png" alt="Logo LiamvTrade" class="w-9 h-9 rounded-xl object-cover bg-black border border-amber-400/40 shrink-0" />
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="owner-name font-extrabold text-xs tracking-wide text-white truncate">XLIAMVR</span>
@@ -1784,6 +1780,21 @@
     <!-- TAB 5: PROFIL -->
     <section id="tab-profil" class="tab-pane space-y-4">
 
+      <!-- BRAND LIAMVTRADE + LOGO KELUARGA -->
+      <div class="glass-card motion-card rounded-2xl p-4 border border-amber-400/35 bg-black/60">
+        <div class="flex items-center gap-3.5">
+          <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="w-24 h-24 rounded-2xl object-cover bg-black shrink-0" />
+          <div class="min-w-0">
+            <div class="text-base font-extrabold tracking-widest uppercase text-amber-300">LiamvTrade</div>
+            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.9.1</span></div>
+            <div class="mt-2.5 flex items-center gap-2">
+              <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-9 h-9 rounded-lg object-cover bg-black shrink-0" />
+              <span class="text-[11px] text-slate-300 leading-snug">Bagian dari keluarga <span class="font-semibold text-amber-300">xliamvr</span> / Olympus Forge</span>
+            </div>
+          </div>
+        </div>
+      </div>
+
       <!-- TAMPILAN PREMIUM, TEMA & ANGGARAN PERFORMA HP -->
       <div class="glass-card motion-card rounded-2xl p-4 space-y-3 border border-amber-400/35">
         <div class="flex items-center justify-between gap-2">
@@ -2201,7 +2212,11 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.9.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.9.1</span></div>
+      <div class="flex items-center justify-center gap-1.5 pt-1">
+        <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-5 h-5 rounded object-cover bg-black" />
+        <span>Bagian dari keluarga xliamvr / Olympus Forge</span>
+      </div>
       <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
     </footer>
   </main>
@@ -2408,7 +2423,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.9.0</span></h3>
+        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.9.1</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2458,20 +2473,20 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=4.9.0"></script>
-  <script src="./candles-adapter.js?v=4.9.0"></script>
-  <script src="./npattern.js?v=4.9.0"></script>
-  <script src="./methods.js?v=4.9.0"></script>
-  <script src="./npattern-bridge.js?v=4.9.0"></script>
-  <script src="./news.js?v=4.9.0"></script>
-  <script src="./price-feed.js?v=4.9.0"></script>
-  <script src="./chart.js?v=4.9.0"></script>
-  <script src="./analytics.js?v=4.9.0"></script>
-  <script src="./app.js?v=4.9.0"></script>
-  <script src="./intelligence-upgrade.js?v=4.9.0"></script>
-  <script src="./calibration-fix.js?v=4.9.0"></script>
-  <script src="./ui-picker.js?v=4.9.0"></script>
-  <script src="./cloud-sync.js?v=4.9.0"></script>
+  <script src="./candles.js?v=4.9.1"></script>
+  <script src="./candles-adapter.js?v=4.9.1"></script>
+  <script src="./npattern.js?v=4.9.1"></script>
+  <script src="./methods.js?v=4.9.1"></script>
+  <script src="./npattern-bridge.js?v=4.9.1"></script>
+  <script src="./news.js?v=4.9.1"></script>
+  <script src="./price-feed.js?v=4.9.1"></script>
+  <script src="./chart.js?v=4.9.1"></script>
+  <script src="./analytics.js?v=4.9.1"></script>
+  <script src="./app.js?v=4.9.1"></script>
+  <script src="./intelligence-upgrade.js?v=4.9.1"></script>
+  <script src="./calibration-fix.js?v=4.9.1"></script>
+  <script src="./ui-picker.js?v=4.9.1"></script>
+  <script src="./cloud-sync.js?v=4.9.1"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2607,7 +2622,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=4.9.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=4.9.1', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
