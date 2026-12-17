@@ -222,6 +222,7 @@
         period: 'today',
         impact: 'all',
         pair: 'ALL',
+        currency: 'ALL',
         wire: []
       },
 
@@ -2151,6 +2152,12 @@
     renderNewsSection();
   }
 
+  function setNewsCurrencyFilter(currency) {
+    state.news.currency = currency;
+    saveState();
+    renderNewsSection();
+  }
+
   async function syncNewsEngine(forceToast = false) {
     const statusEl = document.getElementById('news-sync-status');
     if (statusEl) statusEl.textContent = '● Menyinkronkan Kalender & Macro Wire...';
@@ -2184,6 +2191,7 @@
     const period = state.news.period || 'today';
     const impact = state.news.impact || 'all';
     const pair = state.news.pair || 'ALL';
+    const currency = state.news.currency || 'ALL';
 
     return allEvents.filter((evt) => {
       let dateOk = true;
@@ -2197,17 +2205,65 @@
 
       const impactOk = impact === 'all' || evt.impact === impact;
       const pairOk = pair === 'ALL' || (Array.isArray(evt.affectedPairs) && evt.affectedPairs.includes(pair));
+      const currencyOk = currency === 'ALL' || evt.currency === currency;
 
-      return dateOk && impactOk && pairOk;
+      return dateOk && impactOk && pairOk && currencyOk;
     });
+  }
+
+  // ===== News: ikon SVG kecil (bukan emoji keyboard) =====
+  const NEWS_SVG = {
+    chevron: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m9 5 7 7-7 7"/></svg>',
+    chart: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><path d="M4 20V10M10 20V4M16 20v-8M22 20H2"/></svg>',
+    copy: '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="9" width="12" height="12" rx="2"/><path d="M5 15V5a2 2 0 0 1 2-2h10"/></svg>',
+    external: '<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 4h6v6M20 4 11 13M19 13v6a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1h6"/></svg>',
+    close: '<svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg>'
+  };
+
+  function escAttr(str) {
+    return escapeHtml(str).replace(/"/g, '&quot;');
+  }
+
+  function newsDateLabel(dateStr) {
+    const m = String(dateStr || '').match(/^(\d{4})-(\d{2})-(\d{2})$/);
+    if (!m) return String(dateStr || '');
+    const bulan = ['Jan', 'Feb', 'Mar', 'Apr', 'Mei', 'Jun', 'Jul', 'Agu', 'Sep', 'Okt', 'Nov', 'Des'];
+    return `${Number(m[3])} ${bulan[Number(m[2]) - 1] || ''} ${m[1]}`;
+  }
+
+  function newsImpactChip(impact) {
+    const high = impact === 'high';
+    return `<span class="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-full text-[10px] font-extrabold border ${
+      high ? 'bg-rose-500/15 text-rose-300 border-rose-500/40' : 'bg-amber-500/15 text-amber-300 border-amber-500/40'
+    }"><span class="w-1.5 h-1.5 rounded-full ${high ? 'bg-rose-400' : 'bg-amber-400'}"></span>${high ? 'High' : 'Medium'}</span>`;
+  }
+
+  function newsPairTendencyRows(pairs) {
+    if (!pairs) return '';
+    return Object.keys(pairs).map((pair) => {
+      const t = pairs[pair] || {};
+      const color = t.dir === 'naik' ? 'text-emerald-300' : t.dir === 'turun' ? 'text-rose-300' : 'text-slate-400';
+      const arrow = t.dir === 'naik'
+        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 19V5m-6 6 6-6 6 6"/></svg>'
+        : t.dir === 'turun'
+        ? '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 5v14m6-6-6 6-6-6"/></svg>'
+        : '<svg width="11" height="11" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" aria-hidden="true"><path d="M5 12h14"/></svg>';
+      return `<div class="flex items-start justify-between gap-2 py-1 border-b border-slate-800/60 last:border-0">
+        <span class="font-mono text-[11px] font-extrabold text-slate-200">${pair}</span>
+        <span class="text-right">
+          <span class="inline-flex items-center gap-1 text-[11px] font-extrabold ${color}">${arrow} cenderung ${escapeHtml(t.dir || 'netral')}</span>
+          <span class="block text-[10px] text-slate-400">${escapeHtml(t.note || '')}</span>
+        </span>
+      </div>`;
+    }).join('');
   }
 
   function renderNewsSection() {
     document.querySelectorAll('.news-period-btn').forEach((btn) => {
       const active = btn.getAttribute('data-news-period') === state.news.period;
       btn.className = active
-        ? 'news-period-btn py-2 rounded-xl text-xs font-bold bg-blue-600 text-white'
-        : 'news-period-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300';
+        ? 'news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-blue-600 text-white'
+        : 'news-period-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 text-slate-300';
     });
 
     document.querySelectorAll('.news-impact-btn').forEach((btn) => {
@@ -2215,16 +2271,24 @@
       const active = imp === state.news.impact;
       const baseColor = imp === 'high' ? 'text-rose-300' : imp === 'medium' ? 'text-amber-300' : 'text-slate-300';
       btn.className = active
-        ? 'news-impact-btn py-2 rounded-xl text-xs font-bold bg-blue-600 text-white'
-        : `news-impact-btn py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 ${baseColor}`;
+        ? 'news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-blue-600 text-white'
+        : `news-impact-btn min-h-[38px] py-2 rounded-xl text-xs font-bold bg-slate-900 border border-slate-800 ${baseColor}`;
     });
 
     document.querySelectorAll('.news-pair-btn').forEach((btn) => {
       const p = btn.getAttribute('data-news-pair');
       const active = p === state.news.pair;
       btn.className = active
-        ? 'news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-sky-500/20 border border-sky-400/50 text-sky-300'
-        : 'news-pair-btn py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400';
+        ? 'news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-sky-500/20 border border-sky-400/50 text-sky-300'
+        : 'news-pair-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400';
+    });
+
+    document.querySelectorAll('.news-currency-btn').forEach((btn) => {
+      const c = btn.getAttribute('data-news-currency');
+      const active = c === (state.news.currency || 'ALL');
+      btn.className = active
+        ? 'news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-amber-500/20 border border-amber-400/50 text-amber-300'
+        : 'news-currency-btn min-h-[36px] py-1.5 rounded-lg text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400';
     });
 
     const allEvents = global.LiamNews && typeof global.LiamNews.buildDynamicEconomicEvents === 'function'
@@ -2237,7 +2301,7 @@
       const highCount = filtered.filter((e) => e.impact === 'high').length;
       summaryEl.innerHTML = allEvents.length === 0
         ? 'Kalender live tidak tersedia saat ini. Tidak ada jadwal karangan yang ditampilkan.'
-        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Hindari entry agresif ±30 menit menjelang rilis data merah.`;
+        : `Menampilkan <strong>${filtered.length}</strong> agenda makro (<strong>${highCount} High Impact</strong>) untuk filter aktif. Ketuk kartu event untuk detail, deskripsi indikator, dan analisa skenario. Hindari entry agresif ±30 menit menjelang rilis data merah.`;
     }
 
     const bestEvt = global.LiamNews && typeof global.LiamNews.pickBestNewsOpportunity === 'function'
@@ -2257,19 +2321,29 @@
 
       bestContentEl.innerHTML = `
         <div class="flex items-center justify-between gap-2 flex-wrap">
-          <strong class="text-white text-sm">${bestEvt.title} (${bestEvt.timeWib})</strong>
+          <strong class="text-white text-sm">${escapeHtml(bestEvt.title)} (${escapeHtml(bestEvt.timeWib)})</strong>
           <div class="flex items-center gap-1.5 text-[11px]">
-            <span class="font-mono font-bold text-cyan-300">${bestEvt.verdictPair}</span>
+            <span class="font-mono font-bold text-cyan-300">${escapeHtml(bestEvt.verdictPair)}</span>
             ${dirBadge}
           </div>
         </div>
-        <p class="text-slate-300 mt-1">${bestEvt.verdictSummary}</p>
+        <p class="text-slate-300 mt-1">${escapeHtml(bestEvt.verdictSummary)}</p>
         <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 flex-wrap">
-          <span class="text-[11px] font-mono text-amber-300">${bestEvt.verdictConfidence}</span>
-          <button type="button" onclick="applyNewsEventToSignalTab('${bestEvt.id}')"
-            class="px-3 py-1 rounded-lg bg-blue-600 text-white text-[11px] font-extrabold active:scale-95">
-            ⚡ Muat ke Terminal Signals
-          </button>
+          <span class="text-[11px] font-mono text-amber-300">${escapeHtml(bestEvt.verdictConfidence)}</span>
+          <span class="flex items-center gap-1.5 flex-wrap">
+            <button type="button" onclick="openNewsEventDetail('${escAttr(bestEvt.id)}')"
+              class="px-3 py-1.5 rounded-lg bg-slate-800 border border-slate-700 text-slate-100 text-[11px] font-extrabold active:scale-95">
+              Detail &amp; Analisa
+            </button>
+            <button type="button" onclick="viewNewsEventOnChart('${escAttr(bestEvt.id)}')"
+              class="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg bg-sky-600 text-white text-[11px] font-extrabold active:scale-95">
+              ${NEWS_SVG.chart} Lihat di Chart
+            </button>
+            <button type="button" onclick="applyNewsEventToSignalTab('${escAttr(bestEvt.id)}')"
+              class="px-3 py-1.5 rounded-lg bg-blue-600 text-white text-[11px] font-extrabold active:scale-95">
+              Muat ke Terminal
+            </button>
+          </span>
         </div>
       `;
     }
@@ -2277,27 +2351,33 @@
     const wireListEl = document.getElementById('breaking-wire-list');
     if (wireListEl) {
       const wireData = state.news.wire && state.news.wire.length > 0 ? state.news.wire : [];
-      const itemsToRender = wireData.length > 0 ? wireData : [
-        {
-          title: 'Macro wire live tidak tersedia saat ini.',
-          source: 'LIVE WIRE',
-          time: '—',
-          impactTag: 'OFFLINE'
-        }
-      ];
-
-      wireListEl.innerHTML = itemsToRender
-        .map(
-          (w) => `
+      if (wireData.length === 0) {
+        wireListEl.innerHTML = `
           <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1">
+            <div class="text-[10px] font-mono text-sky-400 font-bold">LIVE WIRE</div>
+            <div class="text-xs font-bold text-slate-100 leading-snug">Macro wire live tidak tersedia saat ini. Tidak ada headline karangan yang ditampilkan.</div>
+          </div>`;
+      } else {
+        wireListEl.innerHTML = wireData.map((w) => {
+          const analysis = w.impactExplanation
+            ? { tag: w.impactTag, label: w.impactLabel, explanation: w.impactExplanation, pairs: w.impactPairs }
+            : (global.LiamNews && global.LiamNews.analyzeWireHeadline
+              ? global.LiamNews.analyzeWireHeadline(w.title)
+              : { tag: w.impactTag || 'PANTAU', label: '', explanation: '', pairs: '' });
+          const inner = `
             <div class="flex items-center justify-between gap-2 text-[10px] font-mono">
-              <span class="text-sky-400 font-bold">${w.source}</span>
-              <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">${w.impactTag} • ${w.time}</span>
+              <span class="text-sky-400 font-bold">${escapeHtml(w.source || 'FXSTREET LIVE WIRE')}</span>
+              <span class="px-2 py-0.5 rounded bg-slate-800 text-amber-300 font-bold">${escapeHtml(analysis.tag || 'PANTAU')} • ${escapeHtml(w.time || '')}</span>
             </div>
-            <div class="text-xs font-bold text-slate-100 leading-snug">${w.title}</div>
-          </div>`
-        )
-        .join('');
+            <div class="text-xs font-bold text-slate-100 leading-snug">${escapeHtml(w.title)}</div>
+            ${analysis.explanation ? `<p class="text-[11px] text-slate-400 leading-relaxed"><strong class="text-slate-300">${escapeHtml(analysis.label || '')}.</strong> ${escapeHtml(analysis.explanation)}</p>` : ''}
+            ${analysis.pairs ? `<div class="text-[10px] font-mono text-cyan-300">${escapeHtml(analysis.pairs)} <span class="text-slate-500">— indikasi, bukan sinyal</span></div>` : ''}
+            ${w.link ? `<div class="inline-flex items-center gap-1 text-[10px] font-bold text-sky-400">Buka sumber FXStreet ${NEWS_SVG.external}</div>` : ''}`;
+          return w.link
+            ? `<a href="${escAttr(w.link)}" target="_blank" rel="noopener noreferrer" class="block rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5 active:scale-[0.99]">${inner}</a>`
+            : `<div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5">${inner}</div>`;
+        }).join('');
+      }
     }
 
     const eventsContainer = document.getElementById('news-events-list');
@@ -2313,116 +2393,210 @@
         : `
         <div class="glass-card rounded-2xl p-5 text-center space-y-2">
           <div class="text-sm font-bold text-slate-200">Tidak ada jadwal news sesuai filter ini</div>
-          <p class="text-xs text-slate-400">Coba ubah periode ke "Minggu Ini" atau "Bulan Ini" untuk melihat agenda lanjutan.</p>
+          <p class="text-xs text-slate-400">Coba ubah periode ke "Minggu Ini" atau longgarkan filter mata uang/dampak.</p>
         </div>`;
       return;
     }
 
-    eventsContainer.innerHTML = filtered
-      .map((evt) => {
-        const isHigh = evt.impact === 'high';
-        const isBuy = evt.verdictDirection === 'BUY';
-        const isWait = evt.verdictDirection !== 'BUY' && evt.verdictDirection !== 'SELL';
-        const canTakePlan = !isWait && Boolean(evt.tradePlan && evt.tradePlan.entry);
-        const tp = evt.tradePlan || {};
-
-        return `
-          <div class="glass-card rounded-2xl p-4 space-y-3 border ${isHigh ? 'border-rose-500/35' : 'border-slate-800'}">
-            <div class="flex items-center justify-between gap-2 flex-wrap">
-              <div class="flex items-center gap-1.5">
-                <span class="px-2 py-0.5 rounded-md font-mono text-[10px] font-extrabold ${
-                  isHigh ? 'bg-rose-500/20 text-rose-300 border border-rose-500/40' : 'bg-amber-500/20 text-amber-300 border border-amber-500/40'
-                }">${isHigh ? '🔴 HIGH IMPACT' : '🟠 MEDIUM IMPACT'}</span>
-                <span class="px-2 py-0.5 rounded-md bg-slate-800 font-mono text-[10px] font-bold text-sky-300">${evt.currency}</span>
-              </div>
-              <span class="text-[11px] font-mono text-slate-400">${evt.dateStr} • <strong class="text-white">${evt.timeWib}</strong></span>
+    eventsContainer.innerHTML = filtered.map((evt) => {
+      const isHigh = evt.impact === 'high';
+      const released = evt.actualNum !== null && evt.actualNum !== undefined;
+      const dirChip = evt.verdictDirection === 'BUY'
+        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/20 text-emerald-300 text-[10px] font-mono font-extrabold">BUY bias</span>'
+        : evt.verdictDirection === 'SELL'
+        ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/20 text-rose-300 text-[10px] font-mono font-extrabold">SELL bias</span>'
+        : '<span class="px-2 py-0.5 rounded-full bg-amber-500/20 text-amber-300 text-[10px] font-mono font-extrabold">WAIT</span>';
+      return `
+        <div class="glass-card rounded-2xl border ${isHigh ? 'border-rose-500/35' : 'border-slate-800'} overflow-hidden">
+          <button type="button" onclick="openNewsEventDetail('${escAttr(evt.id)}')"
+            class="w-full text-left p-4 space-y-2.5 active:bg-slate-900/60">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-1.5 flex-wrap">
+                <span class="px-2 py-0.5 rounded-md bg-slate-800 font-mono text-[10px] font-extrabold text-sky-300">${escapeHtml(evt.currency)}</span>
+                ${newsImpactChip(evt.impact)}
+                ${released ? '<span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-[10px] font-extrabold">Sudah rilis</span>' : ''}
+              </span>
+              <span class="flex items-center gap-1 text-slate-400">
+                <span class="text-[11px] font-mono">${newsDateLabel(evt.dateStr)} • <strong class="text-white">${escapeHtml(evt.timeWib)}</strong></span>
+                ${NEWS_SVG.chevron}
+              </span>
             </div>
-
             <div>
-              <h3 class="text-sm font-extrabold text-white leading-snug">${evt.title}</h3>
-              <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
-                <span class="text-[10px] text-slate-400">Pair Terdampak:</span>
-                ${(evt.affectedPairs || [])
-                  .map((p) => `<span class="px-2 py-0.5 rounded bg-slate-900 border border-slate-700 text-[10px] font-mono font-bold text-slate-200">${p}</span>`)
-                  .join('')}
-              </div>
+              <h3 class="text-sm font-extrabold text-white leading-snug">${escapeHtml(evt.title)}</h3>
+              <div class="text-[11px] text-slate-400 mt-0.5">${escapeHtml(evt.indicatorLabel || '')} • Pair: ${(evt.affectedPairs || []).map(escapeHtml).join(', ')}</div>
             </div>
-
             <div class="grid grid-cols-3 gap-2 text-center font-mono text-xs bg-slate-950/75 rounded-xl p-2.5 border border-slate-800/80">
-              <div>
-                <span class="text-[9px] text-slate-400 block">FORECAST</span>
-                <strong class="text-sky-300">${evt.forecast}</strong>
-              </div>
-              <div>
-                <span class="text-[9px] text-slate-400 block">PREVIOUS</span>
-                <strong class="text-slate-200">${evt.previous}</strong>
-              </div>
-              <div>
-                <span class="text-[9px] text-slate-400 block">ACTUAL</span>
-                <strong class="text-amber-300">${evt.actual}</strong>
-              </div>
+              <div><span class="text-[9px] text-slate-400 block">AKTUAL</span><strong class="${released ? 'text-amber-300' : 'text-slate-500'}">${escapeHtml(evt.actual)}</strong></div>
+              <div><span class="text-[9px] text-slate-400 block">PRAKIRAAN</span><strong class="text-sky-300">${escapeHtml(evt.forecast)}</strong></div>
+              <div><span class="text-[9px] text-slate-400 block">SEBELUMNYA</span><strong class="text-slate-200">${escapeHtml(evt.previous)}</strong></div>
             </div>
-
-            <div class="rounded-xl p-3 border ${
-              isWait ? 'bg-amber-950/30 border-amber-500/35' : isBuy ? 'bg-emerald-950/30 border-emerald-500/35' : 'bg-rose-950/30 border-rose-500/35'
-            } space-y-1.5">
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] font-extrabold uppercase tracking-wider text-slate-300">ARAH DARI ACTUAL VS FORECAST</span>
-                <span class="px-2.5 py-0.5 rounded-full text-[11px] font-mono font-extrabold ${
-                  isWait ? 'bg-amber-500 text-slate-950' : isBuy ? 'bg-emerald-500 text-slate-950' : 'bg-rose-500 text-white'
-                }">${evt.verdictPair} • ${evt.verdictDirection}</span>
-              </div>
-              <p class="text-xs text-slate-200 leading-relaxed">${evt.verdictSummary}</p>
-              <div class="text-[10px] font-mono text-amber-300">${evt.verdictConfidence}</div>
+            <div class="flex items-center justify-between gap-2">
+              <span class="text-[10px] font-mono text-slate-400">${escapeHtml(evt.verdictPair)} • ${escapeHtml(evt.verdictConfidence)}</span>
+              ${dirChip}
             </div>
+          </button>
+          <div class="grid grid-cols-3 gap-2 px-4 pb-4">
+            <button type="button" onclick="openNewsEventDetail('${escAttr(evt.id)}')"
+              class="min-h-[38px] py-2 rounded-xl bg-blue-600 text-white text-[11px] font-extrabold active:scale-95">Detail &amp; Analisa</button>
+            <button type="button" onclick="viewNewsEventOnChart('${escAttr(evt.id)}')"
+              class="min-h-[38px] py-2 rounded-xl bg-sky-600/20 border border-sky-500/50 text-sky-300 text-[11px] font-extrabold active:scale-95 inline-flex items-center justify-center gap-1">${NEWS_SVG.chart} Lihat di Chart</button>
+            <button type="button" onclick="copyNewsEventPlan('${escAttr(evt.id)}')"
+              class="min-h-[38px] py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold active:scale-95 inline-flex items-center justify-center gap-1">${NEWS_SVG.copy} Copy Info</button>
+          </div>
+        </div>`;
+    }).join('');
+  }
 
-            <div class="rounded-xl bg-slate-900/80 border border-slate-800 p-3 space-y-1">
-              <div class="text-[10px] font-extrabold uppercase text-sky-400">ANALISA FUNDAMENTAL &amp; MAKRO</div>
-              <p class="text-xs text-slate-300 leading-relaxed">${evt.fundamentalReasoning}</p>
+  function openNewsEventDetail(id) {
+    const evt = findNewsEventById(id);
+    const modal = document.getElementById('news-detail-modal');
+    const body = document.getElementById('news-detail-body');
+    if (!evt || !modal || !body) return;
+    const analysis = global.LiamNews && global.LiamNews.analyzeNewsEvent
+      ? global.LiamNews.analyzeNewsEvent(evt) : null;
+    const released = evt.actualNum !== null && evt.actualNum !== undefined;
+
+    const scenarioHtml = analysis && !released ? `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-amber-300">Analisa Pra-Rilis — Skenario</div>
+        ${analysis.preBias ? `
+          <div class="rounded-xl bg-amber-950/30 border border-amber-500/35 p-3 space-y-1.5">
+            <div class="text-[11px] font-extrabold text-amber-200">${escapeHtml(analysis.preBias.label)}</div>
+            <p class="text-xs text-slate-200 leading-relaxed">${escapeHtml(analysis.preBias.text)}</p>
+            ${analysis.preBias.pairs ? `<div class="pt-1">${newsPairTendencyRows(analysis.preBias.pairs)}</div>` : ''}
+          </div>` : ''}
+        ${analysis.scenarios.map((sc) => `
+          <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1.5">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <strong class="text-xs text-white">${escapeHtml(sc.title)}</strong>
+              <span class="text-[11px] font-mono font-bold text-cyan-300">${escapeHtml(sc.currencyEffect)}</span>
             </div>
+            <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(sc.reason)}</p>
+            ${sc.pairs ? `<div class="pt-1">${newsPairTendencyRows(sc.pairs)}</div>` : ''}
+          </div>`).join('')}
+      </div>` : '';
 
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
-              <div class="rounded-xl bg-slate-900/90 border border-amber-500/30 p-2.5 space-y-1">
-                <div class="text-[10px] font-extrabold text-amber-300">${evt.poiPreNews?.label || 'Pre-News POI'}</div>
-                <div class="text-xs font-mono font-extrabold text-white">${evt.poiPreNews?.range || '--'}</div>
-                <div class="text-[10px] text-slate-400">${evt.poiPreNews?.note || ''}</div>
-              </div>
-              <div class="rounded-xl bg-slate-900/90 border border-cyan-500/30 p-2.5 space-y-1">
-                <div class="text-[10px] font-extrabold text-cyan-300">${evt.poiPostNews?.label || 'Post-News POI'}</div>
-                <div class="text-xs font-mono font-extrabold text-white">${evt.poiPostNews?.range || '--'}</div>
-                <div class="text-[10px] text-slate-400">${evt.poiPostNews?.note || ''}</div>
-              </div>
-            </div>
+    const postHtml = analysis && released && analysis.post ? `
+      <div class="space-y-2">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-cyan-300">Analisa Hasil Rilis</div>
+        <div class="rounded-xl bg-cyan-950/30 border border-cyan-500/35 p-3 space-y-1.5">
+          <p class="text-xs text-slate-100 leading-relaxed">${escapeHtml(analysis.post.surpriseText)}</p>
+          <div class="text-[11px] font-mono font-bold text-cyan-300">${escapeHtml(analysis.post.currencyEffect)}</div>
+          <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(analysis.post.reason)}</p>
+          ${analysis.post.pairs ? `<div class="pt-1">${newsPairTendencyRows(analysis.post.pairs)}</div>` : ''}
+          <p class="text-[11px] text-slate-400 leading-relaxed">${escapeHtml(analysis.post.note)}</p>
+        </div>
+      </div>` : '';
 
-            ${
-              tp.entry
-                ? `
-                <div class="rounded-xl bg-slate-950/85 border border-slate-800 p-2.5 font-mono text-[11px] flex items-center justify-between gap-2 flex-wrap">
-                  <span>Entry: <strong class="text-sky-400">${tp.entry}</strong></span>
-                  <span>SL: <strong class="text-rose-400">${tp.sl}</strong></span>
-                  <span>TP1: <strong class="text-emerald-400">${tp.tp1}</strong></span>
-                  <span>TP2: <strong class="text-emerald-300">${tp.tp2}</strong></span>
-                </div>`
-                : ''
-            }
+    body.innerHTML = `
+      <div class="flex items-start justify-between gap-3">
+        <div class="space-y-1.5">
+          <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Market Calendar ${escapeHtml(evt.currency)}</div>
+          <h3 class="text-lg font-extrabold text-white leading-tight">${escapeHtml(evt.title)}</h3>
+          <div class="flex items-center gap-1.5 flex-wrap">
+            <span class="px-2 py-0.5 rounded-md bg-slate-800 font-mono text-[10px] font-extrabold text-sky-300">${escapeHtml(evt.currency)}</span>
+            ${newsImpactChip(evt.impact)}
+            <span class="px-2 py-0.5 rounded-full bg-slate-800 border border-slate-700 text-[10px] font-mono text-slate-300">${newsDateLabel(evt.dateStr)} • ${escapeHtml(evt.timeWib)} (Asia/Jakarta)</span>
+            ${released ? '<span class="px-2 py-0.5 rounded-full bg-cyan-500/15 border border-cyan-500/40 text-cyan-300 text-[10px] font-extrabold">Sudah rilis</span>' : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold">Belum rilis</span>'}
+          </div>
+        </div>
+        <button type="button" onclick="closeNewsEventDetail()" aria-label="Tutup detail"
+          class="shrink-0 w-9 h-9 rounded-full bg-slate-800 border border-slate-700 text-slate-200 inline-flex items-center justify-center active:scale-95">${NEWS_SVG.close}</button>
+      </div>
 
-            <div class="grid grid-cols-3 gap-2 pt-0.5">
-              <button type="button" ${canTakePlan ? `onclick="executeNewsPlanToJournal('${evt.id}')"` : 'disabled'}
-                class="py-2 rounded-xl text-[11px] font-extrabold ${canTakePlan ? 'bg-blue-600 text-white active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                ${canTakePlan ? `⚡ Ambil ${evt.verdictDirection}` : '⏳ WAIT — tanpa plan'}
-              </button>
-              <button type="button" onclick="copyNewsEventPlan('${evt.id}')"
-                class="py-2 rounded-xl bg-slate-800 border border-slate-700 text-slate-200 text-[11px] font-bold active:scale-95">
-                📋 Copy Info
-              </button>
-              <button type="button" ${canTakePlan ? `onclick="sendNewsEventToTelegram('${evt.id}')"` : 'disabled'}
-                class="py-2 rounded-xl text-[11px] font-extrabold ${canTakePlan ? 'bg-emerald-600 text-white active:scale-95' : 'bg-slate-800 text-slate-500 cursor-not-allowed'}">
-                📨 Kirim Tele
-              </button>
-            </div>
-          </div>`;
-      })
-      .join('');
+      <div class="grid grid-cols-3 gap-2 text-center font-mono">
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+          <span class="text-[9px] tracking-wider text-slate-400 block">AKTUAL</span>
+          <strong class="text-base ${released ? 'text-amber-300' : 'text-slate-500'}">${escapeHtml(evt.actual)}</strong>
+        </div>
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+          <span class="text-[9px] tracking-wider text-slate-400 block">PRAKIRAAN</span>
+          <strong class="text-base text-sky-300">${escapeHtml(evt.forecast)}</strong>
+        </div>
+        <div class="rounded-xl bg-slate-950/80 border border-slate-800 p-3">
+          <span class="text-[9px] tracking-wider text-slate-400 block">SEBELUMNYA</span>
+          <strong class="text-base text-slate-100">${escapeHtml(evt.previous)}</strong>
+        </div>
+      </div>
+
+      <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Deskripsi — ${escapeHtml(evt.indicatorLabel || evt.title)}</div>
+        <p class="text-xs text-slate-300 leading-relaxed">${escapeHtml(analysis ? analysis.description : (evt.description || ''))}</p>
+        <div class="text-[11px] text-slate-400">Pair terdampak: <span class="font-mono text-slate-200">${(evt.affectedPairs || []).map(escapeHtml).join(', ')}</span></div>
+      </div>
+
+      ${scenarioHtml}
+      ${postHtml}
+
+      <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1">
+        <div class="text-[10px] font-extrabold uppercase tracking-wider text-sky-400">Sumber</div>
+        <p class="text-xs text-slate-300">${escapeHtml(analysis ? analysis.source : (evt.source || 'ForexFactory (kalender ekonomi)'))}</p>
+        <p class="text-[11px] text-amber-300/90 leading-relaxed">${escapeHtml(analysis ? analysis.disclaimer : 'Prediksi sementara, bukan kepastian.')}</p>
+      </div>
+
+      <div class="grid grid-cols-2 gap-2 pb-1">
+        <button type="button" onclick="viewNewsEventOnChart('${escAttr(evt.id)}')"
+          class="min-h-[42px] py-2.5 rounded-xl bg-sky-600 text-white text-xs font-extrabold active:scale-95 inline-flex items-center justify-center gap-1.5">${NEWS_SVG.chart} Lihat di Chart</button>
+        <button type="button" onclick="copyNewsEventPlan('${escAttr(evt.id)}')"
+          class="min-h-[42px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-bold active:scale-95 inline-flex items-center justify-center gap-1.5">${NEWS_SVG.copy} Copy Info</button>
+      </div>`;
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+  }
+
+  function closeNewsEventDetail() {
+    const modal = document.getElementById('news-detail-modal');
+    if (modal) modal.classList.add('hidden');
+    document.body.style.overflow = '';
+  }
+
+  function updateChartNewsEventBanner() {
+    const banner = document.getElementById('chart-news-event-banner');
+    if (!banner) return;
+    const ev = state.chart && state.chart.newsEvent;
+    if (!ev || ev.pair !== (state.chart.pair || 'XAUUSD')) {
+      banner.classList.add('hidden');
+      banner.classList.remove('flex');
+      banner.innerHTML = '';
+      return;
+    }
+    banner.classList.remove('hidden');
+    banner.classList.add('flex');
+    banner.innerHTML = `
+      <span class="text-[11px] leading-snug"><strong class="text-amber-300">Event news:</strong>
+      <span class="text-slate-100 font-bold">${escapeHtml(ev.title)}</span>
+      <span class="text-slate-400">• ${escapeHtml(ev.currency || '')} • ${newsDateLabel(ev.dateStr)} ${escapeHtml(ev.timeWib || '')} • garis penanda di chart bila waktunya masuk rentang candle</span></span>
+      <button type="button" onclick="clearChartNewsEvent()" aria-label="Hapus penanda event"
+        class="shrink-0 w-7 h-7 rounded-full bg-slate-800 border border-slate-700 text-slate-300 inline-flex items-center justify-center active:scale-95">${NEWS_SVG.close}</button>`;
+  }
+
+  function clearChartNewsEvent() {
+    if (state.chart) state.chart.newsEvent = null;
+    saveState();
+    updateChartNewsEventBanner();
+    renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+  }
+
+  function viewNewsEventOnChart(id) {
+    const evt = findNewsEventById(id);
+    if (!evt) return;
+    const pair = evt.primaryPair || evt.verdictPair || 'XAUUSD';
+    closeNewsEventDetail();
+    state.chart.pair = pair;
+    state.chart.interval = '15';
+    state.chart.newsEvent = {
+      id: evt.id, title: evt.title, currency: evt.currency,
+      dateStr: evt.dateStr, timeWib: evt.timeWib,
+      timestampMs: evt.timestampMs || null, pair
+    };
+    saveState();
+    if (state.activeTab !== 'chart') switchMainTab('chart');
+    const sel = document.getElementById('chart-pair-select');
+    if (sel) sel.value = pair;
+    updateChartNewsEventBanner();
+    renderLiamChart(pair, '15');
+    scanChartStructure(false);
+    showToast(`Chart ${pair} M15 — event ${evt.title} (${evt.timeWib})`, 'info');
   }
 
   function findNewsEventById(id) {
@@ -2446,10 +2620,15 @@
     const evt = findNewsEventById(id);
     if (!evt) return;
     const tp = evt.tradePlan || {};
+    const analysis = global.LiamNews && global.LiamNews.analyzeNewsEvent
+      ? global.LiamNews.analyzeNewsEvent(evt) : null;
     const txt = [
-      `📰 NEWS PLAN: ${evt.title} (${evt.timeWib})`,
-      `Pair: ${evt.verdictPair} | Arah: ${evt.verdictDirection}`,
-      `Forecast: ${evt.forecast} | Prev: ${evt.previous}`,
+      `NEWS: ${evt.title} (${evt.dateStr} ${evt.timeWib})`,
+      `Pair: ${evt.verdictPair} | Arah dari aktual vs prakiraan: ${evt.verdictDirection}`,
+      `Aktual: ${evt.actual} | Prakiraan: ${evt.forecast} | Sebelumnya: ${evt.previous}`,
+      analysis && analysis.post ? `Analisa hasil: ${analysis.post.surpriseText} ${analysis.post.currencyEffect}.` : '',
+      analysis && analysis.preBias ? `Bias sementara (lemah): ${analysis.preBias.text}` : '',
+      analysis ? 'Catatan: prediksi sementara, bukan kepastian/bukan sinyal entry. Sumber: ForexFactory.' : '',
       evt.poiPreNews?.range && evt.poiPreNews.range !== '--' ? `Pre-News POI: ${evt.poiPreNews.range}` : '',
       evt.poiPostNews?.range && evt.poiPostNews.range !== '--' ? `Post-News POI: ${evt.poiPostNews.range}` : '',
       tp.entry ? `Entry: ${tp.entry} | SL: ${tp.sl} | TP1: ${tp.tp1} | TP2: ${tp.tp2}` : ''
@@ -4193,7 +4372,13 @@
     } catch (_) {}
     const savedSig = lastSignalForChart();
     const sig = savedSig && savedSig.pair === pair ? savedSig : null;
+    const newsEv = state.chart && state.chart.newsEvent && state.chart.newsEvent.pair === pair
+      ? state.chart.newsEvent : null;
+    updateChartNewsEventBanner();
     global.LiamChart.render(canvas, candles, {
+      eventMarker: newsEv && newsEv.timestampMs
+        ? { timestampMs: newsEv.timestampMs, label: 'NEWS ' + (newsEv.timeWib || '') }
+        : null,
       pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
       appTheme: state.theme, signal: sig,
       // Harga live aplikasi — sama persis dengan angka real-time di aplikasi.
@@ -5027,6 +5212,11 @@
     setNewsPeriodFilter,
     setNewsImpactFilter,
     setNewsPairFilter,
+    setNewsCurrencyFilter,
+    openNewsEventDetail,
+    closeNewsEventDetail,
+    viewNewsEventOnChart,
+    clearChartNewsEvent,
     syncNewsEngine,
     applyNewsEventToSignalTab,
     copyNewsEventPlan,
