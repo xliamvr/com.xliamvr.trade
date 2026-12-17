@@ -551,7 +551,9 @@
     if (tabName === 'chart') {
       const sel = document.getElementById('chart-pair-select');
       if (sel) sel.value = state.chart.pair;
+      renderTfFavorites();
       renderTradingViewChart(state.chart.pair);
+      if (typeof renderMultiChart === 'function') renderMultiChart();
       scanChartStructure(false);
     } else if (tabName === 'news') {
       // TTL adaptif di news.js yang menentukan perlu fetch atau cukup cache.
@@ -4339,15 +4341,93 @@
     scanChartStructure(false);
   }
 
+  const CHART_ALL_TFS = ['M1', 'M3', 'M5', 'M10', 'M15', 'M30', 'H1', 'H2',
+    'H4', 'H12', 'D1', 'W1', 'MN1', '1Y'];
+  const CHART_ENGINE_TFS = ['M5', 'M15', 'H1', 'H4'];
+  const CHART_INTERVAL_TO_TF = {
+    '1': 'M1', '3': 'M3', '5': 'M5', '10': 'M10', '15': 'M15', '30': 'M30',
+    '60': 'H1', '120': 'H2', '240': 'H4', '720': 'H12', '1440': 'D1',
+    '10080': 'W1', '43200': 'MN1', '525600': '1Y'
+  };
+  const CHART_TF_TO_INTERVAL = Object.fromEntries(
+    Object.entries(CHART_INTERVAL_TO_TF).map(([k, v]) => [v, k]));
+  const TF_FAVORITES_KEY = 'liamvtrade_chart_tf_favorites';
+  function loadTfFavorites() {
+    try {
+      const raw = JSON.parse(localStorage.getItem(TF_FAVORITES_KEY) || 'null');
+      if (Array.isArray(raw)) {
+        const clean = raw.filter((t) => CHART_ALL_TFS.includes(t));
+        if (clean.length) return clean;
+      }
+    } catch (_) {}
+    return ['M1', 'M5', 'M15', 'H1', 'H4', 'D1'];
+  }
+  function currentChartTf() {
+    return CHART_INTERVAL_TO_TF[String(state.chart.interval || '15')] || 'M15';
+  }
+  function starSvg(filled) {
+    return `<svg width="13" height="13" viewBox="0 0 24 24" fill="${filled ? '#f59e0b' : 'none'}" stroke="#f59e0b" stroke-width="2" aria-hidden="true"><path d="M12 2l2.9 6.3 6.9.8-5.1 4.7 1.4 6.8L12 17.2 5.9 20.6l1.4-6.8L2.2 9.1l6.9-.8z"/></svg>`;
+  }
+  let tfFavoritesSig = '';
+  function renderTfFavorites() {
+    const favs = loadTfFavorites();
+    const cur = currentChartTf();
+    const sig = favs.join(',') + '|' + cur + '|' + (state.chart.pair || '');
+    const listEl = document.getElementById('chart-tf-all-list');
+    if (sig === tfFavoritesSig && listEl && listEl.innerHTML) return;
+    tfFavoritesSig = sig;
+    const bar = document.getElementById('chart-tf-favorites');
+    if (bar) {
+      bar.innerHTML = favs.map((tf) => `
+        <button type="button" onclick="selectChartTf('${tf}')"
+          class="min-h-[34px] px-2.5 rounded-lg text-[11px] font-extrabold tap-spring shrink-0 whitespace-nowrap ${tf === cur ? 'bg-sky-600 text-white' : 'bg-slate-800 text-slate-200'}">${tf}</button>`).join('');
+    }
+    const list = document.getElementById('chart-tf-all-list');
+    if (list) {
+      const pair = state.chart.pair || 'XAUUSD';
+      list.innerHTML = CHART_ALL_TFS.map((tf) => {
+        const sup = global.LiamCandles && global.LiamCandles.timeframeSupport
+          ? global.LiamCandles.timeframeSupport(pair, tf) : null;
+        const note = sup && sup.mode === 'aggregate'
+          ? `agregasi ${sup.base}` : (CHART_ENGINE_TFS.includes(tf) ? 'engine sinyal' : 'chart/analisa');
+        return `<div class="flex items-center gap-1 rounded-lg ${tf === cur ? 'bg-sky-700' : 'bg-slate-800'} px-1 py-1">
+          <button type="button" onclick="selectChartTf('${tf}')" class="flex-1 text-left px-2 py-1.5 text-[12px] font-extrabold text-white tap-spring">${tf}
+            <span class="block text-[9px] font-bold text-slate-300">${note}</span></button>
+          <button type="button" aria-label="Favorit ${tf}" onclick="toggleTfFavorite('${tf}')" class="p-2 tap-spring">${starSvg(favs.includes(tf))}</button>
+        </div>`;
+      }).join('');
+    }
+  }
+  function toggleAllTimeframesPanel() {
+    const panel = document.getElementById('chart-tf-all-panel');
+    if (panel) panel.classList.toggle('hidden');
+    renderTfFavorites();
+  }
+  function toggleTfFavorite(tf) {
+    let favs = loadTfFavorites();
+    if (favs.includes(tf)) {
+      if (favs.length <= 1) { showToast('Minimal satu TF favorit.', 'warn'); return; }
+      favs = favs.filter((t) => t !== tf);
+    } else {
+      favs = CHART_ALL_TFS.filter((t) => favs.includes(t) || t === tf);
+    }
+    try { localStorage.setItem(TF_FAVORITES_KEY, JSON.stringify(favs)); } catch (_) {}
+    renderTfFavorites();
+  }
+  function selectChartTf(tf) {
+    if (!CHART_ALL_TFS.includes(tf)) return;
+    focusChartTimeframe(CHART_TF_TO_INTERVAL[tf]);
+  }
   function focusChartTimeframe(intervalCode) {
     state.chart.interval = String(intervalCode);
     saveState();
     renderTradingViewChart(state.chart.pair || 'XAUUSD', intervalCode);
-    showToast(`Chart difokuskan ke interval ${intervalCode}m`, 'info');
+    const tf = CHART_INTERVAL_TO_TF[String(intervalCode)] || intervalCode;
+    showToast(CHART_ENGINE_TFS.includes(tf)
+      ? `Chart ${tf} (timeframe engine sinyal).`
+      : `Chart ${tf} untuk analisa; engine sinyal tetap M5/M15/H1/H4.`, 'info');
+    renderTfFavorites();
   }
-
-  const CHART_INTERVAL_TO_TF = { '5': 'M5', '15': 'M15', '60': 'H1', '240': 'H4' };
-  const CHART_TF_TO_INTERVAL = { M5: '5', M15: '15', H1: '60', H4: '240' };
   const LAST_SIGNAL_CHART_KEY = 'liamvtrade_last_signal_chart_v1';
   let liamChartSeq = 0;
   let liamChartRefreshTimer = null;
@@ -4525,7 +4605,7 @@
     if (pair === 'BTCUSDT') return 'Binance live';
     if (src === 'twelvedata') return bundle.staleFallback ? 'TwelveData (cache)' : 'TwelveData';
     if (src === 'binance') return 'Binance live';
-    return src || 'Candle cache';
+    return (src || 'Candle cache') + (bundle && bundle.aggregatedFrom ? ` · agregasi ${bundle.aggregatedFrom}` : '');
   }
   // Dorong harga live aplikasi ke chart tanpa fetch candle ulang.
   function pushLivePriceToChart() {
@@ -4694,6 +4774,180 @@
     }
     const playBtn = document.getElementById('liam-chart-replay-play');
     if (playBtn) playBtn.textContent = st.replay.playing ? 'Jeda' : 'Putar';
+    const lockBtn = document.getElementById('liam-chart-lock-btn');
+    if (lockBtn) {
+      lockBtn.textContent = st.selectedLocked ? 'Buka Kunci Gambar' : 'Kunci Gambar';
+      lockBtn.classList.toggle('bg-amber-600', Boolean(st.selectedLocked));
+      lockBtn.classList.toggle('bg-slate-800', !st.selectedLocked);
+    }
+    if (st.params) {
+      Object.keys(st.params).forEach((k) => {
+        const input = document.getElementById('ind-param-' + k);
+        if (input && document.activeElement !== input) input.value = st.params[k];
+      });
+      const labels = {
+        ema20: `EMA ${st.params.emaFast}`, ema50: `EMA ${st.params.emaSlow}`,
+        sma50: `SMA ${st.params.sma}`, rsi: `RSI ${st.params.rsi}`,
+        atr: `ATR ${st.params.atr}`,
+        bb: `Bollinger Bands ${st.params.bbPeriod}/${st.params.bbDev}`
+      };
+      Object.keys(labels).forEach((k) => {
+        const el = document.querySelector(`[data-ind-name="${k}"]`);
+        if (el) el.textContent = labels[k];
+      });
+    }
+    document.querySelectorAll('[data-multi-mode]').forEach((btn) => {
+      const active = Number(btn.getAttribute('data-multi-mode')) === multiChartConfig().mode;
+      btn.classList.toggle('bg-sky-700', active);
+    });
+    renderTfFavorites();
+  }
+
+  function toggleLiamChartLock() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const res = global.LiamChart.toggleLockSelected(canvas);
+    if (!res) { showToast('Pilih dulu gambarnya dengan Kursor, lalu kunci.', 'warn'); return; }
+    syncLiamChartToolbar();
+    showToast(res.locked
+      ? 'Gambar dikunci: tidak bisa digeser/dihapus sampai dibuka kunci.'
+      : 'Kunci gambar dibuka.', 'success');
+  }
+  function applyLiamChartParams() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    const partial = {};
+    ['emaFast', 'emaSlow', 'sma', 'rsi', 'atr', 'bbPeriod', 'bbDev'].forEach((k) => {
+      const input = document.getElementById('ind-param-' + k);
+      if (input && input.value !== '') partial[k] = Number(input.value);
+    });
+    global.LiamChart.setParams(canvas, partial);
+    syncLiamChartToolbar();
+    showToast('Parameter indikator diterapkan dan tersimpan.', 'success');
+  }
+  function resetLiamChartParams() {
+    const canvas = document.getElementById('liam-chart');
+    if (!canvas || !global.LiamChart) return;
+    global.LiamChart.resetParams(canvas);
+    syncLiamChartToolbar();
+    showToast('Parameter indikator direset ke bawaan.', 'info');
+  }
+
+  // ---------- Multi-chart 2/4 panel ----------
+  const MULTI_KEY = 'liamvtrade_multichart';
+  let multiChartTimer = null;
+  let multiChartSeq = 0;
+  function multiChartConfig() {
+    let cfg = null;
+    try { cfg = JSON.parse(localStorage.getItem(MULTI_KEY) || 'null'); } catch (_) {}
+    const defaults = {
+      mode: 1,
+      panels: [
+        { pair: 'XAUUSD', tf: 'M15' }, { pair: 'XAUUSD', tf: 'H1' },
+        { pair: 'BTCUSDT', tf: 'M15' }, { pair: 'EURUSD', tf: 'M15' }
+      ]
+    };
+    if (!cfg || typeof cfg !== 'object') return defaults;
+    cfg.mode = [1, 2, 4].includes(cfg.mode) ? cfg.mode : 1;
+    if (!Array.isArray(cfg.panels)) cfg.panels = defaults.panels;
+    while (cfg.panels.length < 4) cfg.panels.push(defaults.panels[cfg.panels.length]);
+    cfg.panels = cfg.panels.slice(0, 4).map((pn, i) => ({
+      pair: ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'].includes(pn && pn.pair)
+        ? pn.pair : defaults.panels[i].pair,
+      tf: CHART_ALL_TFS.includes(pn && pn.tf) ? pn.tf : defaults.panels[i].tf
+    }));
+    return cfg;
+  }
+  function saveMultiChartConfig(cfg) {
+    try { localStorage.setItem(MULTI_KEY, JSON.stringify(cfg)); } catch (_) {}
+  }
+  function setLiamMultiChartMode(mode) {
+    const cfg = multiChartConfig();
+    cfg.mode = [1, 2, 4].includes(mode) ? mode : 1;
+    saveMultiChartConfig(cfg);
+    document.querySelectorAll('[data-chart-panel]').forEach((el) => el.classList.add('hidden'));
+    renderMultiChart();
+    syncLiamChartToolbar();
+    showToast(cfg.mode === 1 ? 'Chart utama 1 panel.' : `Multi-chart ${cfg.mode} panel. Ketuk panel untuk fokus.`, 'info');
+  }
+  function updateMultiPanel(index, field, value) {
+    const cfg = multiChartConfig();
+    if (!cfg.panels[index]) return;
+    cfg.panels[index][field] = value;
+    saveMultiChartConfig(cfg);
+    renderMultiChart();
+  }
+  function focusMultiPanel(index) {
+    const cfg = multiChartConfig();
+    const pn = cfg.panels[index];
+    if (!pn) return;
+    state.chart.pair = pn.pair;
+    state.chart.interval = CHART_TF_TO_INTERVAL[pn.tf] || '15';
+    saveState();
+    const sel = document.getElementById('chart-pair-select');
+    if (sel) sel.value = pn.pair;
+    cfg.mode = 1;
+    saveMultiChartConfig(cfg);
+    renderMultiChart();
+    renderLiamChart(pn.pair, state.chart.interval);
+    scanChartStructure(false);
+    syncLiamChartToolbar();
+  }
+  async function renderMultiChart() {
+    const wrap = document.getElementById('liam-multi-chart');
+    const mainWrap = document.getElementById('tv-chart-wrapper');
+    if (!wrap) return;
+    const cfg = multiChartConfig();
+    if (cfg.mode === 1) {
+      wrap.classList.add('hidden'); wrap.classList.remove('grid');
+      if (mainWrap) mainWrap.classList.remove('hidden');
+      if (multiChartTimer) { clearInterval(multiChartTimer); multiChartTimer = null; }
+      return;
+    }
+    wrap.classList.remove('hidden'); wrap.classList.add('grid');
+    wrap.className = 'grid gap-2 ' + (cfg.mode === 4 ? 'grid-cols-2' : 'grid-cols-1');
+    if (mainWrap) mainWrap.classList.add('hidden');
+    const pairs = ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'];
+    wrap.innerHTML = cfg.panels.slice(0, cfg.mode).map((pn, i) => `
+      <div class="rounded-2xl overflow-hidden border border-slate-800 bg-slate-950">
+        <div class="flex gap-1 p-1.5" onclick="event.stopPropagation()">
+          <select onchange="updateMultiPanel(${i},'pair',this.value)" class="flex-1 min-w-0 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold px-1.5 py-1.5">
+            ${pairs.map((pr) => `<option value="${pr}" ${pr === pn.pair ? 'selected' : ''}>${pr}</option>`).join('')}
+          </select>
+          <select onchange="updateMultiPanel(${i},'tf',this.value)" class="rounded-lg bg-slate-800 text-white text-[10px] font-extrabold px-1.5 py-1.5">
+            ${CHART_ALL_TFS.map((tf) => `<option value="${tf}" ${tf === pn.tf ? 'selected' : ''}>${tf}</option>`).join('')}
+          </select>
+        </div>
+        <canvas id="liam-multi-canvas-${i}" class="w-full block cursor-pointer"
+          style="height:${cfg.mode === 4 ? 190 : 240}px" onclick="focusMultiPanel(${i})"></canvas>
+      </div>`).join('');
+    const seq = ++multiChartSeq;
+    // Berurutan + cache candle: hemat kuota TwelveData, panel kecil saja.
+    for (let i = 0; i < cfg.mode; i += 1) {
+      const pn = cfg.panels[i];
+      const canvas = document.getElementById('liam-multi-canvas-' + i);
+      if (!canvas || !global.LiamChart || !global.LiamCandles) continue;
+      try {
+        const bundle = await global.LiamCandles.fetchCandles(pn.pair, pn.tf, {
+          apiKey: state.config.tdApiKey, limit: 100
+        });
+        if (seq !== multiChartSeq) return;
+        const spec = getPairSpecSafe(pn.pair);
+        global.LiamChart.render(canvas, bundle.candles || [], {
+          mini: true, hideDrawings: true, pair: pn.pair, timeframe: pn.tf,
+          decimals: spec.decimals, pipSize: spec.pipSize, appTheme: state.theme,
+          livePrice: getCalibratedPrice(pn.pair),
+          dataSource: chartDataSourceLabel(pn.pair, bundle),
+          dataFetchedAt: bundle.fetchedAt
+        });
+      } catch (_) {}
+    }
+    if (!multiChartTimer) {
+      multiChartTimer = setInterval(() => {
+        if (state.activeTab === 'chart' && !document.hidden &&
+            multiChartConfig().mode > 1) renderMultiChart();
+      }, 60000);
+    }
   }
 
   function setLiamChartType(type) {
@@ -4783,7 +5037,8 @@
       ellipse: 'Elips: ketuk sudut pertama, lalu sudut kedua.',
       fibext: 'Fib Extension: ketuk swing awal, lalu swing akhir.',
       pricelabel: 'Label Harga: ketuk di harga yang diinginkan.',
-      measure: 'Ukur: ketuk titik awal, lalu titik akhir — jarak, % dan pips tampil.'
+      measure: 'Ukur: ketuk titik awal, lalu titik akhir — jarak, % dan pips tampil.',
+      channel: 'Channel Sejajar: ketuk dua titik garis utama, lalu titik ketiga untuk lebar channel.'
     };
     showToast(hints[tool] || '', 'info');
   }
@@ -4831,14 +5086,22 @@
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
     const ok = global.LiamChart.deleteSelected(canvas);
-    showToast(ok ? 'Gambar terpilih dihapus.' : 'Ketuk dulu gambarnya dengan Kursor untuk memilih.', ok ? 'success' : 'warn');
+    if (ok === 'locked') {
+      showToast('Gambar terkunci. Buka kunci dulu untuk menghapus.', 'warn');
+    } else {
+      showToast(ok ? 'Gambar terpilih dihapus.' : 'Ketuk dulu gambarnya dengan Kursor untuk memilih.', ok ? 'success' : 'warn');
+    }
+    syncLiamChartToolbar();
   }
 
   function clearLiamChartDrawings() {
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
-    global.LiamChart.clearDrawings(canvas);
-    showToast('Semua gambar di pair/timeframe ini dihapus.', 'success');
+    const res = global.LiamChart.clearDrawings(canvas) || {};
+    showToast(res.keptLocked
+      ? `${res.removed} gambar dihapus; ${res.keptLocked} gambar terkunci dipertahankan.`
+      : 'Semua gambar di pair/timeframe ini dihapus.', 'success');
+    syncLiamChartToolbar();
   }
 
   function openTradingViewCompare() {
@@ -5158,6 +5421,11 @@
   // P0: rahasia TIDAK PERNAH ikut sync/backup cloud.
   function sanitizeStateForCloud(src) {
     const clone = JSON.parse(JSON.stringify(src || {}));
+    // Drawing chart ikut sync/backup: hanya garis/zona + tombstone,
+    // tidak ada rahasia di dalamnya.
+    if (global.LiamChart && global.LiamChart.exportDrawings) {
+      clone.chartDrawings = global.LiamChart.exportDrawings();
+    }
     if (clone.config && typeof clone.config === 'object') {
       delete clone.config.tgToken;
       delete clone.config.tdApiKey;
@@ -5242,6 +5510,13 @@
         merged.config.tgToken = keepSecrets.tgToken;
         merged.config.tdApiKey = keepSecrets.tdApiKey;
         merged.config.sbKey = keepSecrets.sbKey || merged.config.sbKey;
+        // Merge drawing per id: yang updatedAt lebih baru menang,
+        // tombstone mencegah gambar terhapus hidup lagi.
+        if (rows[0].state_json.chartDrawings && global.LiamChart &&
+            global.LiamChart.importDrawings) {
+          global.LiamChart.importDrawings(rows[0].state_json.chartDrawings);
+        }
+        delete merged.chartDrawings;
         state = merged;
         saveState();
         applyTheme();
@@ -5295,6 +5570,10 @@
         if (!state.config.tgToken) state.config.tgToken = keepSecrets.tgToken;
         if (!state.config.tdApiKey) state.config.tdApiKey = keepSecrets.tdApiKey;
         if (!state.config.sbKey) state.config.sbKey = keepSecrets.sbKey;
+        if (parsed.chartDrawings && global.LiamChart && global.LiamChart.importDrawings) {
+          global.LiamChart.importDrawings(parsed.chartDrawings);
+        }
+        delete state.chartDrawings;
         saveState();
         applyTheme();
         renderBroadcastBanner();
@@ -5580,6 +5859,15 @@
     clearLiamChartDrawings,
     setLiamChartType,
     toggleLiamChartMagnet,
+    toggleLiamChartLock,
+    applyLiamChartParams,
+    resetLiamChartParams,
+    setLiamMultiChartMode,
+    updateMultiPanel,
+    focusMultiPanel,
+    selectChartTf,
+    toggleTfFavorite,
+    toggleAllTimeframesPanel,
     toggleLiamChartAlert,
     startLiamChartReplay,
     stepLiamChartReplay,
