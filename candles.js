@@ -6,7 +6,9 @@
 (function (global) {
   'use strict';
 
-  const CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
+  // v2: cache v1 tercemar timestamp karangan (bug parsing datetime) -> abaikan.
+  const CACHE_PREFIX = 'liamvtrade_ohlc_v2_';
+  const LEGACY_CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
   // TTL hemat kuota TwelveData: candle baru hanya terbentuk tiap batas TF,
   // jadi cache lebih lama tidak mengurangi kejujuran data.
   const DEFAULT_TTL_MS = {
@@ -96,39 +98,10 @@
   }
 
   function normalizeCandles(rawList) {
-    if (global.LiamMethods && typeof global.LiamMethods.normalizeCandleArray === 'function') {
-      const base = global.LiamMethods.normalizeCandleArray(rawList);
-      if (Array.isArray(base) && base.length > 0) {
-        const out = [];
-        for (let i = 0; i < base.length; i += 1) {
-          const c = base[i];
-          const srcItem = Array.isArray(rawList) ? null : rawList[i];
-          const vol = srcItem && Number.isFinite(Number(srcItem.volume !== undefined ? srcItem.volume : srcItem.v))
-            ? Number(srcItem.volume !== undefined ? srcItem.volume : srcItem.v)
-            : 0;
-          out.push({
-            ts: c.ts,
-            timestampMs: c.ts,
-            open: c.open,
-            high: c.high,
-            low: c.low,
-            close: c.close,
-            volume: vol
-          });
-        }
-        out.sort((a, b) => a.ts - b.ts);
-        const deduped = [];
-        for (let i = 0; i < out.length; i += 1) {
-          if (deduped.length > 0 && deduped[deduped.length - 1].ts === out[i].ts) {
-            deduped[deduped.length - 1] = out[i];
-          } else {
-            deduped.push(out[i]);
-          }
-        }
-        return deduped;
-      }
-    }
-
+    // Parse sendiri di sini (termasuk datetime TwelveData sebagai UTC).
+    // JANGAN delegasikan item mentah ke LiamMethods.normalizeCandleArray:
+    // versi lama mengabaikan 'datetime' dan mengarang ts=(i+1)*60000,
+    // lalu ts kecil itu dikali 1000 berulang tiap cache dibaca.
     if (!Array.isArray(rawList)) return [];
     const normalized = [];
 
@@ -139,6 +112,7 @@
       let ts, open, high, low, close, volume;
       if (Array.isArray(item)) {
         ts = Number(item[0]);
+        if (ts >= 1e9 && ts < 1e11) ts = ts * 1000;
         open = Number(item[1]);
         high = Number(item[2]);
         low = Number(item[3]);
@@ -156,7 +130,7 @@
           const parsedDate = Date.parse(isoUtc);
           ts = Number.isFinite(parsedDate) ? parsedDate : 0;
         }
-        if (ts > 0 && ts < 1e12) ts = ts * 1000;
+        if (ts >= 1e9 && ts < 1e11) ts = ts * 1000; // epoch detik -> ms
         open = Number(item.open !== undefined ? item.open : item.o);
         high = Number(item.high !== undefined ? item.high : item.h);
         low = Number(item.low !== undefined ? item.low : item.l);
@@ -164,7 +138,8 @@
         volume = Number(item.volume !== undefined ? item.volume : (item.v || 0));
       }
 
-      if (!Number.isFinite(ts) || ts <= 0) continue;
+      // Tolak timestamp tidak masuk akal (karangan/tercemar cache lama).
+      if (!Number.isFinite(ts) || ts < 946684800000 || ts > Date.now() + 86400000) continue;
       if (!Number.isFinite(open) || !Number.isFinite(high) || !Number.isFinite(low) || !Number.isFinite(close)) {
         continue;
       }
@@ -487,13 +462,25 @@
       const keysToRemove = [];
       for (let i = 0; i < global.localStorage.length; i += 1) {
         const k = global.localStorage.key(i);
-        if (k && k.startsWith(CACHE_PREFIX)) keysToRemove.push(k);
+        if (k && (k.startsWith(CACHE_PREFIX) || k.startsWith(LEGACY_CACHE_PREFIX))) keysToRemove.push(k);
       }
       for (let i = 0; i < keysToRemove.length; i += 1) {
         global.localStorage.removeItem(keysToRemove[i]);
       }
     } catch (_) {}
   }
+
+  // Bersihkan cache v1 yang tercemar timestamp karangan.
+  try {
+    if (global.localStorage) {
+      const legacy = [];
+      for (let i = 0; i < global.localStorage.length; i += 1) {
+        const k = global.localStorage.key(i);
+        if (k && k.startsWith(LEGACY_CACHE_PREFIX)) legacy.push(k);
+      }
+      legacy.forEach((k) => global.localStorage.removeItem(k));
+    }
+  } catch (_) {}
 
   global.LiamCandles = {
     version: '3.2.0',
