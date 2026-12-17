@@ -7,11 +7,13 @@
   'use strict';
 
   const CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
+  // TTL hemat kuota TwelveData: candle baru hanya terbentuk tiap batas TF,
+  // jadi cache lebih lama tidak mengurangi kejujuran data.
   const DEFAULT_TTL_MS = {
-    M5: 25 * 1000,
-    M15: 45 * 1000,
-    H1: 2 * 60 * 1000,
-    H4: 4 * 60 * 1000
+    M5: 60 * 1000,
+    M15: 2 * 60 * 1000,
+    H1: 10 * 60 * 1000,
+    H4: 30 * 60 * 1000
   };
 
   const TF_TO_BINANCE = {
