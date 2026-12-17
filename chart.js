@@ -549,6 +549,10 @@
     var tf = opts.timeframe || 'M15';
     var decimals = Number.isFinite(opts.decimals) ? opts.decimals : 2;
     var pipSize = Number.isFinite(opts.pipSize) && opts.pipSize > 0 ? opts.pipSize : 0.1;
+    // Panel multi-chart: "clean" adalah bawaan agar panel kecil mudah dibaca.
+    // "full" mempertahankan label SMC/struktur/indikator seperti sebelumnya.
+    // Chart utama (tanpa opts.mini) tidak terpengaruh sama sekali.
+    var miniClean = Boolean(opts.mini && opts.miniDensity !== 'full');
     var st = chartState(canvas);
     var C = palette(canvas, opts);
     if (typeof opts.onPriceAlert === 'function') st.onPriceAlert = opts.onPriceAlert;
@@ -617,62 +621,97 @@
 
     // Header tiga baris agar pair/jam, OHLC, dan sumber data tidak bertabrakan
     // pada lebar HP sekitar 390px.
-    var headerH = opts.mini ? 34 : 58;
-    ctx.textAlign = 'left';
-    ctx.fillStyle = C.title;
-    ctx.font = '700 14px system-ui, sans-serif';
-    var typeLabel = { candle: 'Candle', heikin: 'Heikin Ashi (tampilan)', line: 'Garis', area: 'Area' }[st.chartType] || 'Candle';
-    ctx.fillText(pair + ' \u00b7 ' + tf + ' \u00b7 ' + typeLabel +
-      (st.replay.active ? ' \u00b7 REPLAY ' + (st.replay.index + 1) + '/' + fullCandles.length : ''), 8, 17);
-    ctx.textAlign = 'right';
-    ctx.fillStyle = C.axisText;
-    ctx.font = '600 10px ui-monospace, monospace';
-    ctx.fillText(clockWIB(), cssW - 8, 17);
-    if (last && !opts.mini) {
-      var headFmt = cssW < 430 ? fmtCompact : fmt;
-      var head = 'O ' + headFmt(last.open, decimals) + '  H ' + headFmt(last.high, decimals) +
-        '  L ' + headFmt(last.low, decimals) + '  C ' + headFmt(last.close, decimals) +
-        '  ' + (chgPct >= 0 ? '+' : '') + chgPct.toFixed(2) + '%';
-      var headSize = 10;
-      ctx.font = '600 ' + headSize + 'px ui-monospace, monospace';
-      while (headSize > 8 && ctx.measureText(head).width > cssW - 16) {
-        headSize -= 0.5;
-        ctx.font = '600 ' + headSize + 'px ui-monospace, monospace';
+    var headerH = miniClean ? 22 : (opts.mini ? 34 : 58);
+    if (miniClean) {
+      // Satu baris saja: pair · TF di kiri, harga + % kecil di kanan.
+      var miniPrice = hasLive ? livePrice : (last ? last.close : NaN);
+      var miniLeft = pair + ' \u00b7 ' + tf;
+      var miniChg = Number.isFinite(miniPrice) && prev && prev.close
+        ? (miniPrice - prev.close) / prev.close * 100 : chgPct;
+      var miniRight = Number.isFinite(miniPrice)
+        ? fmtCompact(miniPrice, decimals) + '  ' +
+          (miniChg >= 0 ? '+' : '') + miniChg.toFixed(2) + '%'
+        : '--';
+      var miniFont = cssW < 190 ? 9 : 10;
+      ctx.font = '700 ' + miniFont + 'px ui-monospace, monospace';
+      while (miniFont > 8 &&
+          ctx.measureText(miniLeft).width + ctx.measureText(miniRight).width > cssW - 20) {
+        miniFont -= 0.5;
+        ctx.font = '700 ' + miniFont + 'px ui-monospace, monospace';
       }
       ctx.textAlign = 'left';
-      ctx.fillStyle = chgPct >= 0 ? C.upText : C.downText;
-      ctx.fillText(head, 8, 32);
-    }
-    var srcLabel = opts.dataSource ? String(opts.dataSource) : '';
-    var ageLabel = fmtAge(opts.dataFetchedAt);
-    var candleLabel = last && last.ts ? 'candle ' + fmtTimeWIB(last.ts).slice(6, 11) + ' WIB' : '';
-    var sourceLine = [srcLabel, ageLabel, candleLabel].filter(Boolean).join(' \u00b7 ');
-    if (sourceLine && !opts.mini) {
+      ctx.fillStyle = C.title;
+      ctx.fillText(miniLeft, 6, 14);
+      ctx.textAlign = 'right';
+      ctx.fillStyle = miniChg >= 0 ? C.upText : C.downText;
+      ctx.fillText(miniRight, cssW - 6, 14);
+    } else {
       ctx.textAlign = 'left';
-      ctx.font = '600 9px ui-monospace, monospace';
+      ctx.fillStyle = C.title;
+      ctx.font = '700 14px system-ui, sans-serif';
+      var typeLabel = { candle: 'Candle', heikin: 'Heikin Ashi (tampilan)', line: 'Garis', area: 'Area' }[st.chartType] || 'Candle';
+      ctx.fillText(pair + ' \u00b7 ' + tf + ' \u00b7 ' + typeLabel +
+        (st.replay.active ? ' \u00b7 REPLAY ' + (st.replay.index + 1) + '/' + fullCandles.length : ''), 8, 17);
+      ctx.textAlign = 'right';
       ctx.fillStyle = C.axisText;
-      ctx.fillText(sourceLine, 8, 46);
+      ctx.font = '600 10px ui-monospace, monospace';
+      ctx.fillText(clockWIB(), cssW - 8, 17);
+      if (last && !opts.mini) {
+        var headFmt = cssW < 430 ? fmtCompact : fmt;
+        var head = 'O ' + headFmt(last.open, decimals) + '  H ' + headFmt(last.high, decimals) +
+          '  L ' + headFmt(last.low, decimals) + '  C ' + headFmt(last.close, decimals) +
+          '  ' + (chgPct >= 0 ? '+' : '') + chgPct.toFixed(2) + '%';
+        var headSize = 10;
+        ctx.font = '600 ' + headSize + 'px ui-monospace, monospace';
+        while (headSize > 8 && ctx.measureText(head).width > cssW - 16) {
+          headSize -= 0.5;
+          ctx.font = '600 ' + headSize + 'px ui-monospace, monospace';
+        }
+        ctx.textAlign = 'left';
+        ctx.fillStyle = chgPct >= 0 ? C.upText : C.downText;
+        ctx.fillText(head, 8, 32);
+      }
+      var srcLabel = opts.dataSource ? String(opts.dataSource) : '';
+      var ageLabel = fmtAge(opts.dataFetchedAt);
+      var candleLabel = last && last.ts ? 'candle ' + fmtTimeWIB(last.ts).slice(6, 11) + ' WIB' : '';
+      var sourceLine = [srcLabel, ageLabel, candleLabel].filter(Boolean).join(' \u00b7 ');
+      if (sourceLine && !opts.mini) {
+        ctx.textAlign = 'left';
+        ctx.font = '600 9px ui-monospace, monospace';
+        ctx.fillStyle = C.axisText;
+        ctx.fillText(sourceLine, 8, 46);
+      }
     }
     ctx.fillStyle = C.watermark;
     ctx.textAlign = 'center';
-    ctx.font = '700 ' + Math.max(20, Math.min(30, cssW * 0.075)) + 'px system-ui, sans-serif';
-    ctx.fillText(pair, cssW / 2, cssH * 0.56);
-    ctx.font = '600 ' + Math.max(13, Math.min(18, cssW * 0.045)) + 'px system-ui, sans-serif';
-    ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(20, Math.min(30, cssW * 0.075)) * 0.95);
-
+    if (miniClean) {
+      // Hanya watermark xliamvr sangat halus di panel bersih.
+      ctx.font = '600 ' + Math.max(11, Math.min(14, cssW * 0.07)) + 'px system-ui, sans-serif';
+      ctx.fillText('xliamvr', cssW / 2, cssH * 0.58);
+    } else {
+      ctx.font = '700 ' + Math.max(20, Math.min(30, cssW * 0.075)) + 'px system-ui, sans-serif';
+      ctx.fillText(pair, cssW / 2, cssH * 0.56);
+      ctx.font = '600 ' + Math.max(13, Math.min(18, cssW * 0.045)) + 'px system-ui, sans-serif';
+      ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(20, Math.min(30, cssW * 0.075)) * 0.95);
+    }
     if (candles.length < 20) {
       ctx.fillStyle = C.label;
-      ctx.font = '13px system-ui, sans-serif';
-      ctx.fillText('Data candle belum cukup (' + candles.length + '/20)', cssW / 2, cssH / 2 + 34);
-      ctx.font = '11px system-ui, sans-serif';
-      ctx.fillText('Isi TwelveData API key / tunggu feed candle asli.', cssW / 2, cssH / 2 + 54);
+      ctx.font = (miniClean ? '10px' : '13px') + ' system-ui, sans-serif';
+      ctx.fillText(miniClean ? 'Data belum cukup' :
+        'Data candle belum cukup (' + candles.length + '/20)', cssW / 2, cssH / 2 + 34);
+      if (!miniClean) {
+        ctx.font = '11px system-ui, sans-serif';
+        ctx.fillText('Isi TwelveData API key / tunggu feed candle asli.', cssW / 2, cssH / 2 + 54);
+      }
       canvas._liamLast = { candles: candles, fullCandles: fullCandles, opts: opts };
       attachGestures(canvas);
       return { ok: false, count: candles.length };
     }
 
     // Viewport kontinu: count (zoom waktu), offsetFloat (pan), skala harga manual
-    var view = clampView(canvas._liamView || defaultView(), candles.length);
+    var view = clampView(canvas._liamView || (miniClean
+      ? { count: 42, offset: -4, priceScale: 1, priceCenter: null }
+      : defaultView()), candles.length);
     canvas._liamView = view;
     var endFloat = candles.length - view.offset;
     var startFloat = endFloat - view.count;
@@ -680,7 +719,7 @@
     var endIndex = Math.min(candles.length, Math.ceil(endFloat));
     var visible = candles.slice(baseIndex, endIndex);
 
-    var axisW = 66;
+    var axisW = miniClean ? 54 : 66;
     var plotW = cssW - axisW - 6;
     var plotTop = headerH;
     var totalPlotH = Math.max(120, cssH - plotTop - 24);
@@ -691,7 +730,7 @@
     // Skala default hanya mengikuti candle yang tampil. Level sinyal yang jauh
     // tidak lagi memaksa chart melebar; tombol Gambar Sinyal memakai
     // centerOnPrice() bila pengguna memang ingin memusatkan zona sinyal.
-    var displayCandles = st.chartType === 'heikin' ? heikinAshi(candles) : candles;
+    var displayCandles = !miniClean && st.chartType === 'heikin' ? heikinAshi(candles) : candles;
     var displayVisible = displayCandles.slice(baseIndex, endIndex);
     var scaleCandles = displayVisible.length ? displayVisible : displayCandles.slice(-Math.min(30, displayCandles.length));
     var minP = Infinity, maxP = -Infinity;
@@ -744,7 +783,7 @@
     function y(price) { return plotTop + (maxP - price) / (maxP - minP) * plotH; }
 
     // Arsir sesi
-    if (st.indicators.sessions) {
+    if (!miniClean && st.indicators.sessions) {
       var sessColors = { asia: C.sessionAsia, london: C.sessionLondon, ny: C.sessionNy };
       var sessLabels = { asia: 'ASIA', london: 'LONDON', ny: 'NEW YORK' };
       var runStart = null, runSess = null;
@@ -769,8 +808,8 @@
     }
 
     // Grid + sumbu harga
-    ctx.font = '10px ui-monospace, monospace';
-    var rows = 8;
+    ctx.font = (miniClean ? '8.5px' : '10px') + ' ui-monospace, monospace';
+    var rows = miniClean ? 2 : 8; // bersih: tepat 3 label sumbu harga
     for (var r = 0; r <= rows; r += 1) {
       var p = minP + (maxP - minP) * r / rows;
       var yy = y(p);
@@ -778,13 +817,13 @@
       ctx.beginPath(); ctx.moveTo(0, yy); ctx.lineTo(plotW + 4, yy); ctx.stroke();
       ctx.fillStyle = C.axisText;
       ctx.textAlign = 'left';
-      ctx.fillText(fmt(p, decimals), plotW + 8, yy + 3);
+      ctx.fillText(miniClean ? fmtCompact(p, decimals) : fmt(p, decimals), plotW + 6, yy + 3);
     }
 
     // Penanda waktu event news (dari tombol Lihat di Chart di tab News):
     // garis vertikal putus-putus di candle terdekat waktu rilis, bila masuk
     // rentang yang tampil. Event di masa depan di luar candle tidak digambar.
-    if (opts.eventMarker && Number.isFinite(Number(opts.eventMarker.timestampMs))) {
+    if (!miniClean && opts.eventMarker && Number.isFinite(Number(opts.eventMarker.timestampMs))) {
       var evTs = Number(opts.eventMarker.timestampMs);
       var evIdx = -1, evBest = Infinity;
       candles.forEach(function (c, i) {
@@ -892,7 +931,7 @@
     }
 
     var fvg = null, ob = null;
-    if (st.indicators.smc) {
+    if (!miniClean && st.indicators.smc) {
       levelLine(baseIndex, eq, C.crosshair, true,
         'EQ ' + (pdPct >= 50 ? 'PREMIUM' : 'DISCOUNT') + ' ' + pdPct + '%');
       fvg = lastFvg(candles);
@@ -911,7 +950,7 @@
     }
 
     // Fibonacci otomatis dari swing terakhir
-    if (st.indicators.autofib) {
+    if (!miniClean && st.indicators.autofib) {
       var lh = swings.highs[swings.highs.length - 1];
       var ll = swings.lows[swings.lows.length - 1];
       if (lh && ll) {
@@ -937,7 +976,7 @@
 
     // Struktur BOS/CHoCH: hanya empat kejadian terlihat terbaru agar label
     // tidak memenuhi chart, dan tidak ada label yang keluar dari plot.
-    if (st.indicators.structure) {
+    if (!miniClean && st.indicators.structure) {
       var visibleBreaks = structureBreaks(candles, swings).filter(function (ev) {
         var ex = x(ev.index), ey = y(ev.price);
         return ev.index >= baseIndex && ex >= 0 && ex <= plotW + 4 &&
@@ -976,7 +1015,7 @@
     // Sinyal BUY/SELL: kotak risiko/reward + garis entry/SL/TP + label arah besar.
     // Siklus hidup: selesai (TP3/SL/EXPIRED/TPn SELESAI) tampil pudar berlabel
     // jelas, TP kena ditandai centang, tidak berkedip seolah masih aktif.
-    if (sig && Number.isFinite(Number(sig.entry))) {
+    if (!miniClean && sig && Number.isFinite(Number(sig.entry))) {
       var lc = sig.lifecycle || {};
       var lcStatus = lc.status || 'AKTIF';
       var lcDone = /SELESAI|SL KENA|EXPIRED/.test(lcStatus);
@@ -1042,7 +1081,7 @@
     var indLabels = [];
     // Jenis chart: candle / Heikin Ashi (tampilan) / garis / area.
     // Indikator & zona di atas tetap dari candle asli.
-    if (st.chartType === 'line' || st.chartType === 'area') {
+    if (!miniClean && (st.chartType === 'line' || st.chartType === 'area')) {
       ctx.beginPath();
       var lineStarted = false, firstX = null, lastX = null;
       displayVisible.forEach(function (c, i) {
@@ -1083,7 +1122,7 @@
       });
     }
     // Volume bars (hanya bila data volume asli ada, mis. BTC Binance).
-    if (st.indicators.volume) {
+    if (!miniClean && st.indicators.volume) {
       var maxVol = 0;
       visible.forEach(function (c) {
         if (Number.isFinite(c.volume) && c.volume > 0) maxVol = Math.max(maxVol, c.volume);
@@ -1116,12 +1155,17 @@
       ctx.stroke();
     }
     var prm = st.params || PARAM_DEFAULTS;
-    if (st.indicators.ema20) { drawSeries(emaSeries(candles, prm.emaFast), IND_COLORS.ema20, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaFast, IND_COLORS.ema20]); }
-    if (st.indicators.ema50) { drawSeries(emaSeries(candles, prm.emaSlow), IND_COLORS.ema50, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaSlow, IND_COLORS.ema50]); }
-    if (st.indicators.sma50) { drawSeries(smaSeries(candles, prm.sma), IND_COLORS.sma50, 1.4, y, plotTop, plotH); indLabels.push(['SMA' + prm.sma, IND_COLORS.sma50]); }
-    if (st.indicators.vwap) { drawSeries(vwapSeries(candles), IND_COLORS.vwap, 1.4, y, plotTop, plotH); indLabels.push(['VWAP', IND_COLORS.vwap]); }
-    if (st.indicators.sessionavg) { drawSeries(sessionAverageSeries(candles), '#f59e0b', 1.4, y, plotTop, plotH); indLabels.push(['RATA SESI', '#f59e0b']); }
-    if (st.indicators.bb) {
+    if (miniClean) {
+      // Satu-satunya indikator panel bersih: EMA cepat, tanpa legenda.
+      drawSeries(emaSeries(candles, prm.emaFast), IND_COLORS.ema20, 1.2, y, plotTop, plotH);
+    } else {
+      if (st.indicators.ema20) { drawSeries(emaSeries(candles, prm.emaFast), IND_COLORS.ema20, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaFast, IND_COLORS.ema20]); }
+      if (st.indicators.ema50) { drawSeries(emaSeries(candles, prm.emaSlow), IND_COLORS.ema50, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaSlow, IND_COLORS.ema50]); }
+      if (st.indicators.sma50) { drawSeries(smaSeries(candles, prm.sma), IND_COLORS.sma50, 1.4, y, plotTop, plotH); indLabels.push(['SMA' + prm.sma, IND_COLORS.sma50]); }
+      if (st.indicators.vwap) { drawSeries(vwapSeries(candles), IND_COLORS.vwap, 1.4, y, plotTop, plotH); indLabels.push(['VWAP', IND_COLORS.vwap]); }
+      if (st.indicators.sessionavg) { drawSeries(sessionAverageSeries(candles), '#f59e0b', 1.4, y, plotTop, plotH); indLabels.push(['RATA SESI', '#f59e0b']); }
+    }
+    if (!miniClean && st.indicators.bb) {
       var bb = bollingerSeries(candles, prm.bbPeriod, prm.bbDev);
       drawSeries(bb.upper, IND_COLORS.bb, 1, y, plotTop, plotH);
       drawSeries(bb.mid, IND_COLORS.bb, 1, y, plotTop, plotH);
@@ -1387,7 +1431,7 @@
     });
     // Pegangan edit drawing terpilih (seret ujung / badan).
     var selDraw = st.drawings.filter(function (d) { return d.id === st.selectedId; })[0];
-    if (selDraw && st.tool === 'cursor') {
+    if (!opts.mini && selDraw && st.tool === 'cursor') {
       selDraw.points.forEach(function (pt) {
         ctx.fillStyle = C.bg; ctx.strokeStyle = C.selected; ctx.lineWidth = 2;
         if (selDraw.locked) {
@@ -1409,7 +1453,7 @@
     }
 
     // Crosshair
-    if (st.crosshair) {
+    if (!miniClean && st.crosshair) {
       var ch = st.crosshair;
       var chIdx = Math.max(0, Math.min(candles.length - 1, Math.round(ch.idxFloat)));
       var chCandle = candles[chIdx];
@@ -1454,6 +1498,7 @@
     var shownPrice = hasLive ? livePrice : last.close;
     var tickColor = st.liveDir > 0 ? '#26a69a' : (st.liveDir < 0 ? '#ef5350' : C.lastPrice);
     ctx.strokeStyle = tickColor;
+    ctx.lineWidth = miniClean ? 1 : 1.2;
     ctx.setLineDash([3, 4]);
     var liveLineY = Math.max(plotTop, Math.min(plotTop + plotH, y(shownPrice)));
     ctx.beginPath(); ctx.moveTo(0, liveLineY); ctx.lineTo(plotW + 4, liveLineY); ctx.stroke();
@@ -1474,19 +1519,21 @@
         countdown = 'cek waktu';
       }
     }
-    var labelH = countdown ? 29 : 18;
+    if (miniClean) countdown = '';
+    var labelH = miniClean ? 14 : (countdown ? 29 : 18);
     var shownY = y(shownPrice);
     var labelY = Math.max(plotTop, Math.min(plotTop + plotH - labelH, shownY - labelH / 2));
     ctx.fillStyle = tickColor;
     ctx.fillRect(plotW + 5, labelY, axisW - 4, labelH);
     ctx.fillStyle = '#ffffff';
-    ctx.font = '700 10px ui-monospace, monospace'; ctx.textAlign = 'left';
-    ctx.fillText(fmt(shownPrice, decimals), plotW + 8, labelY + 12);
+    ctx.font = '700 ' + (miniClean ? '8.5px' : '10px') + ' ui-monospace, monospace'; ctx.textAlign = 'left';
+    ctx.fillText(miniClean ? fmtCompact(shownPrice, decimals) : fmt(shownPrice, decimals),
+      plotW + 7, labelY + (miniClean ? 10 : 12));
     if (countdown) {
       ctx.font = '600 9px ui-monospace, monospace';
       ctx.fillText(countdown, plotW + 8, labelY + 24);
     }
-    if (liveOutsideScale) {
+    if (!miniClean && liveOutsideScale) {
       ctx.fillStyle = tickColor;
       ctx.font = '700 9px system-ui, sans-serif';
       ctx.textAlign = 'right';
@@ -1494,33 +1541,49 @@
         plotW, shownPrice > maxP ? plotTop + 10 : plotTop + plotH - 4);
     }
 
-    // Sumbu waktu: jumlah label dibatasi lebar piksel, format HH:MM WIB,
-    // dan label pertama/terakhir tidak terpotong tepi plot.
+    // Sumbu waktu: panel bersih tepat 2 label (awal & akhir yang terlihat);
+    // chart utama/lengkap dibatasi lebar piksel agar tidak bertumpuk.
     ctx.fillStyle = C.axisText;
-    ctx.font = '9px ui-monospace, monospace';
+    ctx.font = (miniClean ? '8.5px' : '9px') + ' ui-monospace, monospace';
     ctx.textAlign = 'center';
-    var timeLabelGap = (tf === 'H4' || tf === 'D1') ? 78 : 54;
-    var maxTimeLabels = Math.max(2, Math.floor(plotW / timeLabelGap));
-    var timeStride = Math.max(1, Math.ceil(visible.length / maxTimeLabels));
-    var lastLabelX = -Infinity;
-    for (var t = 0; t < visible.length; t += timeStride) {
-      var cnd = visible[t];
-      if (!cnd.ts) continue;
-      var labelX = x(baseIndex + t);
-      if (labelX < 24 || labelX > plotW - 20) continue;
-      if (labelX - lastLabelX < timeLabelGap - 4) continue;
+    function timeAxisText(cnd) {
       var dd = new Date(cnd.ts + 7 * 3600 * 1000);
-      var timeText = String(dd.getUTCHours()).padStart(2, '0') + ':' +
+      var txt = String(dd.getUTCHours()).padStart(2, '0') + ':' +
         String(dd.getUTCMinutes()).padStart(2, '0');
-      // Pada TF besar / pergantian hari, tambahkan tanggal agar tidak ambigu.
-      if (tf === 'H4' || tf === 'D1' || dd.getUTCHours() === 0) {
-        timeText = String(dd.getUTCDate()).padStart(2, '0') + '/' +
-          String(dd.getUTCMonth() + 1).padStart(2, '0') + ' ' + timeText;
+      if (tf === 'H4' || tf === 'D1' || tf === 'W1' || tf === 'MN1' || tf === '1Y' ||
+          dd.getUTCHours() === 0) {
+        txt = String(dd.getUTCDate()).padStart(2, '0') + '/' +
+          String(dd.getUTCMonth() + 1).padStart(2, '0') + ' ' + txt;
       }
-      ctx.fillText(timeText, labelX, cssH - 6);
-      lastLabelX = labelX;
+      return txt;
     }
-
+    if (miniClean) {
+      var timed = visible.map(function (cnd, i) { return { cnd: cnd, i: i }; })
+        .filter(function (it) { return it.cnd.ts; });
+      if (timed.length) {
+        var picks = timed.length === 1 ? [timed[0]] : [timed[0], timed[timed.length - 1]];
+        picks.forEach(function (it, pi) {
+          var labelX = Math.max(22, Math.min(plotW - 22, x(baseIndex + it.i)));
+          // Pada panel sangat sempit, jaga dua label tetap terpisah.
+          if (pi === 1) labelX = Math.max(labelX, 58);
+          ctx.fillText(timeAxisText(it.cnd), labelX, cssH - 6);
+        });
+      }
+    } else {
+      var timeLabelGap = (tf === 'H4' || tf === 'D1') ? 78 : 54;
+      var maxTimeLabels = Math.max(2, Math.floor(plotW / timeLabelGap));
+      var timeStride = Math.max(1, Math.ceil(visible.length / maxTimeLabels));
+      var lastLabelX = -Infinity;
+      for (var t = 0; t < visible.length; t += timeStride) {
+        var cnd = visible[t];
+        if (!cnd.ts) continue;
+        var labelX = x(baseIndex + t);
+        if (labelX < 24 || labelX > plotW - 20) continue;
+        if (labelX - lastLabelX < timeLabelGap - 4) continue;
+        ctx.fillText(timeAxisText(cnd), labelX, cssH - 6);
+        lastLabelX = labelX;
+      }
+    }
     canvas._liamGeom = {
       plotW: plotW, plotTop: plotTop, plotH: plotH, totalPlotH: totalPlotH,
       minP: minP, maxP: maxP, baseIndex: baseIndex, startFloat: startFloat,
@@ -1528,7 +1591,7 @@
     };
     canvas._liamLast = { candles: candles, fullCandles: fullCandles, opts: opts };
     attachGestures(canvas);
-    return { ok: true, count: candles.length, fvg: fvg, ob: ob, pdPct: pdPct };
+    return { ok: true, count: candles.length, fvg: fvg, ob: ob, pdPct: pdPct, miniClean: miniClean };
   }
 
   // ---------- Gestur ala TradingView ----------
