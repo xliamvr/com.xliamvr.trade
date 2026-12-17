@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v4.6.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=4.6.0" />
+  <title>Liamvtrade Quant Terminal <span data-app-version>v4.7.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=4.7.0" />
   <script src="https://cdn.tailwindcss.com"></script>
   <script>
     tailwind.config = {
@@ -27,7 +27,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=4.6.0" />
+  <link rel="stylesheet" href="./style.css?v=4.7.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -438,7 +438,7 @@
     </div>
     <div class="mt-4 text-center space-y-1">
       <div class="text-sm font-extrabold tracking-widest uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.6.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v4.7.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
 
@@ -1505,12 +1505,24 @@
           <button type="button" data-chart-tool="measure" onclick="setLiamChartTool('measure')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Ukur</button>
           <button type="button" onclick="toggleLiamChartPanel('indicators')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">fx Indikator ▾</button>
           <button type="button" onclick="toggleLiamChartPanel('auto')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Otomatis ▾</button>
+          <button type="button" onclick="toggleLiamChartPanel('types')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Jenis ▾</button>
+          <button type="button" id="liam-chart-magnet-btn" onclick="toggleLiamChartMagnet()" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Magnet: Nyala</button>
+          <button type="button" id="liam-chart-alert-btn" onclick="toggleLiamChartAlert()" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Alert Garis</button>
+          <button type="button" onclick="startLiamChartReplay()" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Replay</button>
           <button type="button" id="liam-chart-theme-btn" onclick="toggleLiamChartTheme()" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Mode Gelap</button>
           <button type="button" onclick="deleteLiamChartDrawing()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-amber-300">Hapus Terpilih</button>
           <button type="button" onclick="clearLiamChartDrawings()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-rose-300">Hapus Semua</button>
           <button type="button" onclick="drawSignalOnChart()" class="min-h-[34px] px-2 rounded-lg bg-emerald-600 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Gambar Sinyal</button>
           <button type="button" onclick="openTradingViewCompare()" class="min-h-[38px] px-2.5 rounded-lg bg-slate-800 text-white text-[11px] font-extrabold tap-spring text-sky-300">TV</button>
 
+          <div data-chart-panel="types" class="hidden absolute z-30 top-full left-0 mt-1 w-64 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
+            <button type="button" data-chart-type="candle" onclick="setLiamChartType('candle')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-type-check>[ ]</span> Candle</button>
+            <button type="button" data-chart-type="heikin" onclick="setLiamChartType('heikin')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-type-check>[ ]</span> Heikin Ashi (tampilan)</button>
+            <button type="button" data-chart-type="line" onclick="setLiamChartType('line')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-type-check>[ ]</span> Garis</button>
+            <button type="button" data-chart-type="area" onclick="setLiamChartType('area')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-type-check>[ ]</span> Area</button>
+            <button type="button" onclick="saveLiamChartTemplate()" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-sky-300 hover:bg-slate-700 tap-spring">Simpan Template</button>
+            <button type="button" onclick="loadLiamChartTemplate()" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-sky-300 hover:bg-slate-700 tap-spring">Muat Template</button>
+          </div>
           <div data-chart-panel="lines" class="hidden absolute z-30 top-full left-0 mt-1 w-52 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
             <button type="button" data-chart-tool="trend" onclick="setLiamChartTool('trend')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Garis Tren</button>
             <button type="button" data-chart-tool="hline" onclick="setLiamChartTool('hline')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring">Garis Horizontal</button>
@@ -1540,6 +1552,8 @@
             <button type="button" data-chart-ind="rsi" onclick="toggleLiamChartIndicator('rsi')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="rsi">[ ]</span> RSI 14</button>
             <button type="button" data-chart-ind="macd" onclick="toggleLiamChartIndicator('macd')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="macd">[ ]</span> MACD 12/26/9</button>
             <button type="button" data-chart-ind="stoch" onclick="toggleLiamChartIndicator('stoch')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="stoch">[ ]</span> Stochastic 14/3/3</button>
+            <button type="button" data-chart-ind="volume" onclick="toggleLiamChartIndicator('volume')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="volume">[ ]</span> Volume (bila data ada)</button>
+            <button type="button" data-chart-ind="sessionavg" onclick="toggleLiamChartIndicator('sessionavg')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sessionavg">[ ]</span> Rata-rata Sesi</button>
           </div>
           <div data-chart-panel="auto" class="hidden absolute z-30 top-full left-0 mt-1 w-56 rounded-xl bg-slate-900 border border-slate-700 p-1.5 shadow-2xl">
             <button type="button" data-chart-ind="smc" onclick="toggleLiamChartIndicator('smc')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="smc">[ ]</span> SMC Otomatis (FVG/OB/BSL/SSL)</button>
@@ -1549,6 +1563,13 @@
           </div>
         </div>
 
+        <div id="liam-chart-replay-bar" class="hidden items-center gap-1.5 rounded-xl bg-amber-500/10 border border-amber-500/40 px-2 py-1.5 mb-1.5">
+          <span id="liam-chart-replay-label" class="text-[10px] font-extrabold text-amber-300 flex-1">Replay</span>
+          <button type="button" onclick="stepLiamChartReplay(-1)" class="min-h-[32px] px-2.5 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring">Mundur</button>
+          <button type="button" id="liam-chart-replay-play" onclick="toggleLiamChartReplayPlay()" class="min-h-[32px] px-2.5 rounded-lg bg-sky-600 text-white text-[10px] font-extrabold tap-spring">Putar</button>
+          <button type="button" onclick="stepLiamChartReplay(1)" class="min-h-[32px] px-2.5 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring">Langkah</button>
+          <button type="button" onclick="exitLiamChartReplay()" class="min-h-[32px] px-2.5 rounded-lg bg-rose-700 text-white text-[10px] font-extrabold tap-spring">Keluar</button>
+        </div>
         <div id="tv-chart-wrapper" class="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-[#131722]">
           <canvas id="liam-chart" class="w-full block" style="height:min(72vh,760px)"></canvas>
           <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-1.5">
@@ -2026,7 +2047,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.6.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v4.7.0</span></div>
       <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
     </footer>
   </main>
@@ -2233,7 +2254,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.6.0</span></h3>
+        <h3 class="text-base font-extrabold text-white">📘 Panduan Cepat Liamvtrade <span data-app-version>v4.7.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold">✕</button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2283,19 +2304,19 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=4.6.0"></script>
-  <script src="./candles-adapter.js?v=4.6.0"></script>
-  <script src="./npattern.js?v=4.6.0"></script>
-  <script src="./methods.js?v=4.6.0"></script>
-  <script src="./npattern-bridge.js?v=4.6.0"></script>
-  <script src="./news.js?v=4.6.0"></script>
-  <script src="./price-feed.js?v=4.6.0"></script>
-  <script src="./chart.js?v=4.6.0"></script>
-  <script src="./app.js?v=4.6.0"></script>
-  <script src="./intelligence-upgrade.js?v=4.6.0"></script>
-  <script src="./calibration-fix.js?v=4.6.0"></script>
-  <script src="./ui-picker.js?v=4.6.0"></script>
-  <script src="./cloud-sync.js?v=4.6.0"></script>
+  <script src="./candles.js?v=4.7.0"></script>
+  <script src="./candles-adapter.js?v=4.7.0"></script>
+  <script src="./npattern.js?v=4.7.0"></script>
+  <script src="./methods.js?v=4.7.0"></script>
+  <script src="./npattern-bridge.js?v=4.7.0"></script>
+  <script src="./news.js?v=4.7.0"></script>
+  <script src="./price-feed.js?v=4.7.0"></script>
+  <script src="./chart.js?v=4.7.0"></script>
+  <script src="./app.js?v=4.7.0"></script>
+  <script src="./intelligence-upgrade.js?v=4.7.0"></script>
+  <script src="./calibration-fix.js?v=4.7.0"></script>
+  <script src="./ui-picker.js?v=4.7.0"></script>
+  <script src="./cloud-sync.js?v=4.7.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2431,7 +2452,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=4.6.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=4.7.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
