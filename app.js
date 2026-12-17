@@ -3707,6 +3707,21 @@
     if (canvas && global.LiamChart) global.LiamChart.resetView(canvas);
   }
 
+  function toggleLiamChartFullscreen() {
+    const wrapper = document.getElementById('tv-chart-wrapper');
+    const canvas = document.getElementById('liam-chart');
+    if (!wrapper || !canvas) return;
+    if (document.fullscreenElement) {
+      document.exitFullscreen();
+      canvas.style.height = 'min(72vh,760px)';
+    } else if (wrapper.requestFullscreen) {
+      wrapper.requestFullscreen().then(() => {
+        canvas.style.height = '100vh';
+        renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+      }).catch(() => showToast('Layar penuh tidak didukung browser ini.', 'warn'));
+    }
+  }
+
   function downloadChartPng() {
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
@@ -4379,6 +4394,7 @@
     focusChartTimeframe,
     renderLiamChart,
     resetLiamChartView,
+    toggleLiamChartFullscreen,
     downloadChartPng,
     sendChartToTelegram,
     scanChartStructure,
