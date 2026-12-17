@@ -509,14 +509,20 @@ async function handleNewsCalendar(request, env) {
   }
   try {
     const weeks = await Promise.all(NEWS_CALENDAR_URLS.map(async (weekUrl) => {
-      try {
-        const res = await fetchUpstream(weekUrl, "application/json");
-        if (!res.ok) return [];
-        const data = await res.json();
-        return Array.isArray(data) ? data : [];
-      } catch (_) {
-        return [];
+      const attempts = [
+        weekUrl,
+        `https://api.allorigins.win/raw?url=${encodeURIComponent(weekUrl)}`,
+        `https://api.codetabs.com/v1/proxy?quest=${encodeURIComponent(weekUrl)}`
+      ];
+      for (const attemptUrl of attempts) {
+        try {
+          const res = await fetchUpstream(attemptUrl, "application/json");
+          if (!res.ok) continue;
+          const data = await res.json();
+          if (Array.isArray(data) && data.length > 0) return data;
+        } catch (_) {}
       }
+      return [];
     }));
     const seen = new Set();
     const items = weeks.flat().filter((e) => {
@@ -622,12 +628,28 @@ async function handleNewsWire(request, env) {
     return newsJsonResponse(request, { ...cached, stale: false, fromCache: true });
   }
   try {
-    const res = await fetchUpstream(
-      NEWS_WIRE_RSS_URL,
-      "application/rss+xml, application/xml, text/xml"
-    );
-    if (!res.ok) throw new Error(`RSS HTTP ${res.status}`);
-    const items = parseFxStreetRss(await res.text());
+    let items = [];
+    try {
+      const res = await fetchUpstream(
+        NEWS_WIRE_RSS_URL,
+        "application/rss+xml, application/xml, text/xml"
+      );
+      if (res.ok) items = parseFxStreetRss(await res.text());
+    } catch (_) {}
+    if (items.length === 0) {
+      const res2 = await fetchUpstream(
+        `https://api.rss2json.com/v1/api.json?rss_url=${encodeURIComponent(NEWS_WIRE_RSS_URL)}`,
+        "application/json"
+      );
+      if (!res2.ok) throw new Error(`RSS HTTP ${res2.status}`);
+      const data2 = await res2.json();
+      items = (Array.isArray(data2.items) ? data2.items : []).slice(0, 12).map((it) => ({
+        title: cleanRssText(it.title || "", 300),
+        link: /^https:\/\/([^/]+\.)?fxstreet\.com\//i.test(it.link || "") ? it.link : null,
+        pubDate: cleanRssText(it.pubDate || "", 80),
+        description: cleanRssText(it.description || it.content || "")
+      })).filter((it) => it.title);
+    }
     if (items.length === 0) throw new Error("RSS upstream kosong");
     const payload = {
       ok: true,
