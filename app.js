@@ -4074,19 +4074,29 @@
     return out;
   }
 
+  function setPushStatus(text) {
+    const el = document.getElementById('push-permission-status');
+    if (el) el.textContent = text;
+  }
+
   async function requestNativePushPermission() {
+    setPushStatus('Mendaftarkan push…');
     if (!('Notification' in window) || !('serviceWorker' in navigator) || !('PushManager' in window)) {
-      showToast('Browser ini tidak mendukung Web Push. Install aplikasi ke layar utama dulu.', 'warn');
+      setPushStatus('Browser ini tidak mendukung Web Push. Install aplikasi ke layar utama dulu.');
+      showToast('Browser ini tidak mendukung Web Push.', 'warn');
       return;
     }
     const perm = await Notification.requestPermission();
-    updatePushPermissionLabel();
     if (perm !== 'granted') {
-      showToast('Izin notifikasi ditolak browser.', 'warn');
+      setPushStatus(`Status izin browser: ${perm.toUpperCase()} — aktifkan izin notifikasi di pengaturan browser.`);
       return;
     }
     try {
-      const reg = await navigator.serviceWorker.ready;
+      const reg = await Promise.race([
+        navigator.serviceWorker.ready,
+        new Promise((_, reject) => setTimeout(() => reject(new Error('service worker tidak siap, muat ulang halaman')), 8000))
+      ]);
+      setPushStatus('Izin OK, membuat langganan push…');
       let sub = await reg.pushManager.getSubscription();
       if (!sub) {
         sub = await reg.pushManager.subscribe({
@@ -4094,15 +4104,18 @@
           applicationServerKey: urlBase64ToUint8Array(VAPID_PUBLIC_KEY)
         });
       }
+      setPushStatus('Langganan dibuat, mengirim ke worker…');
       const res = await fetch(`${PUSH_WORKER_URL}/push/subscribe`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ subscription: sub.toJSON() })
       });
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      showToast('🔔 Push HP aktif! Sinyal akan masuk walau aplikasi tertutup.', 'success');
+      if (!res.ok) throw new Error(`worker HTTP ${res.status}`);
+      setPushStatus('✅ Push HP aktif! Sinyal masuk walau aplikasi tertutup.');
+      showToast('🔔 Push HP aktif!', 'success');
     } catch (err) {
-      showToast(`Gagal mengaktifkan push (${err.message}). Coba lagi setelah worker ter-deploy.`, 'warn');
+      setPushStatus(`Gagal: ${err.message}`);
+      showToast(`Gagal mengaktifkan push: ${err.message}`, 'warn');
     }
   }
 
