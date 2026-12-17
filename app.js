@@ -4052,12 +4052,22 @@
     reader.readAsText(file);
   }
 
-  function updatePushPermissionLabel() {
+  async function updatePushPermissionLabel() {
     const el = document.getElementById('push-permission-status');
     if (!el) return;
     if (!('Notification' in window)) {
       el.textContent = 'Status izin browser: TIDAK DIDUKUNG';
       return;
+    }
+    if (Notification.permission === 'granted' && 'serviceWorker' in navigator) {
+      try {
+        const reg = await navigator.serviceWorker.ready;
+        const sub = await reg.pushManager.getSubscription();
+        if (sub) {
+          el.textContent = '✅ Push HP aktif! Sinyal masuk walau aplikasi tertutup.';
+          return;
+        }
+      } catch (_) {}
     }
     el.textContent = `Status izin browser: ${Notification.permission.toUpperCase()}`;
   }
