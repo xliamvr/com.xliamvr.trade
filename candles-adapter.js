@@ -336,7 +336,12 @@
     }
 
     if (freshOrStale && Array.isArray(freshOrStale.candles) && freshOrStale.candles.length >= 25) {
-      return freshOrStale.candles;
+      // P1: candle basi melewati 2x timeframe tidak dipakai menganalisa.
+      var maxAgeMs = Math.max(10 * 60 * 1000, 2 * tfMs(tf));
+      if (Number(freshOrStale.ageMs) <= maxAgeMs) {
+        return freshOrStale.candles;
+      }
+      return [];
     }
 
     // P0: data asli belum cukup -> kosong. Engine akan NO_SETUP secara jujur,
