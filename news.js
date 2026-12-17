@@ -9,7 +9,30 @@
   'use strict';
 
   const CALENDAR_CACHE_KEY = 'liamvtrade_live_ff_calendar_v1';
-  const CALENDAR_CACHE_TTL_MS = 3 * 60 * 1000;
+  // Refresh adaptif hemat data: rapat hanya di sekitar rilis High impact
+  // (30 mnt sebelum s.d. 30 mnt sesudah; diperpanjang sampai actual terisi
+  // atau 60 mnt setelah rilis), di luar itu santai.
+  const CALENDAR_TTL_RELAXED_MS = 60 * 60 * 1000;
+  const CALENDAR_TTL_TIGHT_MS = 1 * 60 * 1000;
+  const WIRE_TTL_RELAXED_MS = 15 * 60 * 1000;
+  const WIRE_TTL_TIGHT_MS = 5 * 60 * 1000;
+  // Penjaga berita mendadak: wire tetap dicek 15 mnt di luar jendela;
+  // headline breaking/geopolitik berdampak tinggi memicu wire rapat
+  // 2 menit selama 30 menit berikutnya.
+  const WIRE_TTL_BREAKING_MS = 2 * 60 * 1000;
+  const BREAKING_TIGHT_DURATION_MS = 30 * 60 * 1000;
+  const BREAKING_STATE_KEY = 'liamvtrade_breaking_wire_v1';
+  const BREAKING_KEYWORDS = [
+    'breaking', 'war', 'perang', 'attack', 'serangan', 'missile', 'rudal',
+    'invasion', 'invasi', 'sanctions', 'sanksi', 'emergency', 'darurat',
+    'airstrike', 'strike on', 'explosion', 'ledakan', 'troops', 'nuclear',
+    'nuklir', 'ceasefire collapse', 'martial law'
+  ];
+  const NEWS_WINDOW_BEFORE_MS = 30 * 60 * 1000;
+  const NEWS_WINDOW_AFTER_MS = 30 * 60 * 1000;
+  const NEWS_WAIT_ACTUAL_MAX_MS = 60 * 60 * 1000;
+  const WIRE_CACHE_KEY = 'liamvtrade_live_wire_v1';
+  const NEWS_RELEVANT_CURRENCIES = ['USD', 'EUR', 'GBP', 'JPY'];
   const FF_THIS_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_thisweek.json';
   const FF_NEXT_WEEK_URL = 'https://nfs.faireconomy.media/ff_calendar_nextweek.json';
   // Satu sumber kebenaran URL worker untuk aplikasi (push di app.js memakai
@@ -26,6 +49,136 @@
     BTCUSDT: 95000.00,
     EURUSD: 1.08500
   });
+
+
+  // Penentu interval refresh adaptif dari daftar event mentah kalender.
+  // Murni (items + nowMs) agar bisa diuji stub. Hanya event High impact
+  // mata uang yang ditampilkan aplikasi (USD/EUR/GBP/JPY).
+  function getAdaptiveNewsRefresh(items, nowMs = Date.now()) {
+    const list = Array.isArray(items) ? items : [];
+    let tight = null;
+    let nextHigh = null;
+    for (const e of list) {
+      if (!e || String(e.impact || '').toLowerCase() !== 'high') continue;
+      if (!NEWS_RELEVANT_CURRENCIES.includes(String(e.country || '').toUpperCase())) continue;
+      const ts = Date.parse(e.date);
+      if (!Number.isFinite(ts)) continue;
+      const actualEmpty = e.actual === null || e.actual === undefined ||
+        String(e.actual).trim() === '';
+      let phase = null;
+      if (nowMs >= ts - NEWS_WINDOW_BEFORE_MS && nowMs <= ts + NEWS_WINDOW_AFTER_MS) {
+        phase = ts > nowMs ? 'before' : 'after';
+      } else if (nowMs > ts + NEWS_WINDOW_AFTER_MS &&
+                 nowMs <= ts + NEWS_WAIT_ACTUAL_MAX_MS && actualEmpty) {
+        phase = 'waiting-actual';
+      }
+      if (phase) {
+        const cand = { title: String(e.title || 'Event High'), currency: String(e.country || ''), ts, phase, actualEmpty };
+        if (!tight || Math.abs(ts - nowMs) < Math.abs(tight.ts - nowMs)) tight = cand;
+      } else if (ts > nowMs && (!nextHigh || ts < nextHigh.ts)) {
+        nextHigh = { title: String(e.title || 'Event High'), currency: String(e.country || ''), ts };
+      }
+    }
+    if (tight) {
+      const diffMin = Math.round((tight.ts - nowMs) / 60000);
+      let label;
+      if (tight.phase === 'before') {
+        label = `Refresh rapat 1 mnt: event High dalam ${Math.max(0, diffMin)} mnt (${tight.currency} ${tight.title})`;
+      } else if (tight.phase === 'waiting-actual') {
+        label = `Refresh rapat 1 mnt: menunggu actual ${tight.currency} ${tight.title} (${Math.abs(diffMin)} mnt setelah rilis)`;
+      } else {
+        label = `Refresh rapat 1 mnt: event High ${Math.abs(diffMin)} mnt lalu (${tight.currency} ${tight.title})`;
+      }
+      return {
+        mode: 'tight', phase: tight.phase, label,
+        calendarTtlMs: CALENDAR_TTL_TIGHT_MS, wireTtlMs: WIRE_TTL_TIGHT_MS,
+        eventTitle: tight.title, eventCurrency: tight.currency,
+        eventTs: tight.ts, minutesAway: diffMin
+      };
+    }
+    let label = 'Refresh santai 60 mnt';
+    if (nextHigh) {
+      const mins = Math.round((nextHigh.ts - nowMs) / 60000);
+      if (mins <= 6 * 60) label += ` · event High berikutnya dalam ${mins} mnt (${nextHigh.currency} ${nextHigh.title})`;
+    }
+    return {
+      mode: 'relaxed', phase: 'outside', label,
+      calendarTtlMs: CALENDAR_TTL_RELAXED_MS, wireTtlMs: WIRE_TTL_RELAXED_MS,
+      eventTitle: nextHigh ? nextHigh.title : null,
+      eventCurrency: nextHigh ? nextHigh.currency : null,
+      eventTs: nextHigh ? nextHigh.ts : null,
+      minutesAway: nextHigh ? Math.round((nextHigh.ts - nowMs) / 60000) : null
+    };
+  }
+
+  function currentAdaptiveRefresh(nowMs = Date.now()) {
+    const cached = loadLiveCalendarCache();
+    return withBreakingWireMode(
+      getAdaptiveNewsRefresh(cached ? cached.items : [], nowMs), nowMs);
+  }
+
+  function detectBreakingWire(items) {
+    const list = Array.isArray(items) ? items : [];
+    for (const item of list.slice(0, 8)) {
+      const title = String((item && item.title) || '');
+      const desc = String((item && item.description) || '');
+      const hay = `${title} ${desc}`.toLowerCase();
+      const hit = BREAKING_KEYWORDS.find((kw) => hay.includes(kw));
+      if (hit) {
+        return {
+          title, keyword: hit,
+          pubDate: item && item.pubDate ? String(item.pubDate) : '',
+          key: `${title}|${item && item.pubDate ? item.pubDate : ''}`
+        };
+      }
+    }
+    return null;
+  }
+
+  function loadBreakingState() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(BREAKING_STATE_KEY) || 'null');
+      return parsed && typeof parsed === 'object' ? parsed : null;
+    } catch (_) { return null; }
+  }
+
+  // Catat pemicu breaking baru; headline yang sama tidak memperpanjang
+  // mode rapat berulang-ulang. Mengembalikan state aktif atau null.
+  function noteBreakingWire(items, nowMs = Date.now()) {
+    const found = detectBreakingWire(items);
+    const prev = loadBreakingState();
+    if (found && (!prev || prev.key !== found.key)) {
+      const state = {
+        key: found.key, title: found.title, keyword: found.keyword,
+        detectedAtMs: nowMs, untilMs: nowMs + BREAKING_TIGHT_DURATION_MS
+      };
+      try { localStorage.setItem(BREAKING_STATE_KEY, JSON.stringify(state)); } catch (_) {}
+      return state;
+    }
+    if (prev && Number(prev.untilMs) > nowMs) return prev;
+    return null;
+  }
+
+  function activeBreakingState(nowMs = Date.now()) {
+    const state = loadBreakingState();
+    return state && Number(state.untilMs) > nowMs ? state : null;
+  }
+
+  // Gabungkan mode kalender terjadwal + penjaga breaking untuk wire/status.
+  function withBreakingWireMode(refresh, nowMs = Date.now()) {
+    const breaking = activeBreakingState(nowMs);
+    if (!breaking) return { ...refresh, wireMode: refresh.mode, breaking: null };
+    const untilWib = new Date(Number(breaking.untilMs) + 7 * 3600000);
+    const hh = String(untilWib.getUTCHours()).padStart(2, '0');
+    const mm = String(untilWib.getUTCMinutes()).padStart(2, '0');
+    return {
+      ...refresh,
+      wireTtlMs: WIRE_TTL_BREAKING_MS,
+      wireMode: 'breaking',
+      breaking,
+      label: `${refresh.label} · Wire rapat 2 mnt: berita mendadak (${breaking.title}) sampai ${hh}:${mm} WIB`
+    };
+  }
 
   function sanitizeActualForecast(val, placeholderFallback) {
     if (val === undefined || val === null) return placeholderFallback || null;
@@ -1224,8 +1377,9 @@
 
   async function syncLiveEconomicCalendar(force = false) {
     const cached = loadLiveCalendarCache();
+    const refresh = getAdaptiveNewsRefresh(cached ? cached.items : []);
     if (!force && cached && cached.items.length > 0 &&
-        Date.now() - Number(cached.savedAtMs || 0) < CALENDAR_CACHE_TTL_MS) {
+        Date.now() - Number(cached.savedAtMs || 0) < refresh.calendarTtlMs) {
       lastCalendarSync = {
         source: cached.source || 'cache', ok: true,
         stale: false, atMs: Number(cached.savedAtMs) || null
@@ -1385,8 +1539,28 @@
     }).filter((item) => item.title);
   }
 
-  async function fetchLiveMacroWire() {
-    await syncLiveEconomicCalendar();
+  function loadWireCache() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(WIRE_CACHE_KEY) || 'null');
+      return parsed && Array.isArray(parsed.items) ? parsed : null;
+    } catch (_) { return null; }
+  }
+
+  function saveWireCache(items) {
+    try {
+      localStorage.setItem(WIRE_CACHE_KEY, JSON.stringify({ savedAtMs: Date.now(), items }));
+    } catch (_) {}
+  }
+
+  async function fetchLiveMacroWire(force = false) {
+    await syncLiveEconomicCalendar(force);
+    const refresh = currentAdaptiveRefresh();
+    const wireCached = loadWireCache();
+    if (!force && wireCached && wireCached.items.length > 0 &&
+        Date.now() - Number(wireCached.savedAtMs || 0) < refresh.wireTtlMs) {
+      noteBreakingWire(wireCached.items);
+      return normalizeWireItems(wireCached.items);
+    }
 
     // 1) Jalur utama: worker mengambil RSS FXStreet server-side dan
     // mengembalikan deskripsi bersih, jadi terbaca di dalam aplikasi
@@ -1394,7 +1568,7 @@
     try {
       const data = await fetchJsonWithTimeout(`${WORKER_BASE_URL}/news/wire`, 9000);
       const items = normalizeWireItems(data && data.items);
-      if (items.length > 0) return items;
+      if (items.length > 0) { saveWireCache(data.items); noteBreakingWire(data.items); return items; }
     } catch (_) {}
 
     // 2) Cadangan: rss2json langsung dari browser.
@@ -1404,9 +1578,12 @@
         6000
       );
       const items = normalizeWireItems(data && data.items);
-      if (items.length > 0) return items;
+      if (items.length > 0) { saveWireCache(data.items); noteBreakingWire(data.items); return items; }
     } catch (_) {}
 
+    if (wireCached && wireCached.items.length > 0) {
+      return normalizeWireItems(wireCached.items);
+    }
     return getStaticFallbackWire();
   }
 
@@ -1434,7 +1611,8 @@
       const savedAtMs = Number(cached.savedAtMs) || null;
       const ageMs = savedAtMs ? Math.max(0, Date.now() - savedAtMs) : null;
       const ageMinutes = ageMs === null ? null : Math.floor(ageMs / 60000);
-      const stale = ageMinutes === null || ageMinutes > 20 ||
+      const refresh = withBreakingWireMode(getAdaptiveNewsRefresh(cached.items));
+      const stale = ageMs === null || ageMs > refresh.calendarTtlMs + 5 * 60 * 1000 ||
         (lastCalendarSync.source === 'cache' && !lastCalendarSync.ok);
       return {
         isLive: !stale,
@@ -1446,13 +1624,15 @@
         source: lastCalendarSync.source !== 'none'
           ? lastCalendarSync.source
           : (cached.source || 'cache'),
-        lastSyncOk: lastCalendarSync.ok
+        lastSyncOk: lastCalendarSync.ok,
+        refresh
       };
     }
     return {
       isLive: false, hasCache: false, stale: false, count: 0,
       ageMinutes: null, savedAtMs: null,
-      source: lastCalendarSync.source, lastSyncOk: false
+      source: lastCalendarSync.source, lastSyncOk: false,
+      refresh: withBreakingWireMode(getAdaptiveNewsRefresh([]))
     };
   }
 
@@ -1468,6 +1648,12 @@
     fetchLiveMacroWire,
     pickBestNewsOpportunity,
     getCalendarStatusMeta,
+    getAdaptiveNewsRefresh,
+    currentAdaptiveRefresh,
+    detectBreakingWire,
+    noteBreakingWire,
+    activeBreakingState,
+    withBreakingWireMode,
     getIndicatorGuide,
     analyzeNewsEvent,
     analyzeNewsContext,
