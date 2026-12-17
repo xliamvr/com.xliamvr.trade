@@ -606,6 +606,37 @@
       ctx.fillText(fmt(p, decimals), plotW + 8, yy + 3);
     }
 
+    // Penanda waktu event news (dari tombol Lihat di Chart di tab News):
+    // garis vertikal putus-putus di candle terdekat waktu rilis, bila masuk
+    // rentang yang tampil. Event di masa depan di luar candle tidak digambar.
+    if (opts.eventMarker && Number.isFinite(Number(opts.eventMarker.timestampMs))) {
+      var evTs = Number(opts.eventMarker.timestampMs);
+      var evIdx = -1, evBest = Infinity;
+      candles.forEach(function (c, i) {
+        if (!c.ts) return;
+        var d = Math.abs(c.ts - evTs);
+        if (d < evBest) { evBest = d; evIdx = i; }
+      });
+      var tfMsEv = TF_MS[tf] || 900000;
+      if (evIdx >= 0 && evBest <= tfMsEv * 1.5) {
+        var evX = x(evIdx);
+        if (evX >= 0 && evX <= plotW + 4) {
+          ctx.strokeStyle = '#f59e0b'; ctx.lineWidth = 1.4;
+          ctx.setLineDash([5, 4]);
+          ctx.beginPath(); ctx.moveTo(evX, plotTop); ctx.lineTo(evX, plotTop + plotH); ctx.stroke();
+          ctx.setLineDash([]);
+          var evLabel = String(opts.eventMarker.label || 'NEWS');
+          ctx.font = '700 9px system-ui, sans-serif';
+          var evW = ctx.measureText(evLabel).width;
+          var evTx = Math.max(2, Math.min(plotW - evW - 4, evX + 4));
+          ctx.fillStyle = '#f59e0b';
+          ctx.fillRect(evTx - 2, plotTop + 2, evW + 4, 12);
+          ctx.fillStyle = '#111827'; ctx.textAlign = 'left';
+          ctx.fillText(evLabel, evTx, plotTop + 11);
+        }
+      }
+    }
+
     var swings = swingPoints(candles);
     var rangeWin = candles.slice(-60);
     var rangeHigh = Math.max.apply(null, rangeWin.map(function (c) { return c.high; }));
