@@ -181,8 +181,14 @@
         tgChatId: '',
         tgAutoSignal: true,
         tgAutoNews: true,
-        tgAutoResult: true
+        tgAutoResult: true,
+        spreadPips: {},
+        newsPushVeryHigh: false,
+        newsPushLeadMin: 15,
+        dataSaver: false
       },
+      positionCalc: {},
+      lastJournalReminderWeek: '',
 
       prices: {
         XAUUSD: null,
@@ -303,6 +309,8 @@
         tradeLogs: Array.isArray(parsed.tradeLogs)
           ? parsed.tradeLogs.map((t) => ({ taken: true, ...t }))
           : [],
+        positionCalc: parsed.positionCalc && typeof parsed.positionCalc === 'object' ? parsed.positionCalc : {},
+        lastJournalReminderWeek: parsed.lastJournalReminderWeek || '',
         notifiedEventKeys: parsed.notifiedEventKeys && typeof parsed.notifiedEventKeys === 'object' ? parsed.notifiedEventKeys : {}
       };
     } catch (_) {
@@ -3486,6 +3494,7 @@
           h1Candles: candleBundle.h1Candles,
           h4Candles: candleBundle.h4Candles,
           highImpactEvents,
+          spreadPips: getSpreadPips(pair),
           feedVerifiedLive,
           nowMs,
           lastUpdateTs: lastSyncMs > 0 ? lastSyncMs : null,
@@ -4172,6 +4181,7 @@
       (x.unknown ? ` • tidak diketahui ${x.unknown}` : '');
     setText('journal-taken-summary', fmtSummary(takenSummary));
     setText('journal-nottaken-summary', fmtSummary(notTakenSummary));
+    renderJournalDeepStats();
 
     const filteredList = state.tradeLogs.filter((item) => {
       const statusOk =
@@ -4602,6 +4612,7 @@
   }
   function chartDataSourceLabel(pair, bundle) {
     const src = bundle && bundle.source ? String(bundle.source) : '';
+    if (pair === 'US100') return (src === 'twelvedata' ? 'TwelveData' : src || 'Cache') + ' · indeks Nasdaq, bukan CFD broker';
     if (pair === 'BTCUSDT') return 'Binance live';
     if (src === 'twelvedata') return bundle.staleFallback ? 'TwelveData (cache)' : 'TwelveData';
     if (src === 'binance') return 'Binance live';
@@ -4624,6 +4635,7 @@
     if (liamChartRefreshTimer) return;
     liamChartRefreshTimer = setInterval(() => {
       if (state.activeTab !== 'chart' || document.hidden) return;
+      if (state.config.dataSaver && (++dataSaverTick % 2 === 1)) return;
       renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
     }, 20000);
   }
@@ -5780,6 +5792,347 @@
     return `${String(wib.getHours()).padStart(2, '0')}:${String(wib.getMinutes()).padStart(2, '0')} WIB`;
   }
 
+
+  // ===== Analitik: backtest, statistik jurnal, kalkulator, spread, health =====
+  let lastBacktestResult = null;
+  let backtestRunning = false;
+  let dataSaverTick = 0;
+
+  function getSpreadPips(pair) {
+    const A = global.LiamAnalytics;
+    const all = A ? A.normalizeSpreadPips(state.config.spreadPips) : {};
+    return all[String(pair || 'XAUUSD').toUpperCase()];
+  }
+
+  function analyticsTableHtml(title, rows) {
+    if (!rows || !rows.length) return '';
+    const body = rows.map((r) => `<tr class="border-t border-slate-800">
+      <td class="py-1 pr-2 font-bold text-slate-200">${escapeHtml(r.key)}</td>
+      <td class="py-1 px-1 text-right">${r.count}</td>
+      <td class="py-1 px-1 text-right">${r.winRate === null ? '--' : r.winRate + '%'}</td>
+      <td class="py-1 px-1 text-right ${r.totalR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${r.totalR >= 0 ? '+' : ''}${r.totalR}R</td>
+      <td class="py-1 pl-1 text-right">${r.avgR === null ? '--' : r.avgR + 'R'}</td></tr>`).join('');
+    return `<div class="mt-2"><div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">${escapeHtml(title)}</div>
+      <table class="w-full text-[11px] font-mono tabular-nums text-slate-300">
+      <thead><tr class="text-slate-500"><th class="text-left font-semibold">Kelompok</th><th class="text-right font-semibold">n</th><th class="text-right font-semibold">WR</th><th class="text-right font-semibold">Total</th><th class="text-right font-semibold">Rata2</th></tr></thead>
+      <tbody>${body}</tbody></table></div>`;
+  }
+
+  function rCurveSvg(curve, label) {
+    if (!curve || curve.length < 2) {
+      return `<div class="text-[11px] text-slate-500">Kurva R ${escapeHtml(label)}: belum cukup trade selesai.</div>`;
+    }
+    const vals = [0].concat(curve.map((p) => p.cumR));
+    const min = Math.min.apply(null, vals), max = Math.max.apply(null, vals);
+    const span = (max - min) || 1;
+    const pts = vals.map((v, i) =>
+      `${(i / (vals.length - 1) * 100).toFixed(1)},${(34 - (v - min) / span * 30).toFixed(1)}`).join(' ');
+    const zeroY = (34 - (0 - min) / span * 30).toFixed(1);
+    const last = vals[vals.length - 1];
+    return `<div><div class="flex justify-between text-[10px] font-mono text-slate-400">
+      <span>Kurva R kumulatif — ${escapeHtml(label)}</span>
+      <span class="${last >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${last >= 0 ? '+' : ''}${last}R</span></div>
+      <svg viewBox="0 0 100 38" preserveAspectRatio="none" class="w-full h-14 mt-1" role="img" aria-label="Kurva R ${escapeHtml(label)}">
+      <line x1="0" y1="${zeroY}" x2="100" y2="${zeroY}" stroke="#475569" stroke-width="0.4" stroke-dasharray="2 2"/>
+      <polyline points="${pts}" fill="none" stroke="${last >= 0 ? '#34d399' : '#fb7185'}" stroke-width="1.2"/></svg></div>`;
+  }
+
+  function renderJournalDeepStats() {
+    const el = document.getElementById('journal-deep-stats');
+    const A = global.LiamAnalytics;
+    if (!el || !A) return;
+    const stats = A.journalStats(getPeriodFilteredLogs());
+    const block = (title, b) => {
+      const s = b.summary;
+      return `<div class="rounded-xl bg-slate-950/80 border border-slate-800 p-2.5">
+        <div class="text-[11px] font-extrabold text-slate-200">${title}</div>
+        <div class="text-[11px] font-mono text-slate-300 mt-0.5">${b.done} selesai dari ${b.total} sinyal` +
+        `${b.unknown ? ` · tidak diketahui ${b.unknown}` : ''} · WR ${s.winRate === null ? '--' : s.winRate + '%'} · ` +
+        `Total ${s.totalR >= 0 ? '+' : ''}${s.totalR}R · PF ${s.profitFactor === null ? 'tanpa loss' : s.profitFactor} · DD maks ${s.maxDrawdownR}R` +
+        `${s.smallSample && b.done > 0 ? ' · sampel kecil, belum bisa disimpulkan' : ''}</div>
+        ${rCurveSvg(b.curve, title)}
+        ${analyticsTableHtml('Per metode', b.byMethod)}
+        ${analyticsTableHtml('Per pair', b.byPair)}
+        ${analyticsTableHtml('Per sesi (WIB)', b.bySession)}
+        ${analyticsTableHtml('Per kelompok skor', b.byScore)}
+      </div>`;
+    };
+    el.innerHTML = block('Diambil', stats.taken) + block('Tidak diambil', stats.notTaken);
+    // Pengingat jurnal mingguan: Senin WIB, sekali per minggu, hanya banner.
+    const rem = document.getElementById('journal-weekly-reminder');
+    if (rem) {
+      const wib = new Date(Date.now() + 7 * 3600000);
+      const weekKey = `${wib.getUTCFullYear()}-W${Math.ceil((((wib - new Date(Date.UTC(wib.getUTCFullYear(), 0, 1))) / 86400000) + 1) / 7)}`;
+      const show = wib.getUTCDay() === 1 && state.lastJournalReminderWeek !== weekKey;
+      rem.classList.toggle('hidden', !show);
+      if (show) {
+        rem.innerHTML = `<span>Pengingat mingguan: cek statistik Diambil vs Tidak Diambil di bawah sebelum mengubah ambang skor. Keputusan dari data, bukan perasaan.</span>
+          <button type="button" onclick="dismissJournalReminder('${weekKey}')" class="ml-2 underline font-bold">Sudah dicek</button>`;
+      }
+    }
+  }
+
+  function dismissJournalReminder(weekKey) {
+    state.lastJournalReminderWeek = weekKey;
+    saveState();
+    renderJournalDeepStats();
+  }
+
+  function fillPositionCalcFromSignal() {
+    const s = currentSignalObj;
+    if (!s || s.isNoSetup) {
+      showToast('Belum ada sinyal valid aktif untuk diisi otomatis.', 'warn');
+      return;
+    }
+    const acc = getActiveAccount();
+    setVal('poscalc-pair', s.pair);
+    setVal('poscalc-entry', s.entryFmt);
+    setVal('poscalc-sl', s.slFmt);
+    if (acc) {
+      setVal('poscalc-balance', Number(acc.equity !== undefined ? acc.equity : acc.balance) || '');
+      setVal('poscalc-riskpct', Number(acc.riskPct) || 0.4);
+    }
+    const panel = document.getElementById('position-calc-panel');
+    if (panel) { panel.open = true; panel.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+    calculatePositionSizeUi();
+  }
+
+  function calculatePositionSizeUi() {
+    const A = global.LiamAnalytics;
+    const out = document.getElementById('poscalc-result');
+    if (!A || !out) return;
+    const val = (id) => {
+      const el = document.getElementById(id);
+      const n = el ? Number(el.value) : NaN;
+      return Number.isFinite(n) && el.value !== '' ? n : null;
+    };
+    const input = {
+      pair: document.getElementById('poscalc-pair')?.value || 'XAUUSD',
+      balance: val('poscalc-balance'),
+      riskPct: val('poscalc-riskpct'),
+      riskAmount: val('poscalc-riskamount'),
+      entry: val('poscalc-entry'),
+      sl: val('poscalc-sl'),
+      leverage: val('poscalc-leverage')
+    };
+    state.positionCalc = { ...state.positionCalc, ...input };
+    saveState();
+    const r = A.positionSize(input);
+    if (!r.ok) {
+      out.innerHTML = `<span class="text-amber-300">${escapeHtml(r.error)}</span>`;
+      return;
+    }
+    out.innerHTML =
+      `<div class="grid grid-cols-2 gap-1.5 font-mono tabular-nums">
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">LOT (${r.direction})</span><strong class="text-emerald-300 text-base">${r.lot.toFixed(2)}</strong></div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">RISIKO NYATA</span><strong class="text-rose-300 text-base">$${r.actualRisk.toFixed(2)}</strong>${r.actualRiskPct !== null ? `<span class="text-[10px] text-slate-400"> (${r.actualRiskPct}%)</span>` : ''}</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">JARAK SL</span>${r.slPips} pip</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">NILAI PER PIP</span>$${r.pipValue.toFixed(2)}</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">UKURAN POSISI</span>${r.units} ${escapeHtml(r.unitLabel)}</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">MARGIN PERKIRAAN</span>${r.marginEstimate === null ? 'isi leverage' : '$' + r.marginEstimate.toFixed(2)}</div>
+      </div>` +
+      (r.belowMinLot ? `<div class="text-amber-300 mt-1.5">Lot hasil hitung di bawah minimum 0.01 — risiko nyata di atas target. Pertimbangkan lewati setup ini.</div>` : '') +
+      `<div class="text-[10px] text-slate-500 mt-1.5">${escapeHtml(r.assumptionNote)}</div>`;
+  }
+
+  async function runBacktestUi() {
+    const A = global.LiamAnalytics;
+    const out = document.getElementById('backtest-result');
+    const bar = document.getElementById('backtest-progress');
+    const btn = document.getElementById('btn-run-backtest');
+    if (!A || !out || backtestRunning) return;
+    const pair = document.getElementById('backtest-pair')?.value || 'XAUUSD';
+    const tf = document.getElementById('backtest-tf')?.value || 'M15';
+    const limit = Number(document.getElementById('backtest-limit')?.value) || 500;
+    backtestRunning = true;
+    if (btn) btn.disabled = true;
+    out.innerHTML = '<span class="text-slate-300">Mengambil candle historis asli…</span>';
+    if (bar) { bar.classList.remove('hidden'); bar.value = 2; }
+    try {
+      const fetchOpts = { apiKey: state.config.tdApiKey, limit };
+      const main = await global.LiamCandles.fetchCandles(pair, tf, fetchOpts);
+      const candles = (main && main.candles) || [];
+      let h1 = tf === 'H1' ? candles : [];
+      let h4 = tf === 'H4' ? candles : [];
+      if (tf !== 'H1') {
+        const r1 = await global.LiamCandles.fetchCandles(pair, 'H1', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500) });
+        h1 = (r1 && r1.candles) || [];
+      }
+      if (tf !== 'H4') {
+        const r4 = await global.LiamCandles.fetchCandles(pair, 'H4', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500) });
+        h4 = (r4 && r4.candles) || [];
+      }
+      out.innerHTML = '<span class="text-slate-300">Menjalankan engine bar demi bar (walk-forward)…</span>';
+      const result = await A.runBacktest({
+        pair, timeframe: tf, candles, h1Candles: h1, h4Candles: h4,
+        buildSignalSetup: global.LiamMethods.buildSignalSetup,
+        spreadPips: getSpreadPips(pair), minScore: 7
+      }, (pct) => { if (bar) bar.value = pct; });
+      lastBacktestResult = result;
+      renderBacktestResult(result, main && main.source);
+    } catch (err) {
+      out.innerHTML = `<span class="text-rose-300">Backtest gagal: ${escapeHtml(err && err.message ? err.message : String(err))}</span>`;
+    } finally {
+      backtestRunning = false;
+      if (btn) btn.disabled = false;
+      if (bar) bar.classList.add('hidden');
+    }
+  }
+
+  function renderBacktestResult(r, source) {
+    const out = document.getElementById('backtest-result');
+    if (!out) return;
+    if (!r.ok) {
+      out.innerHTML = `<span class="text-amber-300">${escapeHtml(r.error)}</span>`;
+      return;
+    }
+    const s = r.summary;
+    const fmtDate = (ts) => new Date(ts + 7 * 3600000).toISOString().slice(0, 10);
+    out.innerHTML =
+      `<div class="text-[11px] font-mono text-slate-300">${r.pair} ${r.timeframe} · ${r.candleCount} candle (${fmtDate(r.fromTs)} s.d. ${fmtDate(r.toTs)} WIB) · sumber ${escapeHtml(source || '-')} · spread ${r.spreadPips} pip</div>
+      <div class="grid grid-cols-3 gap-1.5 mt-2 text-center font-mono tabular-nums">
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">SINYAL / TERISI</span><strong>${r.signals} / ${r.filled}</strong></div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">WIN RATE</span><strong>${s.winRate === null ? '--' : s.winRate + '%'}</strong></div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">TOTAL R</span><strong class="${s.totalR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${s.totalR >= 0 ? '+' : ''}${s.totalR}R</strong></div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">R RATA-RATA</span>${s.avgR === null ? '--' : s.avgR + 'R'}</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">PROFIT FACTOR</span>${s.profitFactor === null ? 'tanpa loss' : s.profitFactor}</div>
+        <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">DD MAKS</span>${s.maxDrawdownR}R</div>
+      </div>
+      <div class="text-[11px] text-slate-400 mt-1.5">Terlewat sebelum entry: ${r.missed} · entry tidak terjemput: ${r.noFill}${s.smallSample ? ' · <span class="text-amber-300">sampel kecil (&lt;20 trade), belum bisa disimpulkan</span>' : ''}</div>
+      <div class="mt-2">${rCurveSvg(r.curve, 'Backtest')}</div>
+      ${analyticsTableHtml('Per metode', r.byMethod)}
+      ${analyticsTableHtml('Per sesi (WIB)', r.bySession)}
+      ${analyticsTableHtml('Per kelompok skor', r.byScore)}
+      <div class="text-[10px] text-slate-500 mt-2">${escapeHtml(r.honestyNote)}</div>
+      <button type="button" onclick="exportBacktestCsv()" class="mt-2 min-h-[38px] px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-bold text-emerald-300">Export Backtest (.CSV)</button>`;
+  }
+
+  function exportBacktestCsv() {
+    const r = lastBacktestResult;
+    if (!r || !r.ok || !r.trades.length) {
+      showToast('Belum ada hasil backtest untuk di-export.', 'warn');
+      return;
+    }
+    const head = 'WaktuWIB,Pair,TF,Metode,Arah,Skor,Sesi,Entry,SL,TP1,TP2,TP3,Hasil,R';
+    const rows = r.trades.map((t) => [
+      new Date(t.ts + 7 * 3600000).toISOString().replace('T', ' ').slice(0, 16),
+      t.pair, t.timeframe, t.method, t.direction, t.score, t.session,
+      t.entry, t.sl, t.tp1, t.tp2, t.tp3, t.outcome, t.r
+    ].join(','));
+    const blob = new Blob([[head].concat(rows).join('\n')], { type: 'text/csv' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `backtest-${r.pair}-${r.timeframe}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  }
+
+  function saveSpreadSettings() {
+    const raw = {};
+    ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'].forEach((p) => {
+      const el = document.getElementById('spread-' + p);
+      if (el && el.value !== '') raw[p] = Number(el.value);
+    });
+    state.config.spreadPips = global.LiamAnalytics
+      ? global.LiamAnalytics.normalizeSpreadPips(raw) : raw;
+    saveState();
+    recalculateAndRenderSignal(false);
+    showToast('Spread broker disimpan. RR net & backtest memakai angka ini. Untuk worker, tekan Simpan pengaturan Cloud.', 'success');
+  }
+
+  function toggleNewsPushVeryHigh(checked) {
+    state.config.newsPushVeryHigh = Boolean(checked);
+    const lead = document.getElementById('news-push-lead');
+    state.config.newsPushLeadMin = lead ? Number(lead.value) || 15 : 15;
+    saveState();
+    showToast(state.config.newsPushVeryHigh
+      ? 'Pengingat news Sangat Tinggi NYALA. Push latar belakang aktif setelah worker ter-deploy + Simpan Cloud; selama aplikasi terbuka pengingat lokal juga jalan.'
+      : 'Pengingat news Sangat Tinggi dimatikan.', 'info');
+    if (typeof saveCloudSettings === 'function') saveCloudSettings(true);
+  }
+
+  function toggleDataSaver(checked) {
+    state.config.dataSaver = Boolean(checked);
+    saveState();
+    showToast(state.config.dataSaver
+      ? 'Mode hemat data nyala: refresh harga/chart diperlambat saat tidak kritis.'
+      : 'Mode hemat data mati.', 'info');
+  }
+
+  function checkLocalNewsReminders() {
+    if (!state.config.newsPushVeryHigh || !global.LiamAnalytics) return;
+    const events = getHighImpactEventsForEngine('');
+    const due = global.LiamAnalytics.selectNewsReminders(
+      events, Date.now(), state.config.newsPushLeadMin || 15);
+    due.forEach((e) => {
+      const key = `newsremind-${e.timestampMs}-${e.title}`;
+      if (state.notifiedEventKeys[key]) return;
+      state.notifiedEventKeys[key] = Date.now();
+      saveState();
+      showToast(`News Sangat Tinggi segera rilis: ${e.title}. News lock, hindari entry agresif.`, 'warn');
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try { new Notification('News Sangat Tinggi segera rilis', { body: e.title }); } catch (_) {}
+      }
+    });
+  }
+
+  async function runDataHealthCheck() {
+    const out = document.getElementById('data-health-result');
+    if (!out) return;
+    out.innerHTML = '<span class="text-slate-300">Memeriksa sumber data…</span>';
+    const rows = [];
+    const age = state.lastPriceSyncMs ? Math.round((Date.now() - state.lastPriceSyncMs) / 1000) : null;
+    rows.push(['Feed harga', state.feedVerifiedLive ? 'live' : 'belum terverifikasi',
+      `${state.priceSourceLabel || '-'}${age !== null ? ` · update ${age} dtk lalu` : ''}`]);
+    rows.push(['Kuota TwelveData', `${state.tdQuotaUsed || 0}/800 hari ini`, 'berbagi aplikasi + worker']);
+    ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'].forEach((p) => {
+      let info = 'cache candle kosong';
+      try {
+        const c = global.LiamCandles.getCachedCandles(p, 'M15', { allowStale: true });
+        if (c && c.candles && c.candles.length) {
+          const lastTs = c.candles[c.candles.length - 1].ts;
+          info = `${c.candles.length} candle M15 · terakhir ${Math.max(0, Math.round((Date.now() - lastTs) / 60000))} mnt lalu · ${c.source || '-'}`;
+        }
+      } catch (_) {}
+      rows.push([`Candle ${p}`, info, p === 'US100' ? 'indeks, bukan CFD broker' : '']);
+    });
+    try {
+      const t0 = Date.now();
+      const res = await fetch('https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev/news/calendar');
+      const data = await res.json().catch(() => null);
+      rows.push(['Worker news', res.ok ? `OK ${Date.now() - t0}ms` : `HTTP ${res.status}`,
+        data && data.count ? `${data.count} event · ${data.source || ''}` : '']);
+    } catch (err) {
+      rows.push(['Worker news', 'gagal dihubungi', err && err.message ? err.message : '']);
+    }
+    rows.push(['Push HP', ('Notification' in window ? Notification.permission : 'tidak didukung'),
+      'izin notifikasi browser']);
+    out.innerHTML = rows.map(([a, b, c]) =>
+      `<div class="flex justify-between gap-2 py-1 border-t border-slate-800">
+        <span class="font-bold text-slate-200">${escapeHtml(a)}</span>
+        <span class="text-right font-mono text-slate-300">${escapeHtml(b)}${c ? `<span class="block text-[10px] text-slate-500">${escapeHtml(c)}</span>` : ''}</span>
+      </div>`).join('');
+  }
+
+  function renderAnalyticsSettings() {
+    const spreads = global.LiamAnalytics
+      ? global.LiamAnalytics.normalizeSpreadPips(state.config.spreadPips) : {};
+    ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'].forEach((p) => setVal('spread-' + p, spreads[p]));
+    const np = document.getElementById('chk-news-push-very-high');
+    if (np) np.checked = Boolean(state.config.newsPushVeryHigh);
+    setVal('news-push-lead', state.config.newsPushLeadMin || 15);
+    const ds = document.getElementById('chk-data-saver');
+    if (ds) ds.checked = Boolean(state.config.dataSaver);
+    const pc = state.positionCalc || {};
+    if (pc.pair) setVal('poscalc-pair', pc.pair);
+    ['balance', 'riskpct', 'riskamount', 'entry', 'sl', 'leverage'].forEach((k) => {
+      const map = { balance: 'balance', riskpct: 'riskPct', riskamount: 'riskAmount', entry: 'entry', sl: 'sl', leverage: 'leverage' };
+      if (pc[map[k]] !== null && pc[map[k]] !== undefined) setVal('poscalc-' + k, pc[map[k]]);
+    });
+  }
+
+
   global.__LIAM_TERMINAL_BRIDGE__ = {
     version: '3.9.1',
     getState: () => state,
@@ -5909,6 +6262,15 @@
     pullDataFromSupabase,
     exportBackupJson,
     importBackupJson,
+    fillPositionCalcFromSignal,
+    calculatePositionSizeUi,
+    runBacktestUi,
+    exportBacktestCsv,
+    saveSpreadSettings,
+    toggleNewsPushVeryHigh,
+    toggleDataSaver,
+    runDataHealthCheck,
+    dismissJournalReminder,
     requestNativePushPermission,
     sendTestPushNotification,
     testTelegramVipBot
@@ -5924,6 +6286,8 @@
     renderPerformanceAndLogs();
     renderNewsSection();
     populateProfileInputs();
+    renderAnalyticsSettings();
+    checkLocalNewsReminders();
     updateClockAndSessions();
     flushNotificationQueue(false);
 
@@ -5931,7 +6295,11 @@
     syncNewsEngine(false);
 
     setInterval(updateClockAndSessions, 1000);
-    setInterval(() => syncLiveMarketPrices(false), 15000);
+    setInterval(() => {
+      if (state.config.dataSaver && document.hidden) return;
+      syncLiveMarketPrices(false);
+    }, 15000);
+    setInterval(checkLocalNewsReminders, 60000);
     startBtcWebSocket();
     setInterval(() => flushNotificationQueue(false), 30000);
   });
