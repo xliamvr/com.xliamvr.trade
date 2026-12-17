@@ -916,7 +916,7 @@
     if (pEur) pEur.textContent = eurPrice !== null ? eurPrice.toFixed(5) : '--';
 
     const quotaEl = document.getElementById('td-quota-badge');
-    if (quotaEl) quotaEl.textContent = `Kuota TD: ${state.tdQuotaUsed} / 800`;
+    if (quotaEl) quotaEl.textContent = `Kuota TD hari ini: ${state.tdQuotaUsed || 0} / 800`;
 
     updateFeedIntegrityStrip();
   }
