@@ -4,7 +4,7 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v3.3.1';
+const CACHE_NAME = 'liamvtrade-cache-v3.4.0';
 const CORE_ASSETS = [
   './',
   './index.html',
@@ -88,6 +88,24 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(req).then((cached) => cached || fetch(req))
   );
+});
+
+self.addEventListener('push', (event) => {
+  let data = {};
+  try { data = event.data ? event.data.json() : {}; } catch (_) {
+    data = { title: 'LiamvTrade', body: event.data ? event.data.text() : '' };
+  }
+  const title = data.title || 'LiamvTrade Sinyal';
+  const options = {
+    body: data.body || '',
+    icon: './manifest.json',
+    badge: './manifest.json',
+    tag: data.tag || 'liamvtrade-signal',
+    renotify: true,
+    vibrate: [200, 100, 200],
+    data: { url: data.url || './index.html' }
+  };
+  event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
