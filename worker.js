@@ -118,6 +118,28 @@ export default {
       return jsonResponse({ ok: true, enabled: cfg.enabled, config: cfg, lastScan });
     }
 
+    if (url.pathname === "/push/subscribe" && request.method === "POST") {
+      const body = await request.json().catch(() => null);
+      const sub = body && body.subscription;
+      if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
+        return jsonResponse({ error: "Subscription tidak valid" }, 400);
+      }
+      const id = await sha256Hex(sub.endpoint);
+      await env.LIAM_KV.put(`push_sub:${id}`, JSON.stringify(sub));
+      return jsonResponse({ ok: true });
+    }
+
+    if (url.pathname === "/push/test" && request.method === "POST") {
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
+      const sent = await sendPushToAll(env, {
+        title: "LiamvTrade — Tes Push",
+        body: "Push latar belakang aktif. Sinyal valid akan masuk ke sini.",
+        tag: "liamvtrade-test"
+      });
+      return jsonResponse({ ok: true, sent });
+    }
+
     if (url.pathname === "/scan") {
       const denied = requireAdmin(request, env);
       if (denied) return denied;
@@ -270,6 +292,11 @@ async function runScanner(env, forceAll = false) {
           }
 
           await sendTelegram(env, sig, cfg.lot);
+          await sendPushToAll(env, {
+            title: `Sinyal ${sig.direction} ${pair} ${tf}`,
+            body: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} | Skor ${sig.score}`,
+            tag: `signal-${pair}-${tf}`
+          }).catch(() => {});
           await env.LIAM_KV.put(dedupKey, "1", { expirationTtl: 14400 });
           logs.push(`TERKIRIM: ${pair} ${tf} ${sig.direction} (${sig.selectedMethodKey.toUpperCase()}) @ ${sig.entryFmt} | RR 1:${sig.rrTp1}`);
         }
@@ -1164,6 +1191,118 @@ async function sendTelegram(env, s, lot) {
       parse_mode: "HTML"
     })
   });
+}
+
+
+// ===== Web Push (RFC 8291 + VAPID RFC 8292) =====
+function b64urlToBytes(str) {
+  const pad = "=".repeat((4 - (str.length % 4)) % 4);
+  const b64 = (str + pad).replace(/-/g, "+").replace(/_/g, "/");
+  const raw = atob(b64);
+  const out = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) out[i] = raw.charCodeAt(i);
+  return out;
+}
+function bytesToB64url(bytes) {
+  let bin = "";
+  for (const b of bytes) bin += String.fromCharCode(b);
+  return btoa(bin).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+async function sha256Hex(text) {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+async function hkdf(salt, ikm, info, length) {
+  const key = await crypto.subtle.importKey("raw", ikm, "HKDF", false, ["deriveBits"]);
+  const bits = await crypto.subtle.deriveBits(
+    { name: "HKDF", hash: "SHA-256", salt, info }, key, length * 8);
+  return new Uint8Array(bits);
+}
+async function vapidJwt(env, audience) {
+  const header = bytesToB64url(new TextEncoder().encode(JSON.stringify({ typ: "JWT", alg: "ES256" })));
+  const payload = bytesToB64url(new TextEncoder().encode(JSON.stringify({
+    aud: audience,
+    exp: Math.floor(Date.now() / 1000) + 12 * 3600,
+    sub: "mailto:liamvtrade@olympusforge.local"
+  })));
+  const signingInput = `${header}.${payload}`;
+  const privBytes = b64urlToBytes(env.VAPID_PRIVATE_KEY);
+  const pubBytes = b64urlToBytes(env.VAPID_PUBLIC_KEY);
+  const jwk = {
+    kty: "EC", crv: "P-256",
+    x: bytesToB64url(pubBytes.slice(1, 33)),
+    y: bytesToB64url(pubBytes.slice(33, 65)),
+    d: bytesToB64url(privBytes)
+  };
+  const key = await crypto.subtle.importKey("jwk", jwk,
+    { name: "ECDSA", namedCurve: "P-256" }, false, ["sign"]);
+  const sig = await crypto.subtle.sign(
+    { name: "ECDSA", hash: "SHA-256" }, key, new TextEncoder().encode(signingInput));
+  return `${signingInput}.${bytesToB64url(new Uint8Array(sig))}`;
+}
+async function sendWebPush(env, subscription, payloadObj) {
+  const endpoint = subscription.endpoint;
+  const audience = new URL(endpoint).origin;
+  const uaPublic = b64urlToBytes(subscription.keys.p256dh);
+  const authSecret = b64urlToBytes(subscription.keys.auth);
+  const serverKeys = await crypto.subtle.generateKey(
+    { name: "ECDH", namedCurve: "P-256" }, true, ["deriveBits"]);
+  const serverPublicRaw = new Uint8Array(
+    await crypto.subtle.exportKey("raw", serverKeys.publicKey));
+  const uaKey = await crypto.subtle.importKey("raw", uaPublic,
+    { name: "ECDH", namedCurve: "P-256" }, false, []);
+  const sharedSecret = new Uint8Array(await crypto.subtle.deriveBits(
+    { name: "ECDH", public: uaKey }, serverKeys.privateKey, 256));
+  const salt = crypto.getRandomValues(new Uint8Array(16));
+  const keyInfo = new Uint8Array([
+    ...new TextEncoder().encode("WebPush: info\0"), ...uaPublic, ...serverPublicRaw]);
+  const ikm = await hkdf(authSecret, sharedSecret, keyInfo, 32);
+  const cek = await hkdf(salt, ikm,
+    new TextEncoder().encode("Content-Encoding: aes128gcm\0"), 16);
+  const nonce = await hkdf(salt, ikm,
+    new TextEncoder().encode("Content-Encoding: nonce\0"), 12);
+  const plaintext = new Uint8Array([
+    ...new TextEncoder().encode(JSON.stringify(payloadObj)), 2]);
+  const aesKey = await crypto.subtle.importKey("raw", cek, "AES-GCM", false, ["encrypt"]);
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt(
+    { name: "AES-GCM", iv: nonce }, aesKey, plaintext));
+  const header = new Uint8Array(16 + 4 + 1 + serverPublicRaw.length);
+  header.set(salt, 0);
+  new DataView(header.buffer).setUint32(16, 4096);
+  header[20] = serverPublicRaw.length;
+  header.set(serverPublicRaw, 21);
+  const body = new Uint8Array([...header, ...ciphertext]);
+  const jwt = await vapidJwt(env, audience);
+  const res = await fetch(endpoint, {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/octet-stream",
+      "Content-Encoding": "aes128gcm",
+      "TTL": "3600",
+      "Urgency": "high",
+      "Authorization": `vapid t=${jwt}, k=${env.VAPID_PUBLIC_KEY}`
+    },
+    body
+  });
+  return res.status;
+}
+async function sendPushToAll(env, payloadObj) {
+  if (!env.VAPID_PRIVATE_KEY || !env.VAPID_PUBLIC_KEY) return 0;
+  const list = await env.LIAM_KV.list({ prefix: "push_sub:" });
+  let sent = 0;
+  for (const entry of list.keys) {
+    try {
+      const sub = await env.LIAM_KV.get(entry.name, "json");
+      if (!sub) continue;
+      const status = await sendWebPush(env, sub, payloadObj);
+      if (status === 404 || status === 410) {
+        await env.LIAM_KV.delete(entry.name);
+      } else if (status >= 200 && status < 300) {
+        sent += 1;
+      }
+    } catch (_) {}
+  }
+  return sent;
 }
 
 function jsonResponse(data, status = 200) {
