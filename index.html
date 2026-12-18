@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>LiamvTrade v6.1.0 — Terminal Sinyal ICT/SMC xliamvr</title>
-  <link rel="manifest" href="./manifest.json?v=6.1.0" />
+  <title>LiamvTrade v6.2.0 — Terminal Sinyal ICT/SMC xliamvr</title>
+  <link rel="manifest" href="./manifest.json?v=6.2.0" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
   <link rel="shortcut icon" href="./favicon.ico" />
@@ -32,8 +32,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=6.1.0" />
-  <link rel="stylesheet" href="./css/redesign.css?v=6.1.0" />
+  <link rel="stylesheet" href="./style.css?v=6.2.0" />
+  <link rel="stylesheet" href="./css/redesign.css?v=6.2.0" />
 
   <!-- GSAP/Lenis dimuat malas hanya di desktop pointer halus; HP tidak mengunduhnya. -->
 
@@ -548,7 +548,7 @@
     </div>
     <div class="mt-3 text-center space-y-1.5">
       <div class="intro-name text-lg font-extrabold uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v6.1.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v6.2.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
   <script>
@@ -1209,6 +1209,37 @@
 
       <!-- SINYAL WORKER AKTIF & RIWAYAT TERAKHIR (push latar belakang) -->
       <div id="worker-active-signals" class="hidden glass-card motion-card rounded-2xl p-4 border border-cyan-400/40 space-y-3"></div>
+
+      <!-- MENU RIWAYAT SINYAL (worker + lokal, persisten) -->
+      <div id="signal-history-menu" class="glass-card motion-card rounded-2xl p-4 border border-violet-400/40 space-y-3">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <div>
+            <div class="text-xs font-extrabold text-violet-300">RIWAYAT SINYAL</div>
+            <div class="text-[10px] text-slate-400">Worker + lokal tersimpan · ketuk item untuk membuka chart</div>
+          </div>
+          <div class="flex items-center gap-1.5">
+            <span id="signal-history-count" class="px-2 py-1 rounded-full bg-violet-500/20 text-violet-200 text-[10px] font-mono font-extrabold">0 sinyal</span>
+            <button type="button" onclick="exportSignalHistoryCsv()" class="min-h-[38px] px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-bold text-emerald-300 tap-spring">Export CSV</button>
+          </div>
+        </div>
+        <div class="grid grid-cols-5 gap-1" aria-label="Filter pair riwayat sinyal">
+          <button type="button" data-history-pair="ALL" onclick="setSignalHistoryPairFilter('ALL')" class="history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-blue-600 text-white">ALL</button>
+          <button type="button" data-history-pair="XAUUSD" onclick="setSignalHistoryPairFilter('XAUUSD')" class="history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">XAUUSD</button>
+          <button type="button" data-history-pair="US100" onclick="setSignalHistoryPairFilter('US100')" class="history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">US100</button>
+          <button type="button" data-history-pair="BTCUSDT" onclick="setSignalHistoryPairFilter('BTCUSDT')" class="history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">BTCUSDT</button>
+          <button type="button" data-history-pair="EURUSD" onclick="setSignalHistoryPairFilter('EURUSD')" class="history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-400">EURUSD</button>
+        </div>
+        <div class="flex flex-wrap gap-1" aria-label="Filter status riwayat sinyal">
+          <button type="button" data-history-status="ALL" onclick="setSignalHistoryStatusFilter('ALL')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-cyan-500 text-slate-950">Semua</button>
+          <button type="button" data-history-status="AKTIF" onclick="setSignalHistoryStatusFilter('AKTIF')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">AKTIF</button>
+          <button type="button" data-history-status="RUNNING" onclick="setSignalHistoryStatusFilter('RUNNING')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">RUNNING</button>
+          <button type="button" data-history-status="TP" onclick="setSignalHistoryStatusFilter('TP')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">TP</button>
+          <button type="button" data-history-status="SL" onclick="setSignalHistoryStatusFilter('SL')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">SL</button>
+          <button type="button" data-history-status="KEDALUWARSA" onclick="setSignalHistoryStatusFilter('KEDALUWARSA')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">KEDALUWARSA</button>
+          <button type="button" data-history-status="TERLEWAT" onclick="setSignalHistoryStatusFilter('TERLEWAT')" class="history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold bg-slate-900 border border-slate-800 text-slate-300">TERLEWAT</button>
+        </div>
+        <div id="signal-history-list" class="space-y-2"></div>
+      </div>
 
       <!-- MAIN SNIPER SIGNAL CARD -->
       <div id="main-sniper-card" class="glass-card motion-card rounded-2xl p-4 border border-emerald-500/40 space-y-3.5">
@@ -1959,7 +1990,7 @@
           <img src="./icon-192.png" srcset="./icon-192.png 192w, ./icon-512.png 512w" sizes="96px" width="96" height="96" loading="lazy" decoding="async" alt="Logo LiamvTrade" class="w-24 h-24 object-contain shrink-0" style="filter:drop-shadow(0 6px 18px rgba(245,158,11,.35))" />
           <div class="min-w-0">
             <div class="text-base font-extrabold tracking-widest uppercase text-amber-300">LiamvTrade</div>
-            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v6.1.0</span></div>
+            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v6.2.0</span></div>
             <div class="mt-2.5 flex items-center gap-2">
               <img src="./logo-keluarga-xliamvr.png" width="36" height="36" loading="lazy" decoding="async" alt="Logo keluarga xliamvr" class="w-9 h-9 object-contain shrink-0" />
               <span class="text-[11px] text-slate-300 leading-snug">Bagian dari keluarga <span class="font-semibold text-amber-300">xliamvr</span> / Olympus Forge</span>
@@ -2399,7 +2430,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v6.1.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v6.2.0</span></div>
       <div class="flex items-center justify-center gap-1.5 pt-1">
         <img src="./logo-keluarga-xliamvr.png" width="20" height="20" loading="lazy" decoding="async" alt="Logo keluarga xliamvr" class="w-5 h-5 object-contain" />
         <span>Bagian dari keluarga xliamvr / Olympus Forge</span>
@@ -2610,7 +2641,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v6.1.0</span></h3>
+        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v6.2.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2660,21 +2691,21 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=6.1.0"></script>
-  <script src="./candles-adapter.js?v=6.1.0"></script>
-  <script src="./npattern.js?v=6.1.0"></script>
-  <script src="./methods.js?v=6.1.0"></script>
-  <script src="./npattern-bridge.js?v=6.1.0"></script>
-  <script src="./news.js?v=6.1.0"></script>
-  <script src="./price-feed.js?v=6.1.0"></script>
-  <script src="./js/olf-dialog.js?v=6.1.0"></script>
-  <script src="./chart.js?v=6.1.0"></script>
-  <script src="./analytics.js?v=6.1.0"></script>
-  <script src="./app.js?v=6.1.0"></script>
-  <script src="./calibration-fix.js?v=6.1.0"></script>
-  <script src="./ui-picker.js?v=6.1.0"></script>
-  <script src="./cloud-sync.js?v=6.1.0"></script>
-  <script src="./js/redesign.js?v=6.1.0"></script>
+  <script src="./candles.js?v=6.2.0"></script>
+  <script src="./candles-adapter.js?v=6.2.0"></script>
+  <script src="./npattern.js?v=6.2.0"></script>
+  <script src="./methods.js?v=6.2.0"></script>
+  <script src="./npattern-bridge.js?v=6.2.0"></script>
+  <script src="./news.js?v=6.2.0"></script>
+  <script src="./price-feed.js?v=6.2.0"></script>
+  <script src="./js/olf-dialog.js?v=6.2.0"></script>
+  <script src="./chart.js?v=6.2.0"></script>
+  <script src="./analytics.js?v=6.2.0"></script>
+  <script src="./app.js?v=6.2.0"></script>
+  <script src="./calibration-fix.js?v=6.2.0"></script>
+  <script src="./ui-picker.js?v=6.2.0"></script>
+  <script src="./cloud-sync.js?v=6.2.0"></script>
+  <script src="./js/redesign.js?v=6.2.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2803,7 +2834,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=6.1.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=6.2.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
