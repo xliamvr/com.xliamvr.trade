@@ -1587,6 +1587,105 @@
     return getStaticFallbackWire();
   }
 
+
+  // ===== Arah spekulasi BUY/SELL/WAIT dari data yang sedang berjalan =====
+  // Menggabungkan: tren previous->forecast (pra-rilis, lemah karena sudah
+  // dihargai pasar), konteks faktor terkait + jalur suku bunga (skor
+  // analyzeNewsContext), kejutan actual vs forecast (pasca-rilis, bobot
+  // terbesar), dan reaksi harga candle bila tersedia. Hasilnya BIAS
+  // spekulasi patokan, BUKAN sinyal pasti/entry.
+  function analyzeNewsDirection(evt, allEvents, opts) {
+    if (!evt) return null;
+    const o = opts || {};
+    const guide = getIndicatorGuide(evt.title);
+    const ccy = String(evt.currency || 'USD').toUpperCase();
+    const pair = String(o.pair || evt.primaryPair || evt.verdictPair || 'XAUUSD').toUpperCase();
+    const nums = evtNums(evt);
+    const released = nums.actual !== null;
+    const reasons = [];
+    let ccyScore = 0; // + mata uang event condong kuat, - condong lemah
+
+    const ctx = analyzeNewsContext(evt, allEvents);
+    const ctxScore = ctx && ctx.bias ? Number(ctx.bias.totalScore) || 0 : 0;
+
+    if (released && nums.forecast !== null && guide.known && nums.actual !== nums.forecast) {
+      const surprise = nums.actual - nums.forecast;
+      const stronger = guide.inverse ? surprise < 0 : surprise > 0;
+      const scale = Math.max(Math.abs(nums.forecast), Math.abs(nums.previous || 0), 0.0001);
+      const rel = Math.abs(surprise) / scale;
+      const w = rel >= 0.1 ? 2 : rel >= 0.02 ? 1.2 : 0.6;
+      ccyScore += (stronger ? 1 : -1) * w;
+      reasons.push(`Aktual ${evt.actual} vs prakiraan ${evt.forecast}: kejutan ${rel >= 0.1 ? 'besar' : rel >= 0.02 ? 'sedang' : 'kecil'} condong ${stronger ? 'menguatkan' : 'melemahkan'} ${ccy}.`);
+      if (ctxScore) {
+        ccyScore += Math.max(-0.7, Math.min(0.7, ctxScore * 0.25));
+        reasons.push(`Konteks data sebelumnya (skor ${ctxScore > 0 ? '+' : ''}${String(Math.round(ctxScore * 10) / 10).replace('.', ',')}) ${Math.sign(ctxScore) === (stronger ? 1 : -1) ? 'searah dengan kejutan' : 'berlawanan dengan kejutan — waspadai pembalikan'}.`);
+      }
+    } else if (!released) {
+      if (guide.known && nums.forecast !== null && nums.previous !== null && nums.forecast !== nums.previous) {
+        const naik = nums.forecast > nums.previous;
+        const stronger = guide.inverse ? !naik : naik;
+        ccyScore += (stronger ? 1 : -1) * 0.6;
+        reasons.push(`Tren data: prakiraan ${evt.forecast} vs sebelumnya ${evt.previous} condong ${stronger ? 'menguatkan' : 'melemahkan'} ${ccy} bila terwujud (lemah, biasanya sudah dihargai pasar).`);
+      } else {
+        reasons.push('Tren previous ke forecast datar/tidak lengkap: tidak memberi arah.');
+      }
+      if (ctxScore) {
+        ccyScore += Math.max(-1.2, Math.min(1.2, ctxScore * 0.45));
+        reasons.push(`Faktor terkait yang sudah rilis: ${ctx.bias.factorCount} faktor, skor gabungan ${ctxScore > 0 ? '+' : ''}${String(Math.round(ctxScore * 10) / 10).replace('.', ',')} condong ${ccy} ${ctxScore > 0 ? 'kuat' : 'lemah'} (termasuk inferensi jalur suku bunga).`);
+      } else {
+        reasons.push('Faktor terkait yang rilis belum cukup untuk bias konteks yang jujur.');
+      }
+    } else {
+      reasons.push(nums.actual === nums.forecast
+        ? 'Aktual persis sesuai prakiraan: tidak ada kejutan arah dari data ini.'
+        : 'Arah ekonomi indikator ini tidak cukup jelas untuk ditebak.');
+      if (ctxScore) ccyScore += Math.max(-0.7, Math.min(0.7, ctxScore * 0.25));
+    }
+
+    // Terjemahkan skor mata uang ke arah pair.
+    let pairScore = 0;
+    let tendencyNote = '';
+    if (ccyScore !== 0 && guide.known) {
+      const tend = pairTendencies(ccy, ccyScore > 0, guide.category)[pair];
+      if (tend && tend.dir !== 'netral') {
+        pairScore = (tend.dir === 'naik' ? 1 : -1) * Math.abs(ccyScore);
+        tendencyNote = tend.note;
+      } else {
+        reasons.push(`Dampak ${ccy} ke ${pair} netral/tidak langsung menurut aturan.`);
+      }
+    }
+
+    // Reaksi harga nyata (candle aplikasi) menggeser bias pair.
+    const reaction = o.reaction || null;
+    if (reaction && reaction.available) {
+      const st = reaction.m30 || reaction.m15;
+      const moveAtr = st && Number.isFinite(st.moveAtr) ? st.moveAtr : null;
+      if (moveAtr !== null && Math.abs(moveAtr) >= 0.3) {
+        pairScore += Math.sign(moveAtr) * Math.min(0.6, Math.abs(moveAtr) * 0.4);
+        reasons.push(`Reaksi harga ${pair} sesudah rilis ${moveAtr > 0 ? 'naik' : 'turun'} ${String(Math.abs(Math.round(moveAtr * 100) / 100)).replace('.', ',')}x ATR M15 — pasar sejauh ini memilih arah ${moveAtr > 0 ? 'naik' : 'turun'} (gerakan pertama bisa berbalik).`);
+      }
+    }
+
+    const bias = pairScore >= 0.45 ? 'BUY' : pairScore <= -0.45 ? 'SELL' : 'WAIT';
+    const confidence = bias === 'WAIT' ? 'rendah'
+      : Math.abs(pairScore) >= 1.4 ? 'sedang' : 'rendah';
+    return {
+      pair, bias, confidence,
+      phase: released ? 'pasca-rilis' : 'pra-rilis',
+      score: Math.round(pairScore * 100) / 100,
+      currencyScore: Math.round(ccyScore * 100) / 100,
+      tendencyNote,
+      reasons,
+      confirmation: bias === 'WAIT'
+        ? 'Konfirmasi: tunggu rilis/kejutan yang jelas lalu candle M5/M15 tutup searah struktur; selama WAIT jangan memaksa arah.'
+        : `Konfirmasi: bias ${bias} hanya dipakai bila candle M5/M15 tutup searah dan struktur (BOS/MSS/zona) mendukung di luar news lock ±30 menit.`,
+      invalidation: bias === 'WAIT'
+        ? 'Invalidasi WAIT: kejutan aktual vs prakiraan yang besar + reaksi harga searah akan mengubah bias; baca ulang saat itu.'
+        : `Invalidasi: aktual berlawanan kejutan dari bias ini, atau harga menembus struktur berlawanan dan bertahan — buang bias ${bias} ini.`,
+      disclaimer: 'Arah spekulasi patokan dari data yang sedang berjalan — bukan sinyal pasti dan bukan alasan entry sendirian.'
+    };
+  }
+
   function pickBestNewsOpportunity(events, pairFilter) {
     if (!Array.isArray(events) || events.length === 0) return null;
     const nowMs = Date.now();
@@ -1666,6 +1765,7 @@
     estimateSpikePotential,
     analyzeNewsChain,
     newsCountdownText,
-    measureNewsReaction
+    measureNewsReaction,
+    analyzeNewsDirection
   };
 })(window);
