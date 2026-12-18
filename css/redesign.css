@@ -596,3 +596,16 @@ footer{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))!important}
   #rd-hero-picker button{width:40px;padding:0;justify-content:center}
   .rd-card-head{padding-right:78px}
 }
+
+/* ===== Eksistensi xliamvr: gambar asli Liam, besar di belakang konten semua tab ===== */
+#rd-existence{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;opacity:0;visibility:hidden;will-change:opacity}
+#rd-existence .rd-ex-img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:50% 18%;will-change:transform;pointer-events:none}
+#rd-existence .rd-ex-full{opacity:.52}
+#rd-existence .rd-ex-close{opacity:0;object-position:50% 12%}
+#rd-existence .rd-ex-scrim{position:absolute;inset:0;background:linear-gradient(180deg,color-mix(in srgb,var(--lt-bg) 34%,transparent),color-mix(in srgb,var(--lt-bg) 58%,transparent) 62%,color-mix(in srgb,var(--lt-bg) 78%,transparent))}
+#rd-existence .rd-ex-glow{position:absolute;left:50%;top:7.5%;width:34vmin;height:34vmin;margin:-17vmin 0 0 -17vmin;border-radius:50%;background:radial-gradient(circle,rgba(255,201,63,.5),rgba(255,201,63,.14) 42%,transparent 70%);mix-blend-mode:screen;pointer-events:none}
+#rd-existence .rd-ex-blink{position:absolute;left:50%;top:11%;width:26vmin;height:7vmin;margin:-3.5vmin 0 0 -13vmin;border-radius:50%;background:radial-gradient(ellipse,rgba(255,244,200,.75),transparent 70%);mix-blend-mode:screen;opacity:0;pointer-events:none}
+html[data-theme="olympus"] #rd-existence .rd-ex-full{opacity:.34}
+html[data-theme="olympus"] #rd-existence .rd-ex-scrim{background:linear-gradient(180deg,rgba(246,241,227,.42),rgba(246,241,227,.66) 62%,rgba(246,241,227,.84))}
+html[data-theme="tartarus"] #rd-existence .rd-ex-img{filter:grayscale(.55) contrast(1.05)}
+html[data-theme="tartarus"] #rd-existence .rd-ex-full{opacity:.46}
