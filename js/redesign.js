@@ -271,7 +271,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=5.6.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=5.8.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
@@ -289,7 +289,7 @@
   function refreshSummary() {
     if (!$('rd-summary')) return;
     var set = function (id, v) { var e = $(id); if (e && v) e.textContent = v; };
-    set('rd-sum-xau', txt('pair-btn-price-XAUUSD')); set('rd-sum-xau-sub', 'EUR ' + (txt('pair-btn-price-EURUSD') || '--') + ' · US100 ' + (txt('pair-btn-price-US100') || '--'));
+    set('rd-sum-xau', txt('pair-btn-price-XAUUSD')); set('rd-sum-xau-sub', 'EURUSD ' + (txt('pair-btn-price-EURUSD') || '--') + ' · US100 ' + (txt('pair-btn-price-US100') || '--'));
     set('rd-sum-btc', txt('pair-btn-price-BTCUSDT')); set('rd-sum-btc-sub', txt('header-feed-status-badge'));
     (function () {
       var raw = txt('sig-score-label'), m = raw.match(/([0-9]+(?:\.[0-9]+)?)\s*\/\s*10/);
@@ -703,7 +703,33 @@
     env = Math.max(0, env);
     return env * env * (3 - 2 * env);
   }
+  var existenceEnabled = true;
+  try { existenceEnabled = localStorage.getItem('liamvtrade_existence') !== '0'; } catch (_) {}
+  var existenceTimer = null, existenceElapsed = 0, existenceStartedAt = 0, existenceTickFn = null;
+  function existenceRunning() { return existenceTimer !== null; }
+  function stopExistenceInterval() {
+    if (existenceTimer !== null) { clearInterval(existenceTimer); existenceTimer = null; }
+    if (existenceStartedAt) { existenceElapsed += (performance.now() - existenceStartedAt) / 1000; existenceStartedAt = 0; }
+  }
+  function startExistenceInterval() {
+    if (!existenceEnabled || document.hidden || existenceTimer !== null || !existenceTickFn) return;
+    existenceStartedAt = performance.now();
+    existenceTickFn();
+    existenceTimer = setInterval(existenceTickFn, 120);
+  }
+  function setExistenceEnabled(on) {
+    existenceEnabled = !!on;
+    try { localStorage.setItem('liamvtrade_existence', existenceEnabled ? '1' : '0'); } catch (_) {}
+    root.setAttribute('data-existence', existenceEnabled ? 'on' : 'off');
+    var chk = $('chk-existence'); if (chk) chk.checked = existenceEnabled;
+    var wrap = $('rd-existence');
+    if (!existenceEnabled) { stopExistenceInterval(); if (wrap) { wrap.style.opacity = '0'; wrap.style.visibility = 'hidden'; } }
+    else startExistenceInterval();
+  }
+  window.setExistenceEnabled = setExistenceEnabled;
   function buildExistence() {
+    root.setAttribute('data-existence', existenceEnabled ? 'on' : 'off');
+    var chk0 = $('chk-existence'); if (chk0) chk0.checked = existenceEnabled;
     if ($('rd-existence')) return;
     var wrap = document.createElement('div');
     wrap.id = 'rd-existence'; wrap.setAttribute('aria-hidden', 'true');
@@ -714,9 +740,9 @@
     document.body.insertBefore(wrap, document.body.firstChild);
     var full = wrap.querySelector('.rd-ex-full'), close = wrap.querySelector('.rd-ex-close');
     var glow = wrap.querySelector('.rd-ex-glow'), blink = wrap.querySelector('.rd-ex-blink');
-    var t0 = performance.now();
     function tick() {
-      var t = (performance.now() - t0) / 1000;
+      if (!existenceEnabled || document.hidden) return;
+      var t = existenceElapsed + (existenceStartedAt ? (performance.now() - existenceStartedAt) / 1000 : 0);
       var env = existenceEnvelope(t);
       wrap.style.opacity = env.toFixed(3);
       wrap.style.visibility = env > 0.004 ? 'visible' : 'hidden';
@@ -742,8 +768,13 @@
       var bp = (t % EXISTENCE.blinkEvery) / EXISTENCE.blinkEvery;
       blink.style.opacity = bp > 0.94 ? (0.5 * (1 - Math.abs(bp - 0.97) / 0.03)).toFixed(3) : '0';
     }
-    tick();
-    setInterval(tick, 120);
+    existenceTickFn = tick;
+    /* Interval berhenti saat tab tersembunyi, lanjut lagi saat terlihat
+       (siklus ikut pause, tidak melompat). */
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) stopExistenceInterval(); else startExistenceInterval();
+    });
+    startExistenceInterval();
   }
 
   function init() {
@@ -770,5 +801,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-  window.LiamRedesign = { existence: { params: EXISTENCE, envelopeAt: existenceEnvelope }, applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack, clearActionIcon: clearActionIcon, iconifyButtons: iconifyButtons };
+  window.LiamRedesign = { existence: { params: EXISTENCE, envelopeAt: existenceEnvelope, setEnabled: setExistenceEnabled, isEnabled: function () { return existenceEnabled; }, isRunning: existenceRunning }, applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack, clearActionIcon: clearActionIcon, iconifyButtons: iconifyButtons };
 })();
