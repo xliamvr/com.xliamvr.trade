@@ -1235,7 +1235,7 @@
       if (st.indicators.ema20) { drawSeries(emaSeries(candles, prm.emaFast), IND_COLORS.ema20, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaFast, IND_COLORS.ema20]); }
       if (st.indicators.ema50) { drawSeries(emaSeries(candles, prm.emaSlow), IND_COLORS.ema50, 1.4, y, plotTop, plotH); indLabels.push(['EMA' + prm.emaSlow, IND_COLORS.ema50]); }
       if (st.indicators.sma50) { drawSeries(smaSeries(candles, prm.sma), IND_COLORS.sma50, 1.4, y, plotTop, plotH); indLabels.push(['SMA' + prm.sma, IND_COLORS.sma50]); }
-      if (st.indicators.vwap) { drawSeries(vwapSeries(candles), IND_COLORS.vwap, 1.4, y, plotTop, plotH); indLabels.push(['VWAP', IND_COLORS.vwap]); }
+      if (st.indicators.vwap) { drawSeries(vwapSeries(candles), IND_COLORS.vwap, 1.4, y, plotTop, plotH); var hasVol = candles.some(function (c) { return Number.isFinite(c.volume) && c.volume > 0; }); indLabels.push([hasVol ? 'VWAP' : 'RATA-RATA SESI (TANPA VOLUME)', IND_COLORS.vwap]); }
       if (st.indicators.sessionavg) { drawSeries(sessionAverageSeries(candles), '#f59e0b', 1.4, y, plotTop, plotH); indLabels.push(['RATA SESI', '#f59e0b']); }
     }
     if (!miniClean && st.indicators.bb) {
