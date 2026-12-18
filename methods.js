@@ -881,6 +881,10 @@
     if (uniqueTargets.length === 0) {
       return { targets: [], isSingleTp: false, singleTpReason: "", partialTarget: null };
     }
+    // Preferred/DOL hanya memengaruhi target mana yang DIPILIH. Label
+    // TP1/TP2/TP3 selalu urut jarak dari entry (BUY naik, SELL turun),
+    // agar TP terdekat tidak pernah tampil sebagai TP3.
+    uniqueTargets.sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry));
     // Hanya level nyata. Bila <3 level, TP berikutnya = TP terakhir dengan
     // label jujur (bukan ekstensi karangan, bukan duplikat tanpa tanda).
     const realCount = uniqueTargets.length;
