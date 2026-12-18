@@ -4,8 +4,8 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v6.0.0';
-const ASSET_VERSION = '6.0.0';
+const CACHE_NAME = 'liamvtrade-cache-v6.1.0';
+const ASSET_VERSION = '6.1.0';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 /* URL precache sama persis dengan yang dimuat index.html (?v=...),
    agar tidak ada campuran versi di cache. */
@@ -119,29 +119,50 @@ self.addEventListener('push', (event) => {
     data = { title: 'LiamvTrade', body: event.data ? event.data.text() : '' };
   }
   const title = data.title || 'LiamvTrade Sinyal';
+  const signalKey = data.signalKey || data.key ||
+    (data.data && (data.data.signalKey || data.data.key)) || '';
+  const targetUrl = data.url || (data.data && data.data.url) ||
+    (signalKey
+      ? './index.html?signalKey=' + encodeURIComponent(signalKey)
+      : './index.html');
   const options = {
     body: data.body || '',
-    tag: data.tag || 'liamvtrade-signal',
+    tag: data.tag || (signalKey ? 'signal-' + signalKey : 'liamvtrade-signal'),
     renotify: true,
     icon: data.icon || './icon-192.png',
     badge: './icon-192.png',
     vibrate: [200, 100, 200],
-    data: { url: data.url || './index.html' }
+    data: {
+      url: targetUrl,
+      key: signalKey,
+      signalKey,
+      pair: data.pair || (data.data && data.data.pair) || '',
+      timeframe: data.timeframe || (data.data && data.data.timeframe) || ''
+    }
   };
   event.waitUntil(self.registration.showNotification(title, options));
 });
 
 self.addEventListener('notificationclick', (event) => {
   event.notification.close();
+  const data = event.notification.data || {};
+  const signalKey = data.signalKey || data.key || '';
+  const targetUrl = new URL(data.url ||
+    (signalKey
+      ? './index.html?signalKey=' + encodeURIComponent(signalKey)
+      : './index.html'), self.location.href).toString();
   event.waitUntil(
-    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then((clientList) => {
+    self.clients.matchAll({ type: 'window', includeUncontrolled: true }).then(async (clientList) => {
       for (const client of clientList) {
         if ('focus' in client) {
+          if ('navigate' in client) {
+            try { await client.navigate(targetUrl); } catch (_) {}
+          }
           return client.focus();
         }
       }
       if (self.clients.openWindow) {
-        return self.clients.openWindow('./index.html');
+        return self.clients.openWindow(targetUrl);
       }
     })
   );
