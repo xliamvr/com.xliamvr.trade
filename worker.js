@@ -17,6 +17,9 @@ const PAIR_SPECS = {
     source: "twelvedata",
     apiSymbol: "XAU/USD",
     label: "XAUUSD",
+    instrumentId: "XAUUSD",
+    instrumentLabel: "XAUUSD spot (TwelveData)",
+    instrumentKind: "spot",
     decimals: 2,
     pipSize: 0.1,
     pipValuePerLot: 10,
@@ -27,6 +30,9 @@ const PAIR_SPECS = {
     source: "yahoo",
     apiSymbol: "%5ENDX",
     label: "US100",
+    instrumentId: "^NDX",
+    instrumentLabel: "^NDX · indeks Nasdaq (bukan CFD US100)",
+    instrumentKind: "index",
     decimals: 2,
     pipSize: 1.0,
     pipValuePerLot: 1,
@@ -37,6 +43,9 @@ const PAIR_SPECS = {
     source: "coinbase",
     apiSymbol: "BTCUSDT",
     label: "BTCUSDT",
+    instrumentId: "BTC-USD",
+    instrumentLabel: "BTC-USD spot (Coinbase)",
+    instrumentKind: "spot",
     decimals: 2,
     pipSize: 1.0,
     pipValuePerLot: 1,
@@ -47,6 +56,9 @@ const PAIR_SPECS = {
     source: "twelvedata",
     apiSymbol: "EUR/USD",
     label: "EURUSD",
+    instrumentId: "EURUSD",
+    instrumentLabel: "EURUSD spot (TwelveData)",
+    instrumentKind: "spot",
     decimals: 5,
     pipSize: 0.0001,
     pipValuePerLot: 10,
@@ -149,14 +161,7 @@ export default {
     }
 
     if (url.pathname === "/push/subscribe" && request.method === "POST") {
-      const body = await request.json().catch(() => null);
-      const sub = body && body.subscription;
-      if (!sub || !sub.endpoint || !sub.keys || !sub.keys.p256dh || !sub.keys.auth) {
-        return jsonResponse({ error: "Subscription tidak valid" }, 400);
-      }
-      const id = await sha256Hex(sub.endpoint);
-      await env.LIAM_KV.put(`push_sub:${id}`, JSON.stringify(sub));
-      return jsonResponse({ ok: true });
+      return handlePushSubscribe(request, env);
     }
 
     if (url.pathname === "/push/test" && request.method === "POST") {
@@ -187,6 +192,73 @@ export default {
     ]));
   }
 };
+
+// Validasi langganan push: endpoint hanya layanan push browser dikenal,
+// kunci base64url ukuran wajar, body kecil, origin aplikasi, rate-limit IP.
+// Tanpa ini endpoint terbuka bisa dibanjiri langganan palsu ke KV.
+const PUSH_ENDPOINT_HOSTS = [
+  "fcm.googleapis.com",
+  "updates.push.services.mozilla.com",
+  "web.push.apple.com"
+];
+function isAllowedPushEndpoint(raw) {
+  let u;
+  try { u = new URL(String(raw || "")); } catch (_) { return false; }
+  if (u.protocol !== "https:" || u.username || u.password) return false;
+  if (u.port && u.port !== "443") return false;
+  if (String(raw).length > 1024) return false;
+  const host = u.hostname.toLowerCase();
+  return PUSH_ENDPOINT_HOSTS.includes(host) ||
+    host.endsWith(".notify.windows.com") ||
+    host.endsWith(".push.services.mozilla.com");
+}
+function isBase64UrlKey(value, minLen, maxLen) {
+  const v = String(value || "");
+  return v.length >= minLen && v.length <= maxLen && /^[A-Za-z0-9_-]+={0,2}$/.test(v);
+}
+async function handlePushSubscribe(request, env) {
+  const origin = request.headers.get("Origin") || "";
+  const originOk = !origin || origin === "https://xliamvr.github.io" ||
+    /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin);
+  if (!originOk) return jsonResponse({ error: "Origin tidak diizinkan" }, 403);
+  const ctype = request.headers.get("Content-Type") || "";
+  if (!ctype.includes("application/json")) {
+    return jsonResponse({ error: "Content-Type harus application/json" }, 415);
+  }
+  const rawText = await request.text().catch(() => "");
+  if (!rawText || rawText.length > 8192) {
+    return jsonResponse({ error: "Body tidak valid/terlalu besar" }, 400);
+  }
+  let body = null;
+  try { body = JSON.parse(rawText); } catch (_) {}
+  const sub = body && body.subscription;
+  if (!sub || !isAllowedPushEndpoint(sub.endpoint) || !sub.keys ||
+      !isBase64UrlKey(sub.keys.p256dh, 80, 120) ||
+      !isBase64UrlKey(sub.keys.auth, 16, 40)) {
+    return jsonResponse({ error: "Subscription tidak valid" }, 400);
+  }
+  if (sub.expirationTime !== null && sub.expirationTime !== undefined &&
+      !(Number(sub.expirationTime) > Date.now())) {
+    return jsonResponse({ error: "Subscription sudah kedaluwarsa" }, 400);
+  }
+  // Rate-limit kasar per IP: maks 10 subscribe/jam (KV TTL 1 jam).
+  try {
+    const ip = request.headers.get("CF-Connecting-IP") || "unknown";
+    const rateKey = "push_rate:" + await sha256Hex(ip);
+    const count = Number(await env.LIAM_KV.get(rateKey)) || 0;
+    if (count >= 10) return jsonResponse({ error: "Terlalu sering, coba lagi nanti" }, 429);
+    await env.LIAM_KV.put(rateKey, String(count + 1), { expirationTtl: 3600 });
+  } catch (_) {}
+  const clean = {
+    endpoint: String(sub.endpoint),
+    expirationTime: sub.expirationTime || null,
+    keys: { p256dh: String(sub.keys.p256dh), auth: String(sub.keys.auth) },
+    createdAtMs: Date.now()
+  };
+  const id = await sha256Hex(clean.endpoint);
+  await env.LIAM_KV.put(`push_sub:${id}`, JSON.stringify(clean));
+  return jsonResponse({ ok: true });
+}
 
 function normalizePair(pair) {
   const clean = String(pair || "XAUUSD").trim().toUpperCase();
@@ -272,6 +344,9 @@ function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
     key: [pair, tf, sig.direction, sig.entryFmt, sig.slFmt,
       sig.selectedMethodKey || sig.methodKey].join("|"),
     pair, timeframe: tf,
+    instrumentId: (PAIR_SPECS[pair] || {}).instrumentId || pair,
+    instrumentLabel: (PAIR_SPECS[pair] || {}).instrumentLabel || pair,
+    instrumentKind: (PAIR_SPECS[pair] || {}).instrumentKind || "spot",
     direction: sig.direction,
     orderType: sig.orderType || null,
     methodKey: sig.selectedMethodKey || sig.methodKey || "auto",
@@ -400,7 +475,7 @@ async function runScanner(env, forceAll = false) {
     if (spec.source === "twelvedata" && nyCtx.isWeekend) {
       logs.push(`Skip ${pair} (Market weekend tutup)`);
       for (const tf of cfg.timeframes) {
-        snapResults.push({ pair, timeframe: tf, status: "SKIP",
+        snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "SKIP",
           reason: "Market weekend tutup", atMs: nowMs });
       }
       continue;
@@ -444,7 +519,7 @@ async function runScanner(env, forceAll = false) {
 
         if (!candles || candles.length < 20) {
           logs.push(`Skip ${pair} ${tf}: Data candle kurang (${candles ? candles.length : 0})`);
-          snapResults.push({ pair, timeframe: tf, status: "SKIP",
+          snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "SKIP",
             reason: `Data candle kurang (${candles ? candles.length : 0})`, atMs: nowMs });
           continue;
         }
@@ -456,6 +531,9 @@ async function runScanner(env, forceAll = false) {
               price: Number(lastCandle.close),
               priceFmt: Number(lastCandle.close).toFixed(spec.decimals),
               source: spec.source,
+              instrumentId: spec.instrumentId,
+              instrumentLabel: spec.instrumentLabel,
+              instrumentKind: spec.instrumentKind,
               candleTsMs: Number(lastCandle.ts) || nowMs,
               atMs: nowMs
             };
@@ -466,13 +544,14 @@ async function runScanner(env, forceAll = false) {
 
         if (signals.length === 0) {
           logs.push(`${pair} ${tf}: NO_TRADE (Belum ada setup ICT/SMC valid)`);
-          snapResults.push({ pair, timeframe: tf, status: "NO_TRADE",
+          snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "NO_TRADE",
             reason: "Belum ada setup ICT/SMC valid", atMs: nowMs });
         } else {
           const best = signals.slice().sort((a, b) => Number(b.score) - Number(a.score))[0];
           const valid = signals.filter((x) => x.score >= cfg.minScore);
           snapResults.push({
             pair, timeframe: tf,
+            instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel,
             status: valid.length ? "VALID" : "BELOW_SCORE",
             direction: best.direction,
             methodKey: best.selectedMethodKey || best.methodKey,
@@ -502,7 +581,7 @@ async function runScanner(env, forceAll = false) {
           await sendTelegram(env, sig, cfg.lot);
           await sendPushToAll(env, {
             title: `Sinyal ${sig.direction} ${pair} ${tf}`,
-            body: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} | Skor ${sig.score} (${scoreGroupLabel(sig.score)})`,
+            body: `${spec.instrumentLabel} | Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} | Skor ${sig.score} (${scoreGroupLabel(sig.score)})`,
             tag: `signal-${pair}-${tf}`
           }).catch(() => {});
           await env.LIAM_KV.put(dedupKey, "1", { expirationTtl: 14400 });
@@ -510,7 +589,7 @@ async function runScanner(env, forceAll = false) {
         }
       } catch (err) {
         logs.push(`Error ${pair} ${tf}: ${err.message}`);
-        snapResults.push({ pair, timeframe: tf, status: "ERROR",
+        snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "ERROR",
           reason: String(err && err.message || err).slice(0, 160), atMs: nowMs });
       }
     }
