@@ -3,8 +3,8 @@ const DEFAULT_CONFIG = {
   pairs: ["XAUUSD", "US100", "EURUSD", "BTCUSDT"],
   timeframes: ["M5", "M15", "H1", "H4"],
   methods: ["auto"],
-  minScore: 7,
-  lot: 0.02,
+  minScore: 5,
+  lot: 0.01,
   // Pengingat push news Sangat Tinggi: bawaan MATI, dinyalakan Liam di aplikasi.
   newsPushVeryHigh: false,
   newsPushLeadMin: 15,
@@ -196,6 +196,17 @@ function normalizeMethodKey(m) {
   return METHOD_CATALOG[clean] ? clean : null;
 }
 
+// Label kelompok skor jujur dari uji awal BTC: skor belum terkalibrasi
+// sebagai keyakinan; 7+ tidak diklaim paling yakin.
+function scoreGroupLabel(score) {
+  const s = Number(score);
+  if (!Number.isFinite(s)) return "Tanpa skor";
+  if (s < 5) return "Di bawah 5 (belum terbukti)";
+  if (s < 6) return "Sedang";
+  if (s < 7) return "Kuat (terbaik di uji awal)";
+  return "Skor tinggi (belum terbukti di uji awal)";
+}
+
 function normalizeConfig(rawCfg) {
   const merged = { ...DEFAULT_CONFIG, ...(rawCfg || {}) };
   const pairs = Array.isArray(merged.pairs)
@@ -213,8 +224,8 @@ function normalizeConfig(rawCfg) {
     pairs: pairs.length ? pairs : [],
     timeframes: timeframes.length ? timeframes : [],
     methods: methods.length ? methods : ["auto"],
-    minScore: Math.max(7, Number.isFinite(Number(merged.minScore)) ? Number(merged.minScore) : 7),
-    lot: Number.isFinite(Number(merged.lot)) && Number(merged.lot) > 0 ? Number(merged.lot) : 0.02,
+    minScore: Math.min(10, Math.max(4, Number.isFinite(Number(merged.minScore)) ? Number(merged.minScore) : 5)),
+    lot: Number.isFinite(Number(merged.lot)) && Number(merged.lot) > 0 ? Number(merged.lot) : 0.01,
     newsPushVeryHigh: Boolean(merged.newsPushVeryHigh),
     newsPushLeadMin: Math.max(5, Math.min(60,
       Number.isFinite(Number(merged.newsPushLeadMin)) ? Number(merged.newsPushLeadMin) : 15)),
@@ -333,7 +344,7 @@ async function runScanner(env, forceAll = false) {
           await sendTelegram(env, sig, cfg.lot);
           await sendPushToAll(env, {
             title: `Sinyal ${sig.direction} ${pair} ${tf}`,
-            body: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} | Skor ${sig.score}`,
+            body: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} | Skor ${sig.score} (${scoreGroupLabel(sig.score)})`,
             tag: `signal-${pair}-${tf}`
           }).catch(() => {});
           await env.LIAM_KV.put(dedupKey, "1", { expirationTtl: 14400 });
@@ -959,7 +970,7 @@ async function fetchHighImpactEvents(env) {
  * disalin IDENTIK ke worker.js (Cloudflare) di antara penanda
  * ENGINE-CORE-START/END. Jangan ubah salinan di worker secara terpisah.
  *
- * SKOR BOBOT KONFLUENSI 0-10 (ambang valid 7.0):
+ * SKOR BOBOT KONFLUENSI 0-10 (ambang bawaan 5.0, dapat diatur pengguna, lantai 4.0):
  *   Metode & struktur inti ............ 2.5
  *   Sweep likuiditas .................. 1.3
  *   MSS/CHoCH + displacement .......... 1.3  (BOS biasa 0.8)
@@ -999,7 +1010,7 @@ async function fetchHighImpactEvents(env) {
   "use strict";
 
   const VERSION = "4.0.0";
-  const MIN_VALID_SCORE = 7.0;
+  const MIN_VALID_SCORE = 5.0; // bawaan; gerbang akhir mengikuti config pengguna (lantai 4)
   const MIN_RR_TP1 = 1.5;
 
   const PAIR_SPECS = {
@@ -2582,7 +2593,6 @@ async function fetchHighImpactEvents(env) {
     global.buildSignalSetup = buildSignalSetup;
   }
 })(typeof window !== "undefined" ? window : globalThis);
-
 // ENGINE-CORE-END
 // ============================================================================
 
@@ -2626,7 +2636,8 @@ async function sendTelegram(env, s, lot) {
     `🎯 <b>XLIAMVR SNIPER SIGNAL (engine v4.0)</b>`,
     `📈 Pair: <b>${s.pair}</b> • TF: <b>${s.tf}</b> • Sesi: <b>${s.sessionName}</b>`,
     `🧭 Arah: <b>${s.orderType}</b> (${methodTitle})`,
-    `📊 Score: <b>${s.score}</b> • RR TP1: <b>1:${s.rrTp1}</b>`,
+    `📊 Score: <b>${s.score}</b> (${scoreGroupLabel(s.score)}) • RR TP1: <b>1:${s.rrTp1}</b>`,
+    `ℹ️ Kalibrasi skor masih diuji dari jurnal; skor tinggi belum tentu paling yakin.`,
     `📍 Entry: <code>${s.entryFmt}</code>`,
     `🛑 SL: <code>${s.slFmt}</code> (-${s.slPips} pips)`,
     `✅ TP1: <code>${s.tp1Fmt}</code> (+${s.tp1Pips} pips • ${s.tp1Label})`,
