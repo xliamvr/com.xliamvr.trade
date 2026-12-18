@@ -442,7 +442,7 @@ html[data-active-tab="chart"] main{max-width:100%!important;padding-left:6px!imp
 html[data-active-tab="chart"] #tab-chart .glass-card{
   backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
   box-shadow:none!important;padding:10px!important;border-radius:16px}
-html[data-active-tab="chart"] #liam-chart{height:min(78vh,820px)!important;width:100%}
+html[data-active-tab="chart"] #liam-chart{height:min(64vh,680px)!important;width:100%}
 html[data-active-tab="chart"] #tv-chart-wrapper{border-radius:12px}
 html[data-active-tab="chart"] header{backdrop-filter:none}
 
@@ -609,3 +609,31 @@ html[data-theme="olympus"] #rd-existence .rd-ex-full{opacity:.34}
 html[data-theme="olympus"] #rd-existence .rd-ex-scrim{background:linear-gradient(180deg,rgba(246,241,227,.42),rgba(246,241,227,.66) 62%,rgba(246,241,227,.84))}
 html[data-theme="tartarus"] #rd-existence .rd-ex-img{filter:grayscale(.55) contrast(1.05)}
 html[data-theme="tartarus"] #rd-existence .rd-ex-full{opacity:.46}
+
+/* ===== P2: header HP sempit 360-390px tidak overflow ===== */
+#app-header .header-main-row{min-width:0}
+#app-header .header-ticker-btn{min-width:0;overflow:hidden}
+#header-ticker-text{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#header-feed-source{min-width:0}
+@media (max-width:430px){
+  #app-header{padding-left:10px;padding-right:10px}
+  #app-header .header-main-row{gap:6px}
+  #app-header .header-logo{width:32px;height:32px}
+  #app-header .header-brand{gap:6px;flex:0 1 auto}
+  #app-header .header-ticker-btn{flex:1 1 auto;justify-content:center;padding-left:8px;padding-right:8px;gap:5px}
+  #app-header .header-actions{gap:5px}
+  #app-header .header-actions>button{min-width:34px;height:34px}
+  #app-header .header-actions>button:nth-child(2){padding-left:7px;padding-right:7px;font-size:9.5px}
+}
+@media (max-width:390px){
+  #app-header .owner-name{display:none}
+  #header-feed-status-badge{padding-left:4px;padding-right:4px}
+  #header-feed-timestamp{margin-left:6px}
+}
+/* ===== P2: eksistensi lebih samar di tab Chart, mati total bila saklar off ===== */
+html[data-active-tab="chart"] #rd-existence .rd-ex-full{opacity:.16}
+html[data-active-tab="chart"] #rd-existence .rd-ex-close{opacity:0!important}
+html[data-active-tab="chart"] #rd-existence .rd-ex-glow,
+html[data-active-tab="chart"] #rd-existence .rd-ex-blink{opacity:0!important}
+html[data-active-tab="chart"] #rd-existence .rd-ex-scrim{background:linear-gradient(180deg,color-mix(in srgb,var(--lt-bg) 72%,transparent),color-mix(in srgb,var(--lt-bg) 88%,transparent))}
+html[data-existence="off"] #rd-existence{display:none!important}
