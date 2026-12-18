@@ -112,6 +112,16 @@ export default {
         : handleNewsWire(request, env);
     }
 
+    // Snapshot latar belakang publik baca-saja: hasil scan terakhir worker
+    // agar aplikasi langsung menampilkan data saat dibuka. Tanpa rahasia,
+    // CORS sama ketatnya dengan /news/* (github.io + localhost).
+    if (url.pathname === "/snapshot") {
+      if (request.method !== "GET") {
+        return newsJsonResponse(request, { error: "Method not allowed" }, 405);
+      }
+      return handleSnapshot(request, env);
+    }
+
     if (url.pathname === "/config" && request.method === "GET") {
       const cfg = await getConfig(env);
       return jsonResponse(cfg);
@@ -131,7 +141,10 @@ export default {
       const denied = requireAdmin(request, env);
       if (denied) return denied;
       const cfg = await getConfig(env);
-      const lastScan = await env.LIAM_KV.get("last_scan", "json");
+      const snap = await env.LIAM_KV.get(SNAPSHOT_KEY, "json").catch(() => null);
+      const lastScan = snap
+        ? { time: snap.updatedAt, summary: snap.lastScanSummary || [] }
+        : await env.LIAM_KV.get("last_scan", "json");
       return jsonResponse({ ok: true, enabled: cfg.enabled, config: cfg, lastScan });
     }
 
@@ -247,6 +260,102 @@ async function getConfig(env) {
   return normalizeConfig(raw ? JSON.parse(raw) : DEFAULT_CONFIG);
 }
 
+// ===== Snapshot latar belakang (KV snapshot_v1) =====
+// Ditulis tiap scan yang benar-benar jalan, digabung dengan snapshot
+// sebelumnya agar hasil semua pair/TF tetap lengkap walau cron hanya
+// men-scan TF yang jatuh tempo. Isi publik: tanpa secret/config sensitif.
+const SNAPSHOT_KEY = "snapshot_v1";
+const SNAPSHOT_ACTIVE_TTL_MS = 4 * 3600000;
+
+function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
+  return {
+    key: [pair, tf, sig.direction, sig.entryFmt, sig.slFmt,
+      sig.selectedMethodKey || sig.methodKey].join("|"),
+    pair, timeframe: tf,
+    direction: sig.direction,
+    orderType: sig.orderType || null,
+    methodKey: sig.selectedMethodKey || sig.methodKey || "auto",
+    methodLabel: sig.methodLabel || null,
+    score: Number(sig.score) || null,
+    scoreGroup: scoreGroupLabel(sig.score),
+    entry: sig.entry, entryFmt: sig.entryFmt,
+    sl: sig.sl, slFmt: sig.slFmt, slPips: sig.slPips,
+    tp1: sig.tp1, tp1Fmt: sig.tp1Fmt, tp1Pips: sig.tp1Pips,
+    tp2: sig.tp2, tp2Fmt: sig.tp2Fmt, tp2Pips: sig.tp2Pips,
+    tp3: sig.tp3, tp3Fmt: sig.tp3Fmt, tp3Pips: sig.tp3Pips,
+    rrTp1: sig.rrTp1 != null ? sig.rrTp1 : null,
+    foundAtMs,
+    expiresAtMs: foundAtMs + SNAPSHOT_ACTIVE_TTL_MS
+  };
+}
+
+async function saveBackgroundSnapshot(env, partial) {
+  let prev = null;
+  try { prev = await env.LIAM_KV.get(SNAPSHOT_KEY, "json"); } catch (_) {}
+  const nowMs = partial.updatedAtMs || Date.now();
+
+  const resultsByKey = {};
+  for (const r of (prev && Array.isArray(prev.results) ? prev.results : [])) {
+    if (r && r.pair && r.timeframe) resultsByKey[`${r.pair}|${r.timeframe}`] = r;
+  }
+  for (const r of partial.results || []) {
+    resultsByKey[`${r.pair}|${r.timeframe}`] = r;
+  }
+
+  const prices = { ...((prev && prev.prices) || {}) };
+  for (const [pair, px] of Object.entries(partial.prices || {})) {
+    if (!prices[pair] || Number(px.atMs) >= Number(prices[pair].atMs || 0)) {
+      prices[pair] = px;
+    }
+  }
+
+  // Sinyal aktif: yang baru menggantikan kunci sama; sinyal pair/TF yang
+  // baru saja di-scan tapi tidak ditemukan lagi dianggap sudah lewat.
+  const scannedKeys = new Set((partial.results || []).map((r) => `${r.pair}|${r.timeframe}`));
+  const activeByKey = {};
+  for (const sig of (prev && Array.isArray(prev.activeSignals) ? prev.activeSignals : [])) {
+    if (!sig || !sig.key) continue;
+    if (Number(sig.expiresAtMs) <= nowMs) continue;
+    if (scannedKeys.has(`${sig.pair}|${sig.timeframe}`)) continue;
+    activeByKey[sig.key] = sig;
+  }
+  for (const sig of partial.activeSignals || []) activeByKey[sig.key] = sig;
+  const activeSignals = Object.values(activeByKey)
+    .sort((a, b) => Number(b.foundAtMs) - Number(a.foundAtMs))
+    .slice(0, 12);
+
+  const snapshot = {
+    version: 1,
+    updatedAtMs: nowMs,
+    updatedAt: new Date(nowMs).toISOString(),
+    workerStatus: partial.workerStatus || "scan",
+    lastScanSummary: (partial.lastScanSummary || []).slice(0, 12),
+    prices,
+    results: Object.values(resultsByKey)
+      .sort((a, b) => `${a.pair}${a.timeframe}`.localeCompare(`${b.pair}${b.timeframe}`)),
+    activeSignals,
+    newsNearest: Array.isArray(partial.newsNearest) && partial.newsNearest.length
+      ? partial.newsNearest
+      : ((prev && prev.newsNearest) || [])
+  };
+  try {
+    await env.LIAM_KV.put(SNAPSHOT_KEY, JSON.stringify(snapshot), {
+      expirationTtl: 86400
+    });
+  } catch (_) {}
+  return snapshot;
+}
+
+async function handleSnapshot(request, env) {
+  let snapshot = null;
+  try { snapshot = await env.LIAM_KV.get(SNAPSHOT_KEY, "json"); } catch (_) {}
+  return newsJsonResponse(request, {
+    ok: Boolean(snapshot),
+    snapshot: snapshot || null,
+    serverTimeMs: Date.now()
+  });
+}
+
 async function runScanner(env, forceAll = false) {
   const cfg = await getConfig(env);
   if (!cfg.enabled) return ["Scanner sedang OFF"];
@@ -278,6 +387,9 @@ async function runScanner(env, forceAll = false) {
   const isMorningWib = wibHour >= 4 && wibHour <= 11;
 
   const logs = [];
+  const snapResults = [];
+  const snapPrices = {};
+  const snapActive = [];
   const rateState = { tdCalls: 0, windowStartMs: Date.now() };
   const highImpactEvents = await fetchHighImpactEvents(env).catch(() => []);
 
@@ -287,6 +399,10 @@ async function runScanner(env, forceAll = false) {
 
     if (spec.source === "twelvedata" && nyCtx.isWeekend) {
       logs.push(`Skip ${pair} (Market weekend tutup)`);
+      for (const tf of cfg.timeframes) {
+        snapResults.push({ pair, timeframe: tf, status: "SKIP",
+          reason: "Market weekend tutup", atMs: nowMs });
+      }
       continue;
     }
     if (spec.source === "twelvedata" && isMorningWib && !forceAll) {
@@ -328,13 +444,49 @@ async function runScanner(env, forceAll = false) {
 
         if (!candles || candles.length < 20) {
           logs.push(`Skip ${pair} ${tf}: Data candle kurang (${candles ? candles.length : 0})`);
+          snapResults.push({ pair, timeframe: tf, status: "SKIP",
+            reason: `Data candle kurang (${candles ? candles.length : 0})`, atMs: nowMs });
           continue;
+        }
+        const lastCandle = candles[candles.length - 1];
+        if (Number.isFinite(Number(lastCandle.close)) && Number(lastCandle.close) > 0) {
+          const prevPx = snapPrices[pair];
+          if (!prevPx || Number(lastCandle.ts) >= Number(prevPx.candleTsMs || 0)) {
+            snapPrices[pair] = {
+              price: Number(lastCandle.close),
+              priceFmt: Number(lastCandle.close).toFixed(spec.decimals),
+              source: spec.source,
+              candleTsMs: Number(lastCandle.ts) || nowMs,
+              atMs: nowMs
+            };
+          }
         }
 
         const signals = evaluateConfiguredMethods(pair, tf, candles, h1Candles, cfg, nowMs, highImpactEvents);
 
         if (signals.length === 0) {
           logs.push(`${pair} ${tf}: NO_TRADE (Belum ada setup ICT/SMC valid)`);
+          snapResults.push({ pair, timeframe: tf, status: "NO_TRADE",
+            reason: "Belum ada setup ICT/SMC valid", atMs: nowMs });
+        } else {
+          const best = signals.slice().sort((a, b) => Number(b.score) - Number(a.score))[0];
+          const valid = signals.filter((x) => x.score >= cfg.minScore);
+          snapResults.push({
+            pair, timeframe: tf,
+            status: valid.length ? "VALID" : "BELOW_SCORE",
+            direction: best.direction,
+            methodKey: best.selectedMethodKey || best.methodKey,
+            score: Number(best.score) || null,
+            scoreGroup: scoreGroupLabel(best.score),
+            entryFmt: best.entryFmt,
+            reason: valid.length
+              ? `Sinyal valid skor ${best.score}`
+              : `Setup ada tapi skor ${best.score} di bawah ambang ${cfg.minScore}`,
+            atMs: nowMs
+          });
+          for (const sig of valid) {
+            snapActive.push(snapshotSignalSummary(sig, pair, tf, nowMs));
+          }
         }
 
         for (const sig of signals) {
@@ -358,15 +510,32 @@ async function runScanner(env, forceAll = false) {
         }
       } catch (err) {
         logs.push(`Error ${pair} ${tf}: ${err.message}`);
+        snapResults.push({ pair, timeframe: tf, status: "ERROR",
+          reason: String(err && err.message || err).slice(0, 160), atMs: nowMs });
       }
     }
   }
 
-  await env.LIAM_KV.put(
-    "last_scan",
-    JSON.stringify({ time: now.toISOString(), summary: logs.slice(0, 12) }),
-    { expirationTtl: 86400 }
-  );
+  // last_scan lama digabung ke snapshot (hemat 1 tulisan KV per scan).
+  const newsNearest = (highImpactEvents || [])
+    .filter((e) => Number.isFinite(Number(e.timestampMs)))
+    .sort((a, b) => Math.abs(a.timestampMs - nowMs) - Math.abs(b.timestampMs - nowMs))
+    .slice(0, 3)
+    .map((e) => ({
+      title: String(e.title || "High Impact Event"),
+      currency: String(e.currency || ""),
+      timestampMs: Number(e.timestampMs),
+      affectedPairs: Array.isArray(e.affectedPairs) ? e.affectedPairs : []
+    }));
+  await saveBackgroundSnapshot(env, {
+    updatedAtMs: nowMs,
+    workerStatus: "scan",
+    lastScanSummary: logs.slice(0, 12),
+    results: snapResults,
+    prices: snapPrices,
+    activeSignals: snapActive,
+    newsNearest
+  });
 
   return logs;
 }
