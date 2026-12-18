@@ -272,7 +272,10 @@ async function runScanner(env, forceAll = false) {
   if (!forceAll && !cfg.timeframes.some(tfDue)) {
     return ["Menunggu batas candle berikutnya"];
   }
-  const isLiquidHour = wibHour >= 12 || wibHour <= 3;
+  // Scan semua jam: gerbang jam sepi lama (04-11 WIB) membuat sinyal pagi
+  // tidak pernah terkirim saat aplikasi ditutup. Kuota TwelveData dijaga
+  // throttle/cache + pair TD hanya M15/H1/H4 (M5 dilewati di bawah).
+  const isMorningWib = wibHour >= 4 && wibHour <= 11;
 
   const logs = [];
   const rateState = { tdCalls: 0, windowStartMs: Date.now() };
@@ -282,9 +285,12 @@ async function runScanner(env, forceAll = false) {
     const spec = PAIR_SPECS[pair];
     if (!spec) continue;
 
-    if (spec.source === "twelvedata" && (nyCtx.isWeekend || (!forceAll && !isLiquidHour))) {
-      logs.push(`Skip ${pair} (${nyCtx.isWeekend ? "Market weekend tutup" : "Jam sepi subuh"})`);
+    if (spec.source === "twelvedata" && nyCtx.isWeekend) {
+      logs.push(`Skip ${pair} (Market weekend tutup)`);
       continue;
+    }
+    if (spec.source === "twelvedata" && isMorningWib && !forceAll) {
+      logs.push(`${pair}: jam pagi WIB ${String(wibHour).padStart(2, "0")}.xx tetap scan (TF TwelveData M15/H1/H4, hemat kuota)`);
     }
 
     // Ambil H1 dari cache KV (25 menit) agar hemat kuota TwelveData 50%
