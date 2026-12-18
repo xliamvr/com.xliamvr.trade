@@ -644,6 +644,7 @@
       syncNewsEngine(false);
     } else if (tabName === 'signals') {
       recalculateAndRenderSignal(false);
+      renderWorkerActiveSignals();
       renderPerformanceAndLogs();
     } else if (tabName === 'beranda') {
       renderHomeSection();
@@ -1417,8 +1418,9 @@
       sig.selectedMethodKey || sig.methodKey].join('|');
   }
 
-  function recordValidSignalToJournal(sig) {
-    if (!sig || sig.isNoSetup || !(Number(sig.score) >= scoreGateValue())) return null;
+  function recordValidSignalToJournal(rawSig) {
+    if (!rawSig || rawSig.isNoSetup || !(Number(rawSig.score) >= scoreGateValue())) return null;
+    const sig = normalizeTpLevels(rawSig);
     const key = signalJournalKey(sig);
     const existing = state.tradeLogs.find((t) => t.signalKey === key &&
       (t.status === 'tracking' || t.status === 'active'));
@@ -1447,6 +1449,7 @@
       tp1Pips: sig.tp1Pips,
       tp2Pips: sig.tp2Pips,
       tp3Pips: sig.tp3Pips,
+      rrTp1: sig.rrTp1,
       lot: sig.pos ? sig.pos.lot : 0.01,
       score: Number(sig.score) || null,
       scoreGroup: scoreGroupLabel(sig.score),
@@ -1463,6 +1466,44 @@
     state.tradeLogs.unshift(item);
     saveState();
     return item;
+  }
+
+  // TP selalu urut jarak dari entry, termasuk snapshot worker versi lama
+  // (kasus TP1 3710.98 / TP3 3661.37 pada BUY). Pips & RR TP1 dihitung
+  // ulang dari level sesudah diurutkan agar konsisten.
+  function normalizeTpLevels(sig) {
+    if (!sig) return sig;
+    const entry = Number(String(sig.entryFmt != null ? sig.entryFmt : sig.entry).replace(/,/g, ''));
+    const sl = Number(String(sig.slFmt != null ? sig.slFmt : sig.sl).replace(/,/g, ''));
+    if (!Number.isFinite(entry) || entry <= 0) return sig;
+    const spec = getPairSpecSafe(sig.pair);
+    const levels = [1, 2, 3].map((n) => {
+      const raw = sig['tp' + n + 'Fmt'] != null ? sig['tp' + n + 'Fmt'] : sig['tp' + n];
+      const price = Number(String(raw == null ? '' : raw).replace(/,/g, ''));
+      return {
+        price,
+        fmt: sig['tp' + n + 'Fmt'] || (Number.isFinite(price) ? formatPriceSafe(sig.pair, price) : raw),
+        label: sig['tp' + n + 'Label'] || sig['tp' + n + 'Reason'] || null
+      };
+    }).filter((t) => Number.isFinite(t.price) && t.price > 0 &&
+      (sig.direction === 'SELL' ? t.price < entry : t.price > entry))
+      .sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry));
+    if (!levels.length) return sig;
+    while (levels.length < 3) levels.push(levels[levels.length - 1]);
+    const out = { ...sig };
+    levels.forEach((t, i) => {
+      const n = i + 1;
+      out['tp' + n] = t.price;
+      out['tp' + n + 'Fmt'] = t.fmt;
+      out['tp' + n + 'Pips'] = Number((Math.abs(t.price - entry) / (spec.pipSize || 0.1)).toFixed(1));
+      if (t.label) {
+        out['tp' + n + 'Label'] = t.label;
+        out['tp' + n + 'Reason'] = t.label;
+      }
+    });
+    const risk = Math.abs(entry - sl);
+    if (risk > 0) out.rrTp1 = Number((Math.abs(levels[0].price - entry) / risk).toFixed(2));
+    return out;
   }
 
   // ===== Snapshot latar belakang worker =====
@@ -1513,16 +1554,125 @@
       ` · ${activeCount} sinyal aktif${nearest}`;
   }
 
-  // Gabung sinyal aktif snapshot ke jurnal lokal tanpa duplikat:
-  // kunci sama dengan sinyal lokal (status apa pun) tidak ditambah lagi.
+  function workerActiveSignals() {
+    const list = backgroundSnapshot && Array.isArray(backgroundSnapshot.activeSignals)
+      ? backgroundSnapshot.activeSignals : [];
+    return list.map((sig) => normalizeTpLevels(sig))
+      .filter((sig) => sig && sig.pair && sig.entryFmt && sig.slFmt)
+      .sort((a, b) => Number(b.foundAtMs || 0) - Number(a.foundAtMs || 0));
+  }
+
+  // Kartu khusus di tab Sinyal: sinyal push worker TIDAK bergantung pada
+  // scan lokal (currentSignalObj) maupun filter jurnal, jadi selalu
+  // terlihat begitu snapshot termuat.
+  function renderWorkerActiveSignals() {
+    const el = document.getElementById('worker-active-signals');
+    if (!el) return;
+    const list = workerActiveSignals();
+    if (!list.length) {
+      el.innerHTML = '';
+      el.classList.add('hidden');
+      return;
+    }
+    el.classList.remove('hidden');
+    const now = Date.now();
+    el.innerHTML =
+      '<div class="flex items-center justify-between gap-2">' +
+        '<div class="text-xs font-extrabold text-cyan-300">SINYAL AKTIF DARI WORKER</div>' +
+        '<span class="text-[10px] font-mono text-slate-400">scan latar belakang · ' +
+          escapeHtml(formatSnapshotAge(backgroundSnapshot.updatedAtMs, now)) + '</span>' +
+      '</div>' +
+      list.map((sig, idx) => {
+        const isBuy = sig.direction === 'BUY';
+        const expired = Number(sig.expiresAtMs) > 0 && Number(sig.expiresAtMs) <= now;
+        const foundAt = Number(sig.foundAtMs) || Number(backgroundSnapshot.updatedAtMs) || now;
+        return '<div class="rounded-xl bg-slate-900/90 border ' +
+          (isBuy ? 'border-emerald-500/45' : 'border-rose-500/45') + ' p-3 space-y-2">' +
+          '<div class="flex items-center justify-between gap-2 flex-wrap">' +
+            '<strong class="text-sm font-extrabold text-white">' + escapeHtml(sig.pair) + ' · ' +
+              escapeHtml(sig.timeframe || '') + '</strong>' +
+            '<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
+              (isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') + '">' +
+              escapeHtml(sig.orderType || sig.direction || '') + '</span>' +
+            '<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold ' +
+              (expired ? 'bg-slate-700 text-slate-200' : 'bg-cyan-500/20 text-cyan-300') + '">' +
+              (expired ? 'KEDALUWARSA' : 'AKTIF') + '</span>' +
+          '</div>' +
+          '<div class="text-[11px] text-slate-300">' +
+            escapeHtml(sig.methodLabel || sig.methodKey || 'AUTO') +
+            ' · Skor ' + (Number.isFinite(Number(sig.score)) ? Number(sig.score).toFixed(1) : '--') +
+            ' · ditemukan ' + escapeHtml(formatWibClockMs(foundAt)) +
+            ' (' + escapeHtml(formatSnapshotAge(foundAt, now)) + ')' +
+            (Number(sig.rrTp1) > 0 ? ' · RR TP1 1:' + Number(sig.rrTp1).toFixed(2) : '') +
+          '</div>' +
+          '<div class="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[11px]">' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">ENTRY</span><strong class="text-sky-400">' + escapeHtml(sig.entryFmt) + '</strong></div>' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">SL</span><strong class="text-rose-400">' + escapeHtml(sig.slFmt) + '</strong></div>' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP1</span><strong class="text-emerald-400">' + escapeHtml(sig.tp1Fmt || '--') + '</strong></div>' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP2</span><strong class="text-emerald-400">' + escapeHtml(sig.tp2Fmt || '--') + '</strong></div>' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP3</span><strong class="text-emerald-400">' + escapeHtml(sig.tp3Fmt || '--') + '</strong></div>' +
+            '<div class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">SUMBER</span><strong class="text-cyan-300">WORKER</strong></div>' +
+          '</div>' +
+          '<button type="button" onclick="openWorkerSignalOnChart(' + idx + ')" ' +
+            'class="w-full min-h-[42px] py-2 rounded-xl bg-cyan-500/20 border border-cyan-400/50 text-cyan-200 text-xs font-extrabold tap-spring">' +
+            'Lihat di Chart ' + escapeHtml(sig.pair) + ' ' + escapeHtml(sig.timeframe || '') +
+          '</button>' +
+        '</div>';
+      }).join('');
+  }
+
+  function openWorkerSignalOnChart(idx) {
+    const sig = workerActiveSignals()[Number(idx) || 0];
+    if (!sig) {
+      showToast('Sinyal worker tidak ditemukan lagi di snapshot.', 'warn');
+      return;
+    }
+    rememberSignalForChart({
+      ...sig,
+      createdAtMs: Number(sig.foundAtMs) || Date.now(),
+      savedAtMs: Number(sig.foundAtMs) || Date.now(),
+      expiresAt: Number(sig.expiresAtMs) || null,
+      source: 'worker-snapshot'
+    });
+    state.chart.pair = sig.pair;
+    state.chart.interval = CHART_TF_TO_INTERVAL[sig.timeframe] || '15';
+    saveState();
+    if (state.activeTab !== 'chart') switchMainTab('chart');
+    const sel = document.getElementById('chart-pair-select');
+    if (sel) sel.value = sig.pair;
+    renderLiamChart(sig.pair, state.chart.interval).then(() => {
+      const canvas = document.getElementById('liam-chart');
+      const entry = Number(sig.entryFmt);
+      if (canvas && global.LiamChart && global.LiamChart.centerOnPrice && entry > 0) {
+        const levels = [Number(sig.slFmt), Number(sig.tp2Fmt), entry].filter((v) => v > 0);
+        const span = levels.length > 1 ? Math.max(...levels) - Math.min(...levels) : null;
+        global.LiamChart.centerOnPrice(canvas, entry, span);
+      }
+    });
+  }
+
+  // Gabung sinyal aktif snapshot ke jurnal lokal tanpa duplikat.
+  // Kunci sama tidak ditambah lagi, tetapi level TP/RR-nya diperbarui
+  // (snapshot lama bisa berurutan TP janggal) dan kartu worker tetap
+  // dirender terpisah oleh renderWorkerActiveSignals().
   function mergeBackgroundSnapshotSignals(snap) {
     const list = snap && Array.isArray(snap.activeSignals) ? snap.activeSignals : [];
     let added = 0;
-    for (const sig of list) {
-      if (!sig || !sig.pair || !sig.entryFmt || !sig.slFmt) continue;
+    let changed = 0;
+    for (const rawSig of list) {
+      if (!rawSig || !rawSig.pair || !rawSig.entryFmt || !rawSig.slFmt) continue;
+      const sig = normalizeTpLevels(rawSig);
       const key = sig.key || [sig.pair, sig.timeframe, sig.direction,
         sig.entryFmt, sig.slFmt, sig.methodKey].join('|');
-      if (state.tradeLogs.some((t) => t.signalKey === key)) continue;
+      const existing = state.tradeLogs.find((t) => t.signalKey === key);
+      if (existing) {
+        existing.tp1 = sig.tp1Fmt; existing.tp2 = sig.tp2Fmt; existing.tp3 = sig.tp3Fmt;
+        existing.tp1Pips = sig.tp1Pips; existing.tp2Pips = sig.tp2Pips;
+        existing.tp3Pips = sig.tp3Pips; existing.rrTp1 = sig.rrTp1;
+        existing.source = existing.source || 'worker-snapshot';
+        changed += 1;
+        continue;
+      }
       const foundAt = Number(sig.foundAtMs) || Number(snap.updatedAtMs) || Date.now();
       const acc = getActiveAccount();
       state.tradeLogs.unshift({
@@ -1548,6 +1698,7 @@
         tp1Pips: sig.tp1Pips,
         tp2Pips: sig.tp2Pips,
         tp3Pips: sig.tp3Pips,
+        rrTp1: sig.rrTp1,
         lot: 0.01,
         score: Number(sig.score) || null,
         scoreGroup: sig.scoreGroup || scoreGroupLabel(sig.score),
@@ -1567,12 +1718,17 @@
       });
       added += 1;
     }
-    if (added > 0) saveState();
+    if (added > 0 || changed > 0) saveState();
     return added;
   }
 
   function applyBackgroundSnapshot(snap) {
     if (!snap || !Number(snap.updatedAtMs)) return false;
+    snap = {
+      ...snap,
+      activeSignals: (Array.isArray(snap.activeSignals) ? snap.activeSignals : [])
+        .map((sig) => normalizeTpLevels(sig))
+    };
     backgroundSnapshot = snap;
     try { localStorage.setItem('liamvtrade_bg_snapshot_v1', JSON.stringify(snap)); } catch (_) {}
     // Harga snapshot hanya mengisi bila data lokal lebih tua, agar tidak
@@ -1592,10 +1748,26 @@
         state.priceSourceLabel = 'Data latar belakang worker';
       }
     }
-    const added = mergeBackgroundSnapshotSignals(snap);
+    mergeBackgroundSnapshotSignals(snap);
+    // Sinyal worker terbaru disimpan sebagai overlay chart juga, walau
+    // jurnal sudah punya kunci yang sama (duplikat bukan alasan hilang).
+    const newestWorker = workerActiveSignals()[0];
+    if (newestWorker) {
+      rememberSignalForChart({
+        ...newestWorker,
+        createdAtMs: Number(newestWorker.foundAtMs) || Number(snap.updatedAtMs),
+        savedAtMs: Number(newestWorker.foundAtMs) || Number(snap.updatedAtMs),
+        expiresAt: Number(newestWorker.expiresAtMs) || null,
+        source: 'worker-snapshot'
+      });
+    }
     renderPriceDisplays();
     renderBackgroundSnapshotStrip();
-    if (added > 0) renderPerformanceAndLogs();
+    renderWorkerActiveSignals();
+    renderPerformanceAndLogs();
+    if (state.activeTab === 'chart') {
+      renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+    }
     return true;
   }
 
@@ -3720,8 +3892,9 @@
       ? `<ul class="list-disc pl-4 space-y-1">${checklist.map((c) => `<li>${escapeHtml(c)}</li>`).join('')}</ul>`
       : `<p>${escapeHtml(rawSig.trigger || 'Struktur ICT/SMC & Pola N terkonfirmasi.')}</p>`;
 
+    const normalized = normalizeTpLevels(rawSig);
     return {
-      ...rawSig,
+      ...normalized,
       status: 'SIGNAL',
       engineStatus: 'SIGNAL',
       pair,
@@ -3734,9 +3907,9 @@
       zoneRangeFormatted: rawSig.zoneRangeFormatted || rawSig.zoneRangeFmt || `${rawSig.entryFmt} – ${rawSig.entryFmt}`,
       entryNote: rawSig.entryNote || (rawSig.trigger ? `Trigger: ${rawSig.trigger}` : `Zona POI ${resolvedTf}`),
       slReason: rawSig.slReason || rawSig.invalidation || `Batas invalidasi ${resolvedTf}`,
-      tp1Reason: rawSig.tp1Reason || rawSig.tp1Label || 'Target Likuiditas TP1',
-      tp2Reason: rawSig.tp2Reason || rawSig.tp2Label || 'Target Likuiditas TP2',
-      tp3Reason: rawSig.tp3Reason || rawSig.tp3Label || 'Target Likuiditas TP3',
+      tp1Reason: normalized.tp1Reason || normalized.tp1Label || 'Target Likuiditas TP1',
+      tp2Reason: normalized.tp2Reason || normalized.tp2Label || 'Target Likuiditas TP2',
+      tp3Reason: normalized.tp3Reason || normalized.tp3Label || 'Target Likuiditas TP3',
       poiSummary: rawSig.poiSummary || (checklist.length > 0 ? checklist.join(' • ') : `${shortTag} terkonfirmasi pada ${pair} ${resolvedTf}`),
       educationHtml: rawSig.educationHtml || eduListHtml
     };
@@ -3942,8 +4115,12 @@
 
     sig.isNoSetup = isNoSetup;
     if (!isNoSetup) {
+      const journalItem = recordValidSignalToJournal(sig);
+      if (journalItem && Number(journalItem.timestamp)) {
+        sig.createdAtMs = Number(journalItem.timestamp);
+        sig.savedAtMs = Number(journalItem.timestamp);
+      }
       rememberSignalForChart(sig);
-      recordValidSignalToJournal(sig);
     }
 
     const pos = !isNoSetup
@@ -4794,8 +4971,9 @@
     const n = Number(String(v == null ? '' : v).replace(/,/g, ''));
     return Number.isFinite(n) && n > 0 ? n : null;
   }
-  function signalToChartOverlay(sig) {
-    if (!sig || sig.isNoSetup) return null;
+  function signalToChartOverlay(rawSig) {
+    if (!rawSig || rawSig.isNoSetup) return null;
+    const sig = normalizeTpLevels(rawSig);
     // Gerbang skor: sinyal di bawah ambang TIDAK digambar/disimpan sebagai
     // sinyal valid, walau flag strictNoSetup mati (kasus SELL 6.0 tergambar).
     const scoreGate = scoreGateValue();
@@ -4814,9 +4992,15 @@
       tp1: parseSignalPrice(sig.tp1Fmt != null ? sig.tp1Fmt : sig.tp1),
       tp2: parseSignalPrice(sig.tp2Fmt != null ? sig.tp2Fmt : sig.tp2),
       tp3: parseSignalPrice(sig.tp3Fmt != null ? sig.tp3Fmt : sig.tp3),
-      savedAtMs: Number(sig.savedAtMs) || Date.now(),
-      createdAtMs: Number(sig.createdAtMs) || Number(sig.savedAtMs) || Date.now(),
-      expiresAt: Number(sig.expiresAt) || null,
+      savedAtMs: Number(sig.savedAtMs) || Number(sig.foundAtMs) || Date.now(),
+      createdAtMs: Number(sig.createdAtMs) || Number(sig.foundAtMs) ||
+        Number(sig.savedAtMs) || Date.now(),
+      foundAtMs: Number(sig.foundAtMs) || null,
+      expiresAt: Number(sig.expiresAt) || Number(sig.expiresAtMs) || null,
+      source: sig.source || null,
+      methodKey: sig.methodKey || null,
+      methodLabel: sig.methodLabel || null,
+      rrTp1: Number(sig.rrTp1) || null,
       lifecycle: sig.lifecycle || null
     };
   }
@@ -4934,30 +5118,63 @@
       const same = prev && prev.pair === overlay.pair &&
         prev.timeframe === overlay.timeframe && prev.direction === overlay.direction &&
         prev.entry === overlay.entry && prev.sl === overlay.sl && prev.tp2 === overlay.tp2;
-      if (!same) localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(overlay));
+      const prevAt = Number(prev && (prev.createdAtMs || prev.savedAtMs)) || 0;
+      const overlayAt = Number(overlay.createdAtMs || overlay.savedAtMs) || 0;
+      // Overlay yang lebih baru tidak ditimpa sinyal lama; yang sama
+      // selalu ditulis ulang agar urutan TP lama ikut ternormalisasi.
+      if (same || overlayAt >= prevAt) {
+        localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(overlay));
+      }
     } catch (_) {}
   }
-  function lastSignalForChart() {
+  function lastSignalForChart(pair, timeframe) {
     const now = Date.now();
-    const current = signalToChartOverlay(currentSignalObj);
-    if (current) {
-      signalLifecycleUpdate(current, getCalibratedPrice(current.pair), now);
-      return signalOverlayVisible(current, now);
+    const candidates = [];
+    const addCandidate = (raw) => {
+      const overlay = signalToChartOverlay(raw);
+      if (!overlay) return;
+      if (pair && overlay.pair !== pair) return;
+      if (timeframe && overlay.timeframe !== timeframe) return;
+      candidates.push(overlay);
+    };
+    // Sinyal aktif worker adalah kandidat kelas satu: push saat aplikasi
+    // tertutup harus tergambar walau scan lokal sekarang NO_TRADE.
+    workerActiveSignals().forEach((sig) => addCandidate({
+      ...sig,
+      createdAtMs: Number(sig.foundAtMs) || null,
+      savedAtMs: Number(sig.foundAtMs) || null,
+      expiresAt: Number(sig.expiresAtMs) || null,
+      source: 'worker-snapshot'
+    }));
+    if (!backgroundSnapshot) {
+      try {
+        const cachedSnap = JSON.parse(
+          localStorage.getItem('liamvtrade_bg_snapshot_v1') || 'null');
+        (cachedSnap && Array.isArray(cachedSnap.activeSignals)
+          ? cachedSnap.activeSignals : []).forEach((sig) => addCandidate({
+            ...sig,
+            createdAtMs: Number(sig.foundAtMs) || null,
+            savedAtMs: Number(sig.foundAtMs) || null,
+            expiresAt: Number(sig.expiresAtMs) || null,
+            source: 'worker-snapshot'
+          }));
+      } catch (_) {}
     }
+    addCandidate(currentSignalObj);
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
-      if (!saved || !saved.entry) return null;
-      const gate = scoreGateValue();
-      if (!(Number(saved.score) >= gate)) {
-        localStorage.removeItem(LAST_SIGNAL_CHART_KEY);
-        return null;
-      }
-      signalLifecycleUpdate(saved, getCalibratedPrice(saved.pair), now);
-      const visible = signalOverlayVisible(saved, now);
-      if (!visible) { localStorage.removeItem(LAST_SIGNAL_CHART_KEY); return null; }
-      localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(saved));
-      return saved;
-    } catch (_) { return null; }
+      if (saved && saved.entry) addCandidate(saved);
+    } catch (_) {}
+
+    candidates.sort((a, b) =>
+      Number(b.createdAtMs || b.savedAtMs || 0) -
+      Number(a.createdAtMs || a.savedAtMs || 0));
+    for (const candidate of candidates) {
+      signalLifecycleUpdate(candidate, getCalibratedPrice(candidate.pair), now);
+      const visible = signalOverlayVisible(candidate, now);
+      if (visible) return visible;
+    }
+    return null;
   }
   function chartDataSourceLabel(pair, bundle) {
     const src = bundle && bundle.source ? String(bundle.source) : '';
@@ -4979,9 +5196,9 @@
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart || !global.LiamChart.updateLivePrice) return;
     const pair = state.chart.pair || 'XAUUSD';
-    const sig = lastSignalForChart();
+    const sig = lastSignalForChart(pair, currentChartTf());
     global.LiamChart.updateLivePrice(canvas, getCalibratedPrice(pair), {
-      signal: sig && sig.pair === pair ? sig : null
+      signal: sig
     });
   }
   // Refresh candle adaptif hanya saat tab Chart terbuka.
@@ -5066,6 +5283,7 @@
         global.LiamChart.render(canvas, cached.candles, {
           pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
           appTheme: chartAppTheme(), livePrice: getCalibratedPrice(pair),
+          signal: lastSignalForChart(pair, tf),
           dataSource: 'Cache candle · memuat data segar…',
           dataFetchedAt: cached.fetchedAt || null
         });
@@ -5130,8 +5348,7 @@
         }
       }
     } catch (_) {}
-    const savedSig = lastSignalForChart();
-    const sig = savedSig && savedSig.pair === pair ? savedSig : null;
+    const sig = lastSignalForChart(pair, tf);
     const newsEv = state.chart && state.chart.newsEvent && state.chart.newsEvent.pair === pair
       ? state.chart.newsEvent : null;
     updateChartNewsEventBanner();
@@ -5415,6 +5632,7 @@
           pair: pn.pair, timeframe: pn.tf,
           decimals: spec.decimals, pipSize: spec.pipSize, appTheme: chartAppTheme(),
           livePrice: getCalibratedPrice(pn.pair),
+          signal: lastSignalForChart(pn.pair, pn.tf),
           dataSource: chartDataSourceLabel(pn.pair, bundle),
           dataFetchedAt: bundle.fetchedAt
         });
@@ -6915,6 +7133,8 @@
     loadBackgroundSnapshot,
     applyBackgroundSnapshot,
     mergeBackgroundSnapshotSignals,
+    renderWorkerActiveSignals,
+    openWorkerSignalOnChart,
     formatSnapshotAge
   });
 
