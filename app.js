@@ -5898,6 +5898,7 @@
     setVal('cfg-sb-url', state.config.sbUrl || DEFAULT_SB_URL);
     setVal('cfg-sb-key', state.config.sbKey || DEFAULT_SB_KEY);
     setVal('cfg-tg-token', state.config.tgToken || '');
+    populateSyncIdInput();
     setVal('cfg-tg-chatid', state.config.tgChatId || '');
 
     const cSig = document.getElementById('cfg-tg-auto-signal');
@@ -5986,20 +5987,77 @@
     await flushNotificationQueue(false);
   }
 
-  // P0: rahasia TIDAK PERNAH ikut sync/backup cloud.
-  function sanitizeStateForCloud(src) {
-    const clone = JSON.parse(JSON.stringify(src || {}));
-    // Drawing chart ikut sync/backup: hanya garis/zona + tombstone,
-    // tidak ada rahasia di dalamnya.
-    if (global.LiamChart && global.LiamChart.exportDrawings) {
-      clone.chartDrawings = global.LiamChart.exportDrawings();
+  // Keamanan sync: daftar putih ketat. Rahasia TIDAK PERNAH ikut
+  // sync/backup cloud, termasuk kunci rahasia bersarang di mana pun.
+  const SYNC_STATE_KEYS = [
+    'theme','activeTab','activeAccountId','weekendBtcMode','cooldownUntilMs',
+    'lastResetDateWib','flags','broadcastMessage','broadcastDismissed',
+    'memberCodes','positionCalc','lastJournalReminderWeek','priceOffsets',
+    'signal','chart','news','sopItems','accounts','recapPeriod','logSubTab',
+    'logStatusFilter','logPairFilter','tradeLogs','notifiedEventKeys'
+  ];
+  const SYNC_CONFIG_KEYS = [
+    'engineMasterActive','sbUrl','tgChatId','tgAutoSignal','tgAutoNews',
+    'tgAutoResult','spreadPips','minScore','newsPushVeryHigh',
+    'newsPushLeadMin','dataSaver'
+  ];
+  const SECRET_KEY_RE = /(token|secret|password|passwd|api[-_]?key|apikey|sbkey|tgkey|private|credential|admin[-_]?secret)/i;
+  function stripSecretsDeep(value) {
+    if (Array.isArray(value)) return value.map(stripSecretsDeep);
+    if (value && typeof value === 'object') {
+      const out = {};
+      for (const [k, v] of Object.entries(value)) {
+        if (SECRET_KEY_RE.test(k)) continue;
+        out[k] = stripSecretsDeep(v);
+      }
+      return out;
     }
-    if (clone.config && typeof clone.config === 'object') {
-      delete clone.config.tgToken;
-      delete clone.config.tdApiKey;
-      delete clone.config.sbKey;
+    return value;
+  }
+  function sanitizeStateForCloud(src) {
+    const input = src || {};
+    const clone = {};
+    for (const k of SYNC_STATE_KEYS) {
+      if (k in input) clone[k] = stripSecretsDeep(JSON.parse(JSON.stringify(input[k])));
+    }
+    const cfg = {};
+    for (const k of SYNC_CONFIG_KEYS) {
+      if (input.config && k in input.config) cfg[k] = stripSecretsDeep(JSON.parse(JSON.stringify(input.config[k])));
+    }
+    clone.config = cfg;
+    if (global.LiamChart && global.LiamChart.exportDrawings) {
+      clone.chartDrawings = stripSecretsDeep(global.LiamChart.exportDrawings());
     }
     return clone;
+  }
+
+  // ID sync acak 128-bit per pemasangan, disimpan lokal. ID lama yang
+  // mudah ditebak hanya dibaca sebagai fallback migrasi, lalu ditimpa
+  // penanda kosong setelah push pertama ke ID baru berhasil.
+  const LEGACY_SYNC_ID = 'xliamvr_owner_state';
+  function getSyncId() {
+    try {
+      let id = localStorage.getItem('liamvtrade_sync_id') || '';
+      if (!/^lt_[0-9a-f]{32}$/.test(id)) {
+        const bytes = new Uint8Array(16);
+        (global.crypto || window.crypto).getRandomValues(bytes);
+        id = 'lt_' + Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('');
+        localStorage.setItem('liamvtrade_sync_id', id);
+      }
+      return id;
+    } catch (_) { return LEGACY_SYNC_ID; }
+  }
+  function setSyncIdFromInput() {
+    const el = document.getElementById('cfg-sync-id');
+    const id = (el?.value || '').trim();
+    if (!/^lt_[0-9a-f]{32}$/.test(id)) { showToast('ID Sync tidak valid (format lt_ + 32 hex).', 'warn'); return; }
+    try { localStorage.setItem('liamvtrade_sync_id', id); } catch (_) {}
+    showToast('ID Sync disimpan. Ketuk Muat dari Cloud untuk mengambil data perangkat lain.', 'success');
+  }
+  function copySyncId() { copyTextValue(getSyncId(), 'ID Sync'); }
+  function populateSyncIdInput() {
+    const el = document.getElementById('cfg-sync-id');
+    if (el && document.activeElement !== el) el.value = getSyncId();
   }
 
   function localSecretsSnapshot() {
@@ -6020,7 +6078,7 @@
 
     try {
       const payload = {
-        id: 'xliamvr_owner_state',
+        id: getSyncId(),
         updated_at: new Date().toISOString(),
         state_json: sanitizeStateForCloud(state)
       };
@@ -6039,6 +6097,25 @@
       if (!res.ok) {
         throw new Error(`HTTP ${res.status}`);
       }
+      // Migrasi: timpa baris ID lama yang mudah ditebak dengan penanda
+      // kosong tersanitasi agar snapshot lama (mungkin berisi rahasia
+      // sebelum sanitasi) tidak lagi bisa dibaca siapa pun.
+      if (getSyncId() !== LEGACY_SYNC_ID) {
+        fetch(`${sbUrl}/rest/v1/terminal_sync?on_conflict=id`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            apikey: sbKey,
+            Authorization: `Bearer ${sbKey}`,
+            Prefer: 'resolution=merge-duplicates,return=minimal'
+          },
+          body: JSON.stringify({
+            id: LEGACY_SYNC_ID,
+            updated_at: new Date().toISOString(),
+            state_json: { migrated: true }
+          })
+        }).catch(() => {});
+      }
       showToast('☁️ Data berhasil di-push ke Supabase Cloud!', 'success');
     } catch (err) {
       showToast(`Sync Cloud gagal (${err.message}). Data tetap tersimpan aman di HP.`, 'warn');
@@ -6054,14 +6131,26 @@
     }
 
     try {
-      const res = await fetch(`${sbUrl}/rest/v1/terminal_sync?id=eq.xliamvr_owner_state&select=state_json`, {
+      let res = await fetch(`${sbUrl}/rest/v1/terminal_sync?id=eq.${encodeURIComponent(getSyncId())}&select=state_json`, {
         headers: {
           apikey: sbKey,
           Authorization: `Bearer ${sbKey}`
         }
       });
       if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const rows = await res.json();
+      let rows = await res.json();
+      if ((!Array.isArray(rows) || !rows[0]?.state_json || rows[0].state_json.migrated) && getSyncId() !== LEGACY_SYNC_ID) {
+        const legacyRes = await fetch(`${sbUrl}/rest/v1/terminal_sync?id=eq.${LEGACY_SYNC_ID}&select=state_json`, {
+          headers: { apikey: sbKey, Authorization: `Bearer ${sbKey}` }
+        });
+        if (legacyRes.ok) {
+          const legacyRows = await legacyRes.json();
+          if (Array.isArray(legacyRows) && legacyRows[0]?.state_json && !legacyRows[0].state_json.migrated) {
+            rows = legacyRows;
+            showToast('Data lama ditemukan. Ketuk Sync ke Cloud sekali untuk migrasi ke ID acak baru.', 'info');
+          }
+        }
+      }
       if (Array.isArray(rows) && rows.length > 0 && rows[0].state_json) {
         const keepSecrets = localSecretsSnapshot();
         const merged = { ...createInitialState(), ...rows[0].state_json };
@@ -6807,6 +6896,8 @@
     saveApiAndCloudSettings,
     pushDataToSupabase,
     pullDataFromSupabase,
+    setSyncIdFromInput,
+    copySyncId,
     exportBackupJson,
     importBackupJson,
     fillPositionCalcFromSignal,
