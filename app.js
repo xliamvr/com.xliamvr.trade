@@ -1645,145 +1645,145 @@
   }
 
   function journalRMultiple(item, outcome) {
-    const entry = Number(item.entry);
-    const sl = Number(item.sl);
+    // R parsial 50/25/25 yang sama dengan backtest (analytics.js).
+    if (global.LiamAnalytics && global.LiamAnalytics.partialRForOutcome) {
+      return global.LiamAnalytics.partialRForOutcome(item, outcome);
+    }
+    const entry = Number(item.entry), sl = Number(item.sl);
     const risk = Math.abs(entry - sl);
     if (!(risk > 0)) return null;
     if (outcome === 'SL') return -1;
-    if (outcome === 'BE' || outcome === 'EXPIRED' || outcome === 'CANCEL') return 0;
-    const tpNum = { TP1: Number(item.tp1), TP2: Number(item.tp2), TP3: Number(item.tp3) }[outcome];
-    if (Number.isFinite(tpNum)) return Number((Math.abs(tpNum - entry) / risk).toFixed(2));
-    if (Number.isFinite(Number(item.pipsResult)) && Number(item.slPips) > 0) {
-      return Number((Number(item.pipsResult) / Number(item.slPips)).toFixed(2));
+    if (['BE','CANCEL','MISSED','EXPIRED_NO_FILL'].includes(outcome)) return 0;
+    const m = /^TP([123])(?:\+(BE|EXPIRED))?$/.exec(String(outcome || ''));
+    if (m) {
+      const weights = [0.5, 0.25, 0.25];
+      let realized = 0, remaining = 1;
+      for (let k = 0; k < Number(m[1]); k++) {
+        const tp = Number(item['tp' + (k + 1)]);
+        if (!Number.isFinite(tp)) return null;
+        realized += weights[k] * Math.abs(tp - entry) / risk;
+        remaining -= weights[k];
+      }
+      if (m[2] === 'EXPIRED' && remaining > 0 && Number.isFinite(Number(item.exitPrice))) {
+        const signed = item.direction === 'SELL'
+          ? entry - Number(item.exitPrice) : Number(item.exitPrice) - entry;
+        realized += remaining * signed / risk;
+      }
+      return Number(realized.toFixed(3));
+    }
+    if (outcome === 'EXPIRED' && Number.isFinite(Number(item.exitPrice))) {
+      const signed = item.direction === 'SELL'
+        ? entry - Number(item.exitPrice) : Number(item.exitPrice) - entry;
+      return Number((signed / risk).toFixed(3));
     }
     return null;
   }
 
-  function finalizeJournalOutcome(item, outcome, exitPrice) {
-    if (item.outcome && item.status === 'done') return; // tercatat sekali, tidak berubah
+  function finalizeJournalOutcome(item, outcome, exitPrice, rOverride) {
+    if (item.outcome && item.status === 'done') return;
     item.outcome = outcome;
     item.status = outcome === 'CANCEL' ? 'cancel' : 'done';
     item.closedAt = Date.now();
     if (exitPrice !== undefined && exitPrice !== null) {
       item.exitPrice = formatPriceSafe(item.pair, exitPrice);
     }
-    item.rMultiple = outcome === 'UNKNOWN' ? null : journalRMultiple(item, outcome);
-    const pipsMap = { TP1: item.tp1Pips, TP2: item.tp2Pips, TP3: item.tp3Pips };
-    if (pipsMap[outcome] !== undefined) item.pipsResult = Number(pipsMap[outcome]) || 0;
-    else if (outcome === 'SL') item.pipsResult = -Math.abs(Number(item.slPips) || 0);
-    else if (outcome === 'EXPIRED' && Number.isFinite(Number(item.rMultiple))) {
-      item.pipsResult = Number((item.rMultiple * (Number(item.slPips) || 0)).toFixed(1));
-    }
+    item.rMultiple = outcome === 'UNKNOWN' ? null
+      : Number.isFinite(Number(rOverride)) && rOverride !== null && rOverride !== undefined
+        ? Number(Number(rOverride).toFixed(3))
+        : journalRMultiple(item, outcome);
+    item.pipsResult = Number.isFinite(Number(item.rMultiple)) && Number(item.slPips) > 0
+      ? Number((item.rMultiple * Number(item.slPips)).toFixed(1))
+      : outcome === 'SL' ? -Math.abs(Number(item.slPips) || 0) : 0;
   }
 
   function evaluateTrackedSignal(item, nowMs) {
-    // Hanya untuk sinyal TIDAK diambil (status tracking). Urutan kronologis
-    // candle; bila SL & TP kena di candle yang sama, konservatif: SL dulu.
+    // Evaluator kronologis BERSAMA backtest (analytics.js): SL dulu dalam
+    // candle yang sama, R parsial 50/25/25, expiry entry terpisah dari
+    // umur trade. Celah data sesudah deadline = UNKNOWN, tidak dikarang.
     const tfMsMap = { M5: 300000, M15: 900000, H1: 3600000, H4: 14400000 };
     const tfMs = tfMsMap[item.timeframe] || 900000;
-    const entry = Number(item.entry);
-    const sl = Number(item.sl);
-    const tps = [Number(item.tp1), Number(item.tp2), Number(item.tp3)];
-    const isBuy = item.direction === 'BUY';
-    const expiresAt = Number(item.expiresAt) || (Number(item.timestamp) + 3600000);
+    const tradeMaxBars = (global.LiamAnalytics &&
+      global.LiamAnalytics.TF_TRADE_MAX_BARS[item.timeframe]) || 96;
+    const entryExpiresAt = Number(item.expiresAt) || (Number(item.timestamp) + 3600000);
     const livePx = getCalibratedPrice(item.pair);
     if (Number.isFinite(livePx) && livePx > 0) item.lastObservedAt = nowMs;
-
+    if (!global.LiamAnalytics || !global.LiamAnalytics.evaluateTradeChronological) {
+      return false;
+    }
     const bundle = getCandlesForEngine(item.pair, item.timeframe || 'M15');
     const candles = (bundle.candles || [])
       .map((c) => ({
         ts: Number(c.ts || c.timestampMs || c.time),
-        high: Number(c.high ?? c.h),
-        low: Number(c.low ?? c.l),
+        open: Number(c.open ?? c.o ?? c.close ?? c.c),
+        high: Number(c.high ?? c.h), low: Number(c.low ?? c.l),
         close: Number(c.close ?? c.c)
       }))
       .filter((c) => Number.isFinite(c.ts) && c.ts + tfMs > Number(item.timestamp) &&
-        Number.isFinite(c.high) && Number.isFinite(c.low))
+        Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close))
       .sort((a, b) => a.ts - b.ts);
-
-    let entered = Boolean(item.triggeredAt);
-    let maxTp = Number(item.maxTpReached) || 0;
-    let lastKnownClose = null;
-    let prevTs = Number(item.timestamp);
-    let coverageGap = false;
-
-    const touchEntry = (hi, lo) => (isBuy ? lo <= entry : hi >= entry);
-    const touchSl = (hi, lo) => (isBuy ? lo <= sl : hi >= sl);
-    const tpTouched = (hi, lo) => {
-      let lvl = 0;
-      tps.forEach((tp, i) => {
-        if (Number.isFinite(tp) && (isBuy ? hi >= tp : lo <= tp)) lvl = i + 1;
+    const entryExpiryBars = Math.max(1,
+      Math.ceil((entryExpiresAt - Number(item.timestamp)) / tfMs));
+    const pipSize = item.pair === 'EURUSD' ? 0.0001
+      : item.pair === 'XAUUSD' ? 0.1 : 1;
+    const spreadPrice = (typeof getSpreadPips === 'function'
+      ? getSpreadPips(item.pair) : 0) * pipSize;
+    const sig = { direction: item.direction, entry: Number(item.entry),
+      sl: Number(item.sl), tp1: Number(item.tp1), tp2: Number(item.tp2),
+      tp3: Number(item.tp3) };
+    const runEval = (dataComplete) => global.LiamAnalytics
+      .evaluateTradeChronological(sig, candles, {
+        entryExpiryBars, tradeMaxBars, spreadPrice, dataComplete
       });
-      return lvl;
+
+    let sim = runEval(false);
+    if (sim.filled && candles[sim.filledBar]) {
+      item.triggeredAt = candles[sim.filledBar].ts;
+    }
+    item.maxTpReached = Math.max(Number(item.maxTpReached) || 0, sim.maxTp || 0);
+
+    // Celah cakupan sebelum bar keluar/deadline membuat hasil tidak pasti.
+    const hasGapThrough = (throughTs) => {
+      let prev = Number(item.timestamp);
+      for (const c of candles) {
+        if (c.ts > throughTs) break;
+        if (c.ts - prev > tfMs * 3 && prev >= Number(item.timestamp)) return true;
+        prev = Math.max(prev, c.ts);
+      }
+      return false;
     };
 
-    for (const c of candles) {
-      if (c.ts > expiresAt) break;
-      if (c.ts - prevTs > tfMs * 3 && prevTs >= Number(item.timestamp)) coverageGap = true;
-      prevTs = Math.max(prevTs, c.ts);
-      lastKnownClose = c.close;
-      if (!entered) {
-        if (touchEntry(c.high, c.low)) {
-          entered = true;
-          item.triggeredAt = c.ts;
-        } else if (tpTouched(c.high, c.low) >= 1 || touchSl(c.high, c.low)) {
-          finalizeJournalOutcome(item, 'EXPIRED', c.close);
-          item.outcomeNote = 'Harga mencapai TP/SL tanpa menjemput entry — setup terlewat.';
-          return true;
-        } else {
-          continue;
-        }
-      }
-      const lvl = tpTouched(c.high, c.low);
-      if (touchSl(c.high, c.low) && maxTp === 0) {
-        finalizeJournalOutcome(item, 'SL', sl);
-        return true;
-      }
-      if (lvl > maxTp) {
-        maxTp = lvl;
-        item.maxTpReached = maxTp;
-      }
-      if (maxTp >= 3) {
-        finalizeJournalOutcome(item, 'TP3', tps[2]);
-        return true;
-      }
-      if (touchSl(c.high, c.low) && maxTp >= 1) {
-        finalizeJournalOutcome(item, 'TP' + maxTp, tps[maxTp - 1]);
-        return true;
-      }
-    }
-
-    if (nowMs >= expiresAt) {
-      const inWindow = candles.filter((c) => c.ts <= expiresAt);
-      const observedNearExpiry =
-        ((Number(item.lastObservedAt) || 0) >= expiresAt - tfMs * 2 &&
-          (Number(item.lastObservedAt) || 0) <= expiresAt + tfMs) ||
-        (inWindow.length > 0 && inWindow[inWindow.length - 1].ts >= expiresAt - tfMs * 2);
-      if (inWindow.length === 0) coverageGap = true;
-      if (coverageGap || !observedNearExpiry) {
+    if (sim.terminal) {
+      const exitTs = candles[sim.exitBar] ? candles[sim.exitBar].ts : nowMs;
+      if (hasGapThrough(exitTs)) {
         finalizeJournalOutcome(item, 'UNKNOWN', null);
-        item.outcomeNote = 'Tidak diketahui: data harga sesudah sinyal tidak lengkap (aplikasi tertutup/feed putus).';
+        item.outcomeNote = 'Tidak diketahui: celah data candle sebelum hasil tercapai.';
         return true;
       }
-      if (!entered) {
-        finalizeJournalOutcome(item, 'EXPIRED', lastKnownClose);
-        item.outcomeNote = 'Entry tidak terjemput sampai kedaluwarsa.';
-        return true;
-      }
-      if (maxTp >= 1) {
-        finalizeJournalOutcome(item, 'TP' + maxTp, tps[maxTp - 1]);
-        return true;
-      }
-      // Kedaluwarsa saat posisi berjalan: R dari close terakhir yang diketahui.
-      finalizeJournalOutcome(item, 'EXPIRED', lastKnownClose);
-      if (Number.isFinite(lastKnownClose) && Math.abs(entry - sl) > 0) {
-        const signed = isBuy ? lastKnownClose - entry : entry - lastKnownClose;
-        item.rMultiple = Number((signed / Math.abs(entry - sl)).toFixed(2));
-        item.pipsResult = Number((item.rMultiple * (Number(item.slPips) || 0)).toFixed(1));
+      finalizeJournalOutcome(item, sim.outcome, sim.exitPrice, sim.r);
+      if (sim.outcome === 'MISSED') {
+        item.outcomeNote = 'Harga mencapai TP/SL tanpa menjemput entry — setup terlewat.';
       }
       return true;
     }
-    return false;
+
+    const deadline = sim.filled
+      ? Number(item.triggeredAt || item.timestamp) + tradeMaxBars * tfMs
+      : entryExpiresAt;
+    if (nowMs < deadline) return false;
+    const coveredThroughDeadline = candles.length > 0 &&
+      candles[candles.length - 1].ts >= deadline - tfMs * 2 &&
+      !hasGapThrough(deadline);
+    if (!coveredThroughDeadline) {
+      finalizeJournalOutcome(item, 'UNKNOWN', null);
+      item.outcomeNote = 'Tidak diketahui: data harga sesudah sinyal tidak lengkap (aplikasi tertutup/feed putus).';
+      return true;
+    }
+    sim = runEval(true);
+    finalizeJournalOutcome(item, sim.outcome, sim.exitPrice, sim.r);
+    if (sim.outcome === 'EXPIRED_NO_FILL') {
+      item.outcomeNote = 'Entry tidak terjemput sampai expiry entry.';
+    }
+    return true;
   }
 
   function evaluateActiveTradesAgainstLivePrices() {
@@ -4449,13 +4449,13 @@
     [...periodLogs].filter((i) => i.taken !== false).reverse().forEach((item) => {
       const pips = Number(item.pipsResult) || 0;
       const slBase = Math.max(1, Number(item.slPips) || 20);
-      if (['TP1', 'TP2', 'TP3', 'MANUAL_TP'].includes(item.outcome) || (item.outcome === 'CUT_TP' && pips > 0)) {
+      if (String(item.outcome || '').startsWith('TP') || item.outcome === 'MANUAL_TP' || ((item.outcome === 'CUT_TP' || item.outcome === 'EXPIRED') && pips > 0)) {
         tpHit += 1;
         plusPips += Math.abs(pips);
         runningDdPips = Math.max(0, runningDdPips - Math.abs(pips));
         curLossStreak = 0;
         totalR += Math.abs(pips) / slBase;
-      } else if (item.outcome === 'SL' || (item.outcome === 'CUT_SL' && pips < 0)) {
+      } else if (item.outcome === 'SL' || ((item.outcome === 'CUT_SL' || item.outcome === 'EXPIRED') && pips < 0)) {
         slHit += 1;
         minusPips += Math.abs(pips);
         runningDdPips += Math.abs(pips);
@@ -4551,7 +4551,7 @@
         const isClosed = item.status === 'done' || item.status === 'cancel';
         const outcomeBadge = item.outcome
           ? `<span class="px-2 py-0.5 rounded text-[10px] font-mono font-extrabold ${
-              ['TP1', 'TP2', 'TP3', 'MANUAL_TP', 'CUT_TP'].includes(item.outcome)
+              (String(item.outcome || '').startsWith('TP') || ['MANUAL_TP', 'CUT_TP'].includes(item.outcome))
                 ? 'bg-emerald-500/20 text-emerald-300'
                 : ['SL', 'CUT_SL'].includes(item.outcome)
                 ? 'bg-rose-500/20 text-rose-300'
@@ -6541,6 +6541,11 @@
       ${analyticsTableHtml('Per metode', r.byMethod)}
       ${analyticsTableHtml('Per sesi (WIB)', r.bySession)}
       ${analyticsTableHtml('Per kelompok skor', r.byScore)}
+      ${Array.isArray(r.sweepThresholds) ? `<div class="mt-2"><div class="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">Sweep ambang skor (satu run)</div>
+        <table class="w-full text-[11px] font-mono tabular-nums text-slate-300">
+        <thead><tr class="text-slate-500"><th class="text-left font-semibold">Ambang</th><th class="text-right font-semibold">n</th><th class="text-right font-semibold">WR (IK95%)</th><th class="text-right font-semibold">Total R</th><th class="text-right font-semibold">PF</th><th class="text-right font-semibold">Rata2 (IK95%)</th></tr></thead>
+        <tbody>${r.sweepThresholds.map((x) => `<tr class="border-t border-slate-800"><td class="py-1 pr-2 font-bold text-slate-200">≥${x.threshold}</td><td class="py-1 px-1 text-right">${x.n}</td><td class="py-1 px-1 text-right">${x.winRate === null ? '--' : x.winRate + '%'}${x.winRateCi95 ? ` (${x.winRateCi95.low}–${x.winRateCi95.high})` : ''}</td><td class="py-1 px-1 text-right ${x.totalR >= 0 ? 'text-emerald-300' : 'text-rose-300'}">${x.totalR >= 0 ? '+' : ''}${x.totalR}R</td><td class="py-1 px-1 text-right">${x.profitFactor === null ? 'tanpa loss' : x.profitFactor}</td><td class="py-1 pl-1 text-right">${x.avgR === null ? '--' : x.avgR + 'R'}${x.avgRCi95 ? ` (${x.avgRCi95.low} s.d. ${x.avgRCi95.high})` : ''}</td></tr>`).join('')}</tbody></table>
+        <div class="text-[10px] text-amber-300 mt-1">${escapeHtml((r.sweepThresholds.find((x) => x.threshold === Math.round(r.minScore)) || r.sweepThresholds[0] || {}).sampleLabel || 'Sampel kecil belum bisa disimpulkan.')} Interval kepercayaan lebar = belum pasti.</div></div>` : ''}
       <div class="text-[10px] text-slate-500 mt-2">${escapeHtml(r.honestyNote)}</div>
       <button type="button" onclick="exportBacktestCsv()" class="mt-2 min-h-[38px] px-3 py-2 rounded-xl bg-emerald-950/60 border border-emerald-500/40 text-xs font-bold text-emerald-300">Export Backtest (.CSV)</button>`;
   }
