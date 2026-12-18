@@ -4,30 +4,34 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v5.3.1';
+const CACHE_NAME = 'liamvtrade-cache-v5.4.0';
+const ASSET_VERSION = '5.4.0';
+const v = (path) => path + '?v=' + ASSET_VERSION;
+/* URL precache sama persis dengan yang dimuat index.html (?v=...),
+   agar tidak ada campuran versi di cache. */
 const CORE_ASSETS = [
   './',
   './index.html',
-  './style.css',
-  './css/redesign.css',
-  './js/redesign.js',
-  './js/olf-dialog.js',
-  './js/hero3d.js',
-  './js/vendor/three.min.js',
-  './candles.js',
-  './candles-adapter.js',
-  './npattern.js',
-  './methods.js',
-  './npattern-bridge.js',
-  './news.js',
-  './price-feed.js',
-  './chart.js',
-  './analytics.js',
-  './app.js',
-  './calibration-fix.js',
-  './ui-picker.js',
-  './cloud-sync.js',
-  './manifest.json',
+  v('./style.css'),
+  v('./css/redesign.css'),
+  v('./js/redesign.js'),
+  v('./js/olf-dialog.js'),
+  v('./js/hero3d.js'),
+  v('./js/vendor/three.min.js'),
+  v('./candles.js'),
+  v('./candles-adapter.js'),
+  v('./npattern.js'),
+  v('./methods.js'),
+  v('./npattern-bridge.js'),
+  v('./news.js'),
+  v('./price-feed.js'),
+  v('./chart.js'),
+  v('./analytics.js'),
+  v('./app.js'),
+  v('./calibration-fix.js'),
+  v('./ui-picker.js'),
+  v('./cloud-sync.js'),
+  v('./manifest.json'),
   './icon-192.png',
   './icon-512.png',
   './icon-maskable-512.png',
@@ -94,7 +98,7 @@ self.addEventListener('fetch', (event) => {
           }
           return networkRes;
         })
-        .catch(() => caches.match(req))
+        .catch(() => caches.match(req).then((hit) => hit || caches.match(req, { ignoreSearch: true })))
     );
     return;
   }
