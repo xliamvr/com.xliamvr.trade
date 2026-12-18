@@ -92,6 +92,18 @@ const CORS_HEADERS = {
   "Access-Control-Allow-Headers": "Content-Type, Authorization"
 };
 
+
+// Semua fetch keluar worker ber-timeout agar cron tidak menggantung.
+async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+  const ctrl = new AbortController();
+  const tid = setTimeout(() => ctrl.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...options, signal: ctrl.signal });
+  } finally {
+    clearTimeout(tid);
+  }
+}
+
 // P0: fail-closed. Tanpa ADMIN_SECRET terpasang, endpoint sensitif ditolak.
 function requireAdmin(request, env) {
   if (!env.ADMIN_SECRET) {
@@ -337,7 +349,12 @@ async function getConfig(env) {
 // sebelumnya agar hasil semua pair/TF tetap lengkap walau cron hanya
 // men-scan TF yang jatuh tempo. Isi publik: tanpa secret/config sensitif.
 const SNAPSHOT_KEY = "snapshot_v1";
-const SNAPSHOT_ACTIVE_TTL_MS = 4 * 3600000;
+const SNAPSHOT_ACTIVE_TTL_MS = {
+  M5: 25 * 60000, M15: 60 * 60000, H1: 180 * 60000, H4: 360 * 60000
+};
+function snapshotActiveTtlMs(tf) {
+  return SNAPSHOT_ACTIVE_TTL_MS[tf] || 60 * 60000;
+}
 
 function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
   return {
@@ -360,7 +377,7 @@ function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
     tp3: sig.tp3, tp3Fmt: sig.tp3Fmt, tp3Pips: sig.tp3Pips,
     rrTp1: sig.rrTp1 != null ? sig.rrTp1 : null,
     foundAtMs,
-    expiresAtMs: foundAtMs + SNAPSHOT_ACTIVE_TTL_MS
+    expiresAtMs: foundAtMs + snapshotActiveTtlMs(tf)
   };
 }
 
@@ -390,7 +407,10 @@ async function saveBackgroundSnapshot(env, partial) {
   const activeByKey = {};
   for (const sig of (prev && Array.isArray(prev.activeSignals) ? prev.activeSignals : [])) {
     if (!sig || !sig.key) continue;
-    if (Number(sig.expiresAtMs) <= nowMs) continue;
+    const ttlExpiry = Number(sig.foundAtMs || 0) + snapshotActiveTtlMs(sig.timeframe);
+    const effectiveExpiry = Math.min(Number(sig.expiresAtMs) || ttlExpiry, ttlExpiry);
+    if (effectiveExpiry <= nowMs) continue;
+    sig.expiresAtMs = effectiveExpiry;
     if (scannedKeys.has(`${sig.pair}|${sig.timeframe}`)) continue;
     activeByKey[sig.key] = sig;
   }
@@ -646,7 +666,7 @@ async function fetchCandlesRateSafe(spec, tfInfo, env, limit, rateState) {
 async function fetchCandles(spec, tfInfo, env, limit = 100) {
   if (spec.source === "coinbase") {
     const gran = { "5m": 300, "15m": 900, "1h": 3600, "4h": 3600 }[tfInfo.bn] || 900;
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=${gran}`,
       { headers: { "Accept": "application/json", "User-Agent": "Liamvtrade-Quant-Worker/4.2" } }
     );
@@ -662,7 +682,7 @@ async function fetchCandles(spec, tfInfo, env, limit = 100) {
 
   if (spec.source === "yahoo") {
     const interval = { "5min": "5m", "15min": "15m", "1h": "60m", "4h": "60m" }[tfInfo.td] || "15m";
-    const res = await fetch(
+    const res = await fetchWithTimeout(
       `https://query1.finance.yahoo.com/v8/finance/chart/${spec.apiSymbol}?interval=${interval}&range=1mo`,
       { headers: { "Accept": "application/json", "User-Agent": "Mozilla/5.0" } }
     );
@@ -678,7 +698,7 @@ async function fetchCandles(spec, tfInfo, env, limit = 100) {
     return globalThis.LiamMethods.normalizeCandleArray(candles.slice(-limit));
   }
 
-  const res = await fetch(
+  const res = await fetchWithTimeout(
     `https://api.twelvedata.com/time_series?symbol=${spec.apiSymbol}&interval=${tfInfo.td}&outputsize=${limit}&timezone=UTC&apikey=${env.TWELVEDATA_API_KEY || ""}`
   );
   if (!res.ok) throw new Error(`TwelveData HTTP ${res.status}`);
@@ -1190,7 +1210,7 @@ async function fetchHighImpactEvents(env) {
     const cached = await env.LIAM_KV.get("cache_ff_calendar", "json");
     if (Array.isArray(cached)) return cached;
   } catch (_) {}
-  const res = await fetch("https://nfs.faireconomy.media/ff_calendar_thisweek.json");
+  const res = await fetchWithTimeout("https://nfs.faireconomy.media/ff_calendar_thisweek.json", {}, 8000);
   if (!res.ok) return [];
   const data = await res.json();
   if (!Array.isArray(data)) return [];
@@ -2902,7 +2922,7 @@ async function sendTelegram(env, s, lot) {
     `⚖️ Lot: <b>${lot}</b>`
   ].join("\n");
 
-  await fetch(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+  await fetchWithTimeout(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -2993,7 +3013,7 @@ async function sendWebPush(env, subscription, payloadObj) {
   header.set(serverPublicRaw, 21);
   const body = new Uint8Array([...header, ...ciphertext]);
   const jwt = await vapidJwt(env, audience);
-  const res = await fetch(endpoint, {
+  const res = await fetchWithTimeout(endpoint, {
     method: "POST",
     headers: {
       "Content-Type": "application/octet-stream",
