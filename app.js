@@ -4677,7 +4677,34 @@
     }, 20000);
   }
 
-  async function renderLiamChart(pair, interval = '15') {
+
+  function setLiamChartStatus(pair, tf, mode, message) {
+    const box = document.getElementById('liam-chart-status');
+    if (!box) return;
+    if (mode === 'hide') { box.classList.add('hidden'); box.classList.remove('flex'); return; }
+    box.classList.remove('hidden'); box.classList.add('flex');
+    const title = document.getElementById('liam-chart-status-title');
+    const text = document.getElementById('liam-chart-status-text');
+    const retry = document.getElementById('liam-chart-retry');
+    if (title) title.textContent = (mode === 'error' ? 'Candle belum termuat' : 'Memuat candle') + ' · ' + pair + ' ' + tf;
+    if (text) text.textContent = message || (mode === 'error'
+      ? 'Sumber data belum memberi candle. Periksa jaringan/API key, lalu coba lagi.'
+      : 'Mengambil candle asli dari sumber data (maks ±8 detik).');
+    if (retry) {
+      retry.classList.toggle('hidden', mode !== 'error');
+      retry.onclick = function () {
+        renderLiamChart(pair, CHART_TF_TO_INTERVAL[tf] || '15', true);
+      };
+    }
+    box.querySelectorAll('.liam-chart-skeleton').forEach(function (el) {
+      el.style.display = mode === 'error' ? 'none' : '';
+    });
+  }
+  function chartAppTheme() {
+    return document.documentElement.getAttribute('data-theme') || state.theme;
+  }
+
+  async function renderLiamChart(pair, interval = '15', forceFetch) {
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
     const tf = CHART_INTERVAL_TO_TF[String(interval)] || 'M15';
@@ -4685,18 +4712,41 @@
     const spec = getPairSpecSafe(pair);
     let candles = [];
     let bundle = null;
+    // Placeholder segera: jangan biarkan canvas hitam diam saat fetch.
+    setLiamChartStatus(pair, tf, 'loading');
+    try {
+      const cached = global.LiamCandles && global.LiamCandles.getCachedCandles
+        ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true }) : null;
+      if (cached && Array.isArray(cached.candles) && cached.candles.length >= 20) {
+        global.LiamChart.render(canvas, cached.candles, {
+          pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
+          appTheme: chartAppTheme(), livePrice: getCalibratedPrice(pair),
+          dataSource: 'Cache candle · memuat data segar…',
+          dataFetchedAt: cached.fetchedAt || null
+        });
+        setLiamChartStatus(pair, tf, 'hide');
+      }
+    } catch (_) {}
     try {
       if (global.LiamCandles && typeof global.LiamCandles.fetchCandles === 'function') {
         bundle = await global.LiamCandles.fetchCandles(pair, tf, {
           apiKey: state.config.tdApiKey || undefined,
-          limit: 150
+          limit: 150, timeoutMs: 8000, force: Boolean(forceFetch)
         });
         candles = Array.isArray(bundle) ? bundle : (bundle.candles || []);
       }
-    } catch (_) {
+    } catch (err) {
       candles = [];
+      bundle = { error: err && err.message ? err.message : String(err) };
     }
     if (seq !== liamChartSeq) return;
+    if (candles.length >= 20) {
+      setLiamChartStatus(pair, tf, 'hide');
+    } else {
+      setLiamChartStatus(pair, tf, 'error',
+        (bundle && bundle.error ? bundle.error + ' ' : '') +
+        'Candle yang diterima: ' + candles.length + '. Chart tidak diisi data karangan.');
+    }
     // Overlay sinyal: sinyal aktif, atau sinyal valid terakhir tersimpan
     // (tetap tergambar setelah ganti tab/pair lalu kembali).
     // Kartu TF: isi bias jujur dari candle TF yang sedang dibuka
@@ -4729,7 +4779,7 @@
         ? { timestampMs: newsEv.timestampMs, label: 'NEWS ' + (newsEv.timeWib || '') }
         : null,
       pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
-      appTheme: state.theme, signal: sig,
+      appTheme: chartAppTheme(), signal: sig,
       // Harga live aplikasi — sama persis dengan angka real-time di aplikasi.
       livePrice: getCalibratedPrice(pair),
       dataSource: chartDataSourceLabel(pair, bundle),
@@ -4797,7 +4847,7 @@
       if (check) check.textContent = active ? '[x]' : '[ ]';
     });
     const themeBtn = document.getElementById('liam-chart-theme-btn');
-    if (themeBtn) themeBtn.textContent = st.theme === 'dark' ? 'Mode Terang' : 'Mode Gelap';
+    if (themeBtn) themeBtn.textContent = 'Tema Chart: ' + ({ olympus: 'Olympus', asgard: 'Asgard', tartarus: 'Tartarus', dark: 'Asgard', light: 'Olympus' }[st.theme] || 'Asgard');
     document.querySelectorAll('[data-chart-type]').forEach((btn) => {
       const active = btn.getAttribute('data-chart-type') === st.chartType;
       btn.classList.toggle('bg-sky-700', active);
@@ -5002,7 +5052,7 @@
         global.LiamChart.render(canvas, bundle.candles || [], {
           mini: true, miniDensity: cfg.density, hideDrawings: true,
           pair: pn.pair, timeframe: pn.tf,
-          decimals: spec.decimals, pipSize: spec.pipSize, appTheme: state.theme,
+          decimals: spec.decimals, pipSize: spec.pipSize, appTheme: chartAppTheme(),
           livePrice: getCalibratedPrice(pn.pair),
           dataSource: chartDataSourceLabel(pn.pair, bundle),
           dataFetchedAt: bundle.fetchedAt
@@ -5141,7 +5191,7 @@
     if (!canvas || !global.LiamChart) return;
     const theme = global.LiamChart.toggleTheme(canvas);
     syncLiamChartToolbar();
-    showToast(`Chart mode ${theme === 'dark' ? 'gelap' : 'terang'}.`, 'info');
+    showToast('Tema chart: ' + ({ olympus: 'Olympus', asgard: 'Asgard', tartarus: 'Tartarus' }[theme] || theme) + '.', 'info');
   }
 
   function zoomLiamChart(dir) {
