@@ -333,3 +333,95 @@ html[data-motion-tier="off"] #rd-wheel .rd-ring,html[data-motion-tier="off"] #rd
   box-shadow:0 0 0 1.5px var(--lt-accent),0 6px 20px var(--lt-accent-glow)}
 #rd-hero-picker button:active{transform:scale(.94)}
 @media (prefers-reduced-motion:reduce){#rd-hero-picker button{transition:none}}
+
+/* ===== Hero tanpa kotak: model melayang di luar angkasa (arahan Liam) ===== */
+#rd-hero{
+  position:relative;border:none!important;border-radius:0;overflow:visible;
+  background:none!important;box-shadow:none!important;
+  backdrop-filter:none;-webkit-backdrop-filter:none;
+  margin:-6px -4px 2px;
+}
+html[data-theme] #rd-hero{background:none!important}
+#rd-hero canvas{
+  display:block;width:100%;height:min(46vh,320px);min-height:250px;
+  touch-action:none;cursor:grab;background:transparent;
+}
+#rd-hero canvas:active{cursor:grabbing}
+#rd-hero .rd-hero-fallback{
+  width:100%;height:min(46vh,320px);min-height:250px;object-fit:contain;padding:10px;
+  filter:drop-shadow(0 18px 34px rgba(0,0,0,.45));
+}
+#rd-hero .rd-hero-cap{left:6px;right:6px;bottom:2px}
+#rd-hero .rd-hero-title{text-shadow:0 0 14px var(--display-glow),0 2px 14px rgba(0,0,0,.55)}
+html[data-theme="olympus"] #rd-hero .rd-hero-title{color:var(--display-ink);text-shadow:0 0 14px var(--display-glow)}
+#rd-hero .rd-hero-sub{color:var(--lt-text-muted);text-shadow:0 1px 8px rgba(0,0,0,.35)}
+html[data-theme="olympus"] #rd-hero .rd-hero-sub{color:var(--lt-text-muted)}
+#rd-hero-picker{top:2px;right:2px}
+#rd-hero-picker button{background:color-mix(in srgb,var(--lt-surface) 55%,transparent)}
+
+/* ===== Background luar angkasa yang terasa bergerak ===== */
+#rd-bg .rd-nebula{
+  position:absolute;inset:-22%;pointer-events:none;will-change:transform,opacity;
+  background:
+    radial-gradient(42% 34% at 22% 18%,var(--rd-orb1),transparent 70%),
+    radial-gradient(38% 30% at 82% 30%,var(--rd-orb3),transparent 70%),
+    radial-gradient(46% 36% at 55% 88%,var(--rd-orb2),transparent 72%);
+  filter:blur(26px) saturate(1.25);
+  animation:rdNebulaDrift 26s ease-in-out infinite alternate;
+}
+#rd-bg .rd-nebula.n2{
+  inset:-30%;opacity:.55;filter:blur(40px) saturate(1.1);
+  animation:rdNebulaDrift2 38s ease-in-out infinite alternate;
+}
+@keyframes rdNebulaDrift{
+  from{transform:translate3d(-2.5%,-1.5%,0) scale(1) rotate(-1.2deg)}
+  to{transform:translate3d(2.5%,2%,0) scale(1.09) rotate(1.4deg)}
+}
+@keyframes rdNebulaDrift2{
+  from{transform:translate3d(2%,1%,0) scale(1.06) rotate(1deg)}
+  to{transform:translate3d(-2.5%,-2%,0) scale(1) rotate(-1.6deg)}
+}
+#rd-bg .rd-orb{filter:blur(46px) saturate(1.35)}
+html[data-theme="tartarus"] #rd-bg .rd-nebula{filter:blur(30px) grayscale(1)}
+html[data-theme="tartarus"] #rd-bg .rd-orb{filter:blur(46px) grayscale(1)}
+html[data-theme="olympus"] #rd-bg .rd-nebula{opacity:.75}
+html[data-motion-tier="hemat"] #rd-bg .rd-nebula{animation-duration:60s}
+html[data-motion-tier="off"] #rd-bg .rd-nebula{animation:none}
+@media (prefers-reduced-motion:reduce){#rd-bg .rd-nebula{animation:none}}
+
+/* ===== Permukaan ikon: teks berlebih di balik ketuk ===== */
+.rd-sr{position:absolute!important;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.rd-icon-only{
+  position:relative;display:inline-flex!important;align-items:center;justify-content:center;gap:4px;
+  min-width:40px;min-height:40px;padding:8px!important;border-radius:14px!important;
+  background:color-mix(in srgb,var(--lt-surface) 72%,transparent)!important;
+  border:1px solid var(--lt-border-subtle)!important;color:var(--lt-text)!important;
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:transform .2s cubic-bezier(.34,1.56,.64,1),box-shadow .25s,border-color .2s;
+}
+.rd-icon-only .olf-ic{width:19px;height:19px}
+.rd-icon-only:active{transform:scale(.92)}
+.rd-icon-only[aria-pressed="true"]{border-color:var(--lt-accent)!important;box-shadow:0 0 0 1px var(--lt-accent),0 6px 18px -6px var(--lt-accent-glow);color:var(--lt-accent)!important}
+.rd-badge{position:absolute;top:-5px;right:-5px;min-width:17px;height:17px;padding:0 4px;border-radius:99px;
+  background:linear-gradient(135deg,var(--lt-accent),var(--lt-accent-2));color:var(--olf-on-accent,#fff);
+  font-size:10px;font-weight:800;display:flex;align-items:center;justify-content:center}
+/* kotak centang chart kaca (pengganti [ ] / [x]) */
+.rd-check{display:inline-grid;place-content:center;width:17px;height:17px;flex:none;border-radius:5px;
+  border:1.5px solid var(--lt-border);background:var(--olf-field);vertical-align:-3px;margin-right:5px;
+  transition:background .2s,border-color .2s,transform .18s cubic-bezier(.34,1.56,.64,1)}
+.rd-check.on{background:linear-gradient(135deg,var(--lt-accent),var(--lt-accent-2));border-color:var(--lt-accent)}
+.rd-check.on::after{content:"";width:10px;height:10px;background:var(--olf-on-accent,#fff);
+  clip-path:polygon(14% 44%,0 65%,50% 100%,100% 16%,80% 0%,43% 62%)}
+/* kartu lipat */
+.rd-card{position:relative}
+.rd-card-toggle{position:absolute;top:10px;right:10px;z-index:4;width:32px;height:32px;border-radius:50%;
+  display:flex;align-items:center;justify-content:center;color:var(--lt-text-muted);
+  border:1px solid var(--lt-border-subtle);background:color-mix(in srgb,var(--lt-surface) 65%,transparent);
+  backdrop-filter:blur(8px);transition:transform .35s cubic-bezier(.22,1.3,.36,1),color .2s,box-shadow .25s}
+.rd-card-toggle svg{width:16px;height:16px}
+.rd-card:not(.rd-collapsed) .rd-card-toggle{transform:rotate(180deg);color:var(--lt-accent)}
+.rd-card.rd-collapsed>*:not(.rd-card-head):not(.rd-card-toggle){display:none!important}
+.rd-card.rd-collapsed{padding-bottom:12px!important}
+.rd-card .rd-card-head{padding-right:40px}
+@media (prefers-reduced-motion:reduce){.rd-icon-only,.rd-card-toggle,.rd-check{transition:none}}
+html[data-motion-tier="off"] .rd-icon-only,html[data-motion-tier="off"] .rd-card-toggle{transition:none}
