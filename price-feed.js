@@ -60,7 +60,7 @@
     return Number.isFinite(num) && num > minVal && num < maxVal ? num : null;
   }
 
-  function incrementTdQuota(amount = 4) {
+  function incrementTdQuota(amount = 3, kind = 'price') {
     try {
       const bridge = global.__LIAM_TERMINAL_BRIDGE__;
       if (bridge && typeof bridge.getState === 'function') {
@@ -70,7 +70,10 @@
         if (st.tdQuotaDate !== todayUtc) {
           st.tdQuotaDate = todayUtc;
           st.tdQuotaUsed = 0;
+          st.tdQuotaByKind = {};
         }
+        st.tdQuotaByKind = st.tdQuotaByKind || {};
+        st.tdQuotaByKind[kind] = (Number(st.tdQuotaByKind[kind]) || 0) + amount;
         st.tdQuotaUsed = Math.min(800, (Number(st.tdQuotaUsed) || 0) + amount);
       }
     } catch (_) {}
@@ -78,8 +81,8 @@
 
   // Kolaborasi multi-sumber: tick utama dari sumber gratis tanpa key
   // (Binance/CoinGecko, GoldPrice/Gold-API, Frankfurter/OpenER, Yahoo).
-  // TwelveData hanya KONFIRMASI terjadwal tiap 10 menit (4 kredit/fetch):
-  // 24 kredit/jam, jauh di bawah batas 8/menit & 800/hari berbagi worker.
+  // TwelveData hanya KONFIRMASI terjadwal tiap 10 menit (3 kredit/fetch,
+  // US100 tidak ikut karena Yahoo ^NDX gratis): 18 kredit/jam.
   // Sebelumnya 1x/55 dtk = ±261 kredit/jam; sekarang hemat ±91%.
   let lastTdFetchMs = 0;
   let lastTdPrices = null;
@@ -119,12 +122,31 @@
       },
       pairFresh: {
         XAUUSD: false, US100: false, BTCUSDT: false, EURUSD: false
-      }
+      },
+      // Kejujuran LIVE: waktu quote sumber, bukan waktu fetch kita.
+      pairQuoteTsMs: { XAUUSD: 0, US100: 0, BTCUSDT: 0, EURUSD: 0 },
+      pairDelayMs: { XAUUSD: null, US100: null, BTCUSDT: null, EURUSD: null },
+      pairSource: { XAUUSD: '', US100: '', BTCUSDT: '', EURUSD: '' },
+      pairQuoteKind: { XAUUSD: 'NONE', US100: 'NONE', BTCUSDT: 'NONE', EURUSD: 'NONE' }
     };
-    const markFresh = (pair) => {
-      result.pairUpdatedAtMs[pair] = Date.now();
-      result.pairFresh[pair] = true;
+    // kind: LIVE (quote intraday <=2 mnt), DELAYED (quote lama/tanpa
+    // timestamp pasti), REFERENCE (kurs referensi harian Frankfurter/
+    // OpenER — tidak pernah LIVE), NONE.
+    const markQuote = (pair, source, quoteTsMs, forcedKind) => {
+      const now = Date.now();
+      const qts = Number(quoteTsMs) > 0 ? Number(quoteTsMs) : 0;
+      result.pairUpdatedAtMs[pair] = now;
+      result.pairQuoteTsMs[pair] = qts;
+      result.pairDelayMs[pair] = qts > 0 ? Math.max(0, now - qts) : null;
+      result.pairSource[pair] = source || '';
+      let kind = forcedKind || '';
+      if (!kind) kind = qts > 0 && (now - qts) <= 120000 ? 'LIVE' : 'DELAYED';
+      result.pairQuoteKind[pair] = kind;
+      result.pairFresh[pair] = kind !== 'REFERENCE' && qts > 0 && (now - qts) <= MAX_REAL_AGE_MS;
+      return kind;
     };
+    const markFresh = (pair, source, quoteTsMs, forcedKind) =>
+      markQuote(pair, source, quoteTsMs, forcedKind);
     // Progresif: laporkan tiap pair begitu sumber tercepat menjawab,
     // aplikasi tidak menunggu sumber terlambat (Promise.all) untuk tampil.
     const emitProgress = (pair, sourceLabel) => {
@@ -132,7 +154,10 @@
       try {
         onProgress({ pair, price: result[pair],
           fetchedAtMs: result.pairUpdatedAtMs[pair] || Date.now(),
-          source: sourceLabel || detectedSource || 'Live' });
+          quoteTsMs: result.pairQuoteTsMs[pair] || 0,
+          delayMs: result.pairDelayMs[pair],
+          quoteKind: result.pairQuoteKind[pair] || 'NONE',
+          source: sourceLabel || result.pairSource[pair] || detectedSource || 'Live' });
       } catch (_) {}
     };
     // Balapan sumber per pair: yang pertama memberi harga valid menang.
@@ -155,7 +180,7 @@
     if (tdApiKey && String(tdApiKey).trim().length > 8 && Date.now() - lastTdFetchMs < 600000 && lastTdPrices) {
       for (const pair of Object.keys(lastTdPrices)) {
         result[pair] = lastTdPrices[pair];
-        result.pairUpdatedAtMs[pair] = lastTdFetchMs;
+        markQuote(pair, 'TwelveData', lastTdFetchMs, 'DELAYED');
         result.pairFresh[pair] = Date.now() - lastTdFetchMs < 660000;
         if (result.pairFresh[pair]) { anyFreshSuccess = true; emitProgress(pair, 'TwelveData'); }
       }
@@ -164,28 +189,28 @@
       lastTdFetchMs = Date.now();
       try {
         const key = encodeURIComponent(String(tdApiKey).trim());
+        incrementTdQuota(3, 'price'); // percobaan request tetap memakai kredit
         const res = await fetchWithTimeout(
-          `https://api.twelvedata.com/price?symbol=XAU/USD,NDX,BTC/USD,EUR/USD&apikey=${key}`,
+          `https://api.twelvedata.com/price?symbol=XAU/USD,BTC/USD,EUR/USD&apikey=${key}`,
           4500
         );
         if (res.ok) {
           const d = await res.json();
           if (d && !d.code && d.status !== 'error') {
-            incrementTdQuota(4);
             const pxXau = pickValidPrice(d['XAU/USD']?.price, 500, 20000);
-            const pxUs = pickValidPrice(d['NDX']?.price, 5000, 100000);
             const pxBtc = pickValidPrice(d['BTC/USD']?.price, 1000, 1000000);
             const pxEur = pickValidPrice(d['EUR/USD']?.price, 0.5, 2.5);
 
-            if (pxXau) { markFresh('XAUUSD'); result.XAUUSD = Number(pxXau.toFixed(2)); emitProgress('XAUUSD','TwelveData'); anyFreshSuccess = true; }
-            if (pxUs)  { markFresh('US100'); result.US100 = Number(pxUs.toFixed(2));   anyFreshSuccess = true; }
-            if (pxBtc) { markFresh('BTCUSDT'); result.BTCUSDT = Number(pxBtc.toFixed(2)); emitProgress('BTCUSDT','TwelveData'); anyFreshSuccess = true; }
-            if (pxEur) { markFresh('EURUSD'); result.EURUSD = Number(pxEur.toFixed(5)); emitProgress('EURUSD','TwelveData');  anyFreshSuccess = true; }
+            // Endpoint /price TD tidak memberi timestamp quote: DELAYED
+            // (delay tidak diketahui), bukan LIVE.
+            if (pxXau) { markQuote('XAUUSD','TwelveData',Date.now(),'DELAYED'); result.XAUUSD = Number(pxXau.toFixed(2)); emitProgress('XAUUSD','TwelveData'); anyFreshSuccess = true; }
+            if (pxBtc) { markQuote('BTCUSDT','TwelveData',Date.now(),'DELAYED'); result.BTCUSDT = Number(pxBtc.toFixed(2)); emitProgress('BTCUSDT','TwelveData'); anyFreshSuccess = true; }
+            if (pxEur) { markQuote('EURUSD','TwelveData',Date.now(),'DELAYED'); result.EURUSD = Number(pxEur.toFixed(5)); emitProgress('EURUSD','TwelveData');  anyFreshSuccess = true; }
             if (anyFreshSuccess) {
               detectedSource = 'TwelveData';
               activeSources.push('TwelveData');
               lastTdPrices = {
-                XAUUSD: result.XAUUSD, US100: result.US100,
+                XAUUSD: result.XAUUSD,
                 BTCUSDT: result.BTCUSDT, EURUSD: result.EURUSD
               };
             }
@@ -198,16 +223,18 @@
     // 2. BTCUSDT (Binance -> CoinGecko)
     let btcUpdated = false;
     const btcRace = raceFirst([
-      async () => { const r = await fetchWithTimeout('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd', 4000);
-        return r.ok ? pickValidPrice((await r.json())?.bitcoin?.usd, 1000, 1000000) : null; }
-    ]).then((px) => { if (px && !btcUpdated) { markFresh('BTCUSDT'); result.BTCUSDT = Number(px.toFixed(2)); emitProgress('BTCUSDT','CoinGecko'); btcUpdated = true; anyFreshSuccess = true; activeSources.push('CoinGecko'); } }).catch(() => {});
+      async () => { const r = await fetchWithTimeout('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_last_updated_at=true', 4000);
+        if (!r.ok) return null; const j = await r.json();
+        const px = pickValidPrice(j?.bitcoin?.usd, 1000, 1000000);
+        return px ? { px, quoteTsMs: Number(j?.bitcoin?.last_updated_at || 0) * 1000 } : null; }
+    ]).then((hit) => { if (hit && !btcUpdated) { markQuote('BTCUSDT','CoinGecko',hit.quoteTsMs); result.BTCUSDT = Number(hit.px.toFixed(2)); emitProgress('BTCUSDT','CoinGecko'); btcUpdated = true; anyFreshSuccess = true; activeSources.push('CoinGecko'); } }).catch(() => {});
     try {
       const r = await fetchWithTimeout('https://api.binance.com/api/v3/ticker/price?symbol=BTCUSDT', 3500);
       if (r.ok) {
         const j = await r.json();
         const px = pickValidPrice(j?.price, 1000, 1000000);
         if (px) {
-          markFresh('BTCUSDT'); result.BTCUSDT = Number(px.toFixed(2)); emitProgress('BTCUSDT','Binance');
+          markQuote('BTCUSDT','Binance',Date.now(),'DELAYED'); result.BTCUSDT = Number(px.toFixed(2)); emitProgress('BTCUSDT','Binance');
           btcUpdated = true;
           anyFreshSuccess = true;
           if (!detectedSource) detectedSource = 'Binance';
@@ -221,12 +248,12 @@
     }
     if (false) {
       try {
-        const r = await fetchWithTimeout('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd', 4000);
+        const r = await fetchWithTimeout('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_last_updated_at=true', 4000);
         if (r.ok) {
           const j = await r.json();
           const px = pickValidPrice(j?.bitcoin?.usd, 1000, 1000000);
           if (px) {
-            markFresh('BTCUSDT'); result.BTCUSDT = Number(px.toFixed(2)); emitProgress('BTCUSDT','CoinGecko');
+            markQuote('BTCUSDT','CoinGecko',0,'DELAYED'); result.BTCUSDT = Number(px.toFixed(2)); emitProgress('BTCUSDT','CoinGecko');
             btcUpdated = true;
             anyFreshSuccess = true;
             if (!detectedSource) detectedSource = 'CoinGecko';
@@ -244,7 +271,10 @@
         fn: async () => {
           const r = await fetchWithTimeout('https://data-asg.goldprice.org/dbAsset/XAU', 3500);
           if (!r.ok) return null;
-          return pickValidPrice((await r.json())?.items?.[0]?.xauPrice, 500, 20000);
+          const j = await r.json();
+          const px = pickValidPrice(j?.items?.[0]?.xauPrice, 500, 20000);
+          const qts = Number(j?.ts || j?.items?.[0]?.ts || 0);
+          return px ? { px, quoteTsMs: qts > 1e12 ? qts : qts * 1000 } : null;
         }
       },
       {
@@ -252,7 +282,10 @@
         fn: async () => {
           const r = await fetchWithTimeout('https://api.gold-api.com/price/XAU', 3500);
           if (!r.ok) return null;
-          return pickValidPrice((await r.json())?.price, 500, 20000);
+          const j = await r.json();
+          const px = pickValidPrice(j?.price, 500, 20000);
+          const qts = Date.parse(j?.updatedAt || j?.timestamp || '');
+          return px ? { px, quoteTsMs: Number.isFinite(qts) ? qts : 0 } : null;
         }
       },
       {
@@ -261,16 +294,18 @@
           const u = encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/GC=F?interval=1m&range=1d');
           const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${u}`, 4500);
           if (!r.ok) return null;
-          return pickValidPrice((await r.json())?.chart?.result?.[0]?.meta?.regularMarketPrice, 500, 20000);
+          const meta = (await r.json())?.chart?.result?.[0]?.meta;
+          const px = pickValidPrice(meta?.regularMarketPrice, 500, 20000);
+          return px ? { px, quoteTsMs: Number(meta?.regularMarketTime || 0) * 1000 } : null;
         }
       }
     ];
     const goldHit = await raceFirst(goldSources.map((item) => async () => {
-      const px = await item.fn();
-      return px ? { px, label: item.label } : null;
+      const hit = await item.fn();
+      return hit && hit.px ? { px: hit.px, quoteTsMs: hit.quoteTsMs || 0, label: item.label } : null;
     }));
     if (goldHit) {
-      markFresh('XAUUSD'); result.XAUUSD = Number(goldHit.px.toFixed(2));
+      markQuote('XAUUSD', goldHit.label, goldHit.quoteTsMs, goldHit.quoteTsMs ? '' : 'DELAYED'); result.XAUUSD = Number(goldHit.px.toFixed(2));
       emitProgress('XAUUSD', goldHit.label);
       anyFreshSuccess = true;
       if (!detectedSource) detectedSource = goldHit.label;
@@ -282,19 +317,22 @@
     let eurUpdated = false;
     const eurRace = raceFirst([
       async () => { const r = await fetchWithTimeout('https://open.er-api.com/v6/latest/EUR', 3500);
-        return r.ok ? pickValidPrice((await r.json())?.rates?.USD, 0.5, 2.5) : null; }
-    ]).then((px) => { if (px && !eurUpdated) { markFresh('EURUSD'); result.EURUSD = Number(px.toFixed(5)); emitProgress('EURUSD','OpenER'); eurUpdated = true; anyFreshSuccess = true; activeSources.push('OpenER'); } }).catch(() => {});
+        if (!r.ok) return null; const j = await r.json();
+        const px = pickValidPrice(j?.rates?.USD, 0.5, 2.5);
+        return px ? { px, quoteTsMs: Number(j?.time_last_update_unix || 0) * 1000 } : null; }
+    ]).then((hit) => { if (hit && !eurUpdated) { markQuote('EURUSD','OpenER (referensi)',hit.quoteTsMs,'REFERENCE'); result.EURUSD = Number(hit.px.toFixed(5)); emitProgress('EURUSD','OpenER (referensi)'); eurUpdated = true; activeSources.push('OpenER referensi'); } }).catch(() => {});
     try {
       const r = await fetchWithTimeout('https://api.frankfurter.app/latest?from=EUR&to=USD', 3500);
       if (r.ok) {
         const j = await r.json();
         const px = pickValidPrice(j?.rates?.USD, 0.5, 2.5);
         if (px) {
-          markFresh('EURUSD'); result.EURUSD = Number(px.toFixed(5)); emitProgress('EURUSD','Frankfurter');
+          const qts = Date.parse((j?.date || '') + 'T00:00:00Z');
+          markQuote('EURUSD','Frankfurter (referensi)',Number.isFinite(qts) ? qts : 0,'REFERENCE');
+          result.EURUSD = Number(px.toFixed(5)); emitProgress('EURUSD','Frankfurter (referensi)');
           eurUpdated = true;
-          anyFreshSuccess = true;
-          if (!detectedSource) detectedSource = 'Frankfurter';
-          activeSources.push('Frankfurter');
+          if (!detectedSource) detectedSource = 'Frankfurter referensi';
+          activeSources.push('Frankfurter referensi');
         }
       }
     } catch (_) {}
@@ -309,7 +347,7 @@
           const j = await r.json();
           const px = pickValidPrice(j?.rates?.USD, 0.5, 2.5);
           if (px) {
-            markFresh('EURUSD'); result.EURUSD = Number(px.toFixed(5)); emitProgress('EURUSD','OpenER');
+            markQuote('EURUSD','OpenER (referensi)',0,'REFERENCE'); result.EURUSD = Number(px.toFixed(5)); emitProgress('EURUSD','OpenER (referensi)');
             eurUpdated = true;
             anyFreshSuccess = true;
             if (!detectedSource) detectedSource = 'OpenER';
@@ -328,7 +366,9 @@
           const u = encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/NQ=F?interval=1m&range=1d');
           const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${u}`, 4500);
           if (!r.ok) return null;
-          return pickValidPrice((await r.json())?.chart?.result?.[0]?.meta?.regularMarketPrice, 5000, 100000);
+          const meta = (await r.json())?.chart?.result?.[0]?.meta;
+          const px = pickValidPrice(meta?.regularMarketPrice, 5000, 100000);
+          return px ? { px, quoteTsMs: Number(meta?.regularMarketTime || 0) * 1000 } : null;
         }
       },
       {
@@ -337,7 +377,9 @@
           const u = encodeURIComponent('https://query1.finance.yahoo.com/v8/finance/chart/%5ENDX?interval=1m&range=1d');
           const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${u}`, 4500);
           if (!r.ok) return null;
-          return pickValidPrice((await r.json())?.chart?.result?.[0]?.meta?.regularMarketPrice, 5000, 100000);
+          const meta = (await r.json())?.chart?.result?.[0]?.meta;
+          const px = pickValidPrice(meta?.regularMarketPrice, 5000, 100000);
+          return px ? { px, quoteTsMs: Number(meta?.regularMarketTime || 0) * 1000 } : null;
         }
       },
       {
@@ -347,16 +389,20 @@
           const r = await fetchWithTimeout(`https://api.allorigins.win/raw?url=${u}`, 4500);
           if (!r.ok) return null;
           const lines = (await r.text()).trim().split('\n');
-          return lines.length > 1 ? pickValidPrice(lines[1].split(',')[6], 5000, 100000) : null;
+          if (lines.length <= 1) return null;
+          const cols = lines[1].split(',');
+          const px = pickValidPrice(cols[6], 5000, 100000);
+          const qts = Date.parse((cols[1] || '') + 'T' + (cols[2] || '') + 'Z');
+          return px ? { px, quoteTsMs: Number.isFinite(qts) ? qts : 0 } : null;
         }
       }
     ];
     const ndxHit = await raceFirst(ndxSources.map((item) => async () => {
-      const px = await item.fn();
-      return px ? { px, label: item.label } : null;
+      const hit = await item.fn();
+      return hit && hit.px ? { px: hit.px, quoteTsMs: hit.quoteTsMs || 0, label: item.label } : null;
     }));
     if (ndxHit) {
-      markFresh('US100'); result.US100 = Number(ndxHit.px.toFixed(2));
+      markQuote('US100', ndxHit.label, ndxHit.quoteTsMs, ndxHit.quoteTsMs ? '' : 'DELAYED'); result.US100 = Number(ndxHit.px.toFixed(2));
       emitProgress('US100', ndxHit.label);
       anyFreshSuccess = true;
       if (!detectedSource) detectedSource = ndxHit.label;
@@ -365,16 +411,17 @@
       })(),
     ]);
 
-    if (anyFreshSuccess) {
+    const anyQuoteSuccess = Object.values(result.pairQuoteKind).some((k) => k && k !== 'NONE');
+    if (anyQuoteSuccess) {
       result.fetchedAtMs = Date.now();
-      result.liveUpdated = true;
+      result.liveUpdated = anyFreshSuccess;
       // Segar menyeluruh hanya bila SEMUA pair baru terupdate; status per
       // pair ada di pairFresh/pairUpdatedAtMs.
       result.isFresh = Object.values(result.pairFresh).every(Boolean);
       const uniqueSources = Array.from(new Set(activeSources));
       result.source = uniqueSources.length > 0
-        ? `${uniqueSources.slice(0, 2).join(' + ')} Live`
-        : `${detectedSource || 'Live'} Live`;
+        ? uniqueSources.slice(0, 2).join(' + ')
+        : (detectedSource || 'Sumber harga');
       saveCache(result);
     } else {
       result.liveUpdated = false;
@@ -394,6 +441,7 @@
     BASELINE_PRICES,
     fetchAccuratePrices,
     loadCache,
+    incrementTdQuota,
     getPairDecimals,
     formatPairPrice
   };
