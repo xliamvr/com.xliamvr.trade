@@ -42,9 +42,9 @@
   }
 
   var PALETTES = {
-    olympus: { stone: 0xf3e5c3, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0xd4a017, accent: 0xffc93f, accent2: 0x8b5cf6, glow: 0xffd75e, up: 0xffb020, down: 0x9b6dd6, cloth: 0xb91c1c, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff },
-    asgard: { stone: 0x4a3577, stoneDark: 0x2c1c4e, rock: 0x241640, roof: 0x7c3aed, accent: 0xc084fc, accent2: 0xf59e0b, glow: 0xa855f7, up: 0xf59e0b, down: 0xa855f7, cloth: 0x6d28d9, skin: 0xd9a37e, fog: 0x1b0f38, hemiSky: 0xc4b5fd, hemiGround: 0x1e1038, sun: 0xe9d5ff, cloud: 0x8b7bb8 },
-    tartarus: { stone: 0x2a2a2a, stoneDark: 0x111111, rock: 0x0a0a0a, roof: 0x1c1c1c, accent: 0xffffff, accent2: 0xd4d4d4, glow: 0xffffff, up: 0xffffff, down: 0x737373, cloth: 0x262626, skin: 0xbdbdbd, fog: 0x000000, hemiSky: 0xffffff, hemiGround: 0x000000, sun: 0xffffff, cloud: 0x555555 }
+    olympus: { stone: 0xf3e5c3, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0xd4a017, accent: 0xffc93f, accent2: 0x8b5cf6, glow: 0xffd75e, up: 0xffb020, down: 0x9b6dd6, cloth: 0xb91c1c, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff, creature: 0x0f766e, creatureGlow: 0xffd75e, asteroid: 0x8a6a42 },
+    asgard: { stone: 0x4a3577, stoneDark: 0x2c1c4e, rock: 0x241640, roof: 0x7c3aed, accent: 0xc084fc, accent2: 0xf59e0b, glow: 0xa855f7, up: 0xf59e0b, down: 0xa855f7, cloth: 0x6d28d9, skin: 0xd9a37e, fog: 0x1b0f38, hemiSky: 0xc4b5fd, hemiGround: 0x1e1038, sun: 0xe9d5ff, cloud: 0x8b7bb8, creature: 0x5b21b6, creatureGlow: 0xc084fc, asteroid: 0x3b2566 },
+    tartarus: { stone: 0x2a2a2a, stoneDark: 0x111111, rock: 0x0a0a0a, roof: 0x1c1c1c, accent: 0xffffff, accent2: 0xd4d4d4, glow: 0xffffff, up: 0xffffff, down: 0x737373, cloth: 0x262626, skin: 0xbdbdbd, fog: 0x000000, hemiSky: 0xffffff, hemiGround: 0x000000, sun: 0xffffff, cloud: 0x555555, creature: 0x050505, creatureGlow: 0xffffff, asteroid: 0x1a1a1a }
   };
 
   loadThree().then(init).catch(fallback);
@@ -90,6 +90,9 @@
     var cloth = mat('cloth', { roughness: 0.9, metalness: 0 });
     var skin = mat('skin', { roughness: 0.65, metalness: 0 });
     var darkMetal = mat('stoneDark', { roughness: 0.4, metalness: 0.7 });
+    var creatureMat = mat('creature', { roughness: 0.55, metalness: 0.25, emissiveIntensity: 0.35 });
+    var creatureGlow = mat('creatureGlow', { roughness: 0.25, metalness: 0.1, emissiveIntensity: 1.8 });
+    var asteroidMat = mat('asteroid', { roughness: 0.95, metalness: 0.05 });
 
     var world = new THREE.Group(); world.scale.setScalar(0.92); scene.add(world);
     var stage = new THREE.Group(); world.add(stage);
@@ -235,6 +238,124 @@
       cloud.userData = { a: cli / 4 * Math.PI * 2 + 0.6, r: 4.1, y: -1.5 + (cli % 2) * 0.55, s: 0.05 + cli * 0.012 };
       stage.add(cloud); clouds.push(cloud);
     }
+
+
+    /* ---------- Makhluk terbang + asteroid di latar universe ----------
+       Prosedural stilasi bercahaya (bukan fotorealistik): Jormungandr
+       berenang melingkar di belakang, gagak Asgard melintas berkala,
+       siluet raksasa Nordik jauh, asteroid berbagai kedalaman.
+       Semua di belakang model utama, tidak menutupi subjek. */
+    var bgCreatures = { serpent: [], serpentHead: null, ravens: [], giant: null, giantLimbs: [], asteroids: [], crossRocks: [] };
+    var bgGroup = new THREE.Group(); scene.add(bgGroup);
+    (function buildBackground() {
+      var hemat = tier() === 'hemat' || tier() === 'off';
+      /* Jormungandr: tubuh segmen gelombang + kepala + sirip */
+      var segCount = hemat ? 16 : 26;
+      for (var si = 0; si < segCount; si++) {
+        var taper = 1 - Math.abs(si / (segCount - 1) - 0.18) * 0.75;
+        var seg = new THREE.Mesh(new THREE.SphereGeometry(0.34 * taper, 12, 9), creatureMat);
+        seg.scale.set(1.35, 0.82, 0.9);
+        bgGroup.add(seg); bgCreatures.serpent.push(seg);
+        if (si % 3 === 1 && si > 2 && si < segCount - 3) {
+          var fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), creatureGlow);
+          fin.userData.seg = si; bgGroup.add(fin); bgCreatures.serpent.push(fin);
+        }
+      }
+      var head = new THREE.Group();
+      var skull = new THREE.Mesh(new THREE.SphereGeometry(0.46, 14, 10), creatureMat);
+      skull.scale.set(1.45, 0.8, 0.9); head.add(skull);
+      var snout = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.85, 8), creatureMat);
+      snout.rotation.z = -Math.PI / 2; snout.position.x = 0.75; head.add(snout);
+      [-0.2, 0.2].forEach(function (z) {
+        var eyeB = new THREE.Mesh(new THREE.SphereGeometry(0.075, 8, 6), creatureGlow);
+        eyeB.position.set(0.32, 0.16, z); head.add(eyeB);
+        var horn = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.55, 5), creatureGlow);
+        horn.position.set(-0.28, 0.34, z); horn.rotation.z = 0.7; head.add(horn);
+      });
+      var headGlow = glowSprite(2.2, 0.35); head.add(headGlow);
+      bgGroup.add(head); bgCreatures.serpentHead = head;
+
+      /* Gagak/rajawali Asgard: badan + sayap mengepak, melintas berkala */
+      function buildRaven(scale, phase) {
+        var r = new THREE.Group();
+        var body = new THREE.Mesh(new THREE.SphereGeometry(0.34, 12, 9), creatureMat);
+        body.scale.set(1.7, 0.75, 0.8); r.add(body);
+        var hd = new THREE.Mesh(new THREE.SphereGeometry(0.22, 10, 8), creatureMat);
+        hd.position.set(0.58, 0.14, 0); r.add(hd);
+        var beak = new THREE.Mesh(new THREE.ConeGeometry(0.11, 0.45, 6), creatureGlow);
+        beak.rotation.z = -Math.PI / 2; beak.position.set(0.95, 0.1, 0); r.add(beak);
+        [-0.09, 0.09].forEach(function (z) {
+          var e = new THREE.Mesh(new THREE.SphereGeometry(0.04, 6, 5), creatureGlow);
+          e.position.set(0.68, 0.22, z); r.add(e);
+        });
+        var tail = new THREE.Mesh(new THREE.ConeGeometry(0.3, 0.9, 4), creatureMat);
+        tail.rotation.z = Math.PI / 2; tail.scale.z = 0.25; tail.position.x = -0.85; r.add(tail);
+        var wings = [];
+        [-1, 1].forEach(function (side) {
+          var pivot = new THREE.Group(); pivot.position.set(0, 0.16, side * 0.16); r.add(pivot);
+          var wing = new THREE.Mesh(new THREE.ConeGeometry(0.42, 1.9, 4), creatureMat);
+          wing.scale.set(1, 1, 0.14);
+          wing.position.z = side * 0.95; wing.rotation.x = side * Math.PI / 2;
+          pivot.add(wing);
+          var tip = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), creatureGlow);
+          tip.position.z = side * 1.85; pivot.add(tip);
+          wings.push({ pivot: pivot, side: side });
+        });
+        var rg = glowSprite(2.4, 0.28); r.add(rg);
+        r.scale.setScalar(scale);
+        r.userData = { wings: wings, phase: phase };
+        bgGroup.add(r); bgCreatures.ravens.push(r);
+        return r;
+      }
+      buildRaven(0.95, 0);
+      if (!hemat) buildRaven(0.62, 9);
+
+      /* Raksasa Nordik jauh: siluet besar berjalan perlahan */
+      var giant = new THREE.Group();
+      function gpart(geo, x, y, z) {
+        var o = new THREE.Mesh(geo, creatureMat); o.position.set(x, y, z); giant.add(o); return o;
+      }
+      var torso = gpart(new THREE.CylinderGeometry(0.85, 1.15, 2.6, 8), 0, 2.6, 0);
+      gpart(new THREE.SphereGeometry(0.62, 12, 9), 0, 4.45, 0);
+      [-0.22, 0.22].forEach(function (x) {
+        var ge = new THREE.Mesh(new THREE.SphereGeometry(0.07, 6, 5), creatureGlow);
+        ge.position.set(x, 4.55, 0.55); giant.add(ge);
+      });
+      var beard = gpart(new THREE.ConeGeometry(0.55, 1.5, 7), 0, 3.55, 0.28); beard.rotation.x = Math.PI;
+      [-1, 1].forEach(function (side) {
+        var armPivot = new THREE.Group(); armPivot.position.set(side * 1.05, 3.65, 0); giant.add(armPivot);
+        var arm = new THREE.Mesh(new THREE.CylinderGeometry(0.3, 0.24, 2.5, 7), creatureMat);
+        arm.position.y = -1.25; armPivot.add(arm);
+        var legPivot = new THREE.Group(); legPivot.position.set(side * 0.5, 1.35, 0); giant.add(legPivot);
+        var leg = new THREE.Mesh(new THREE.CylinderGeometry(0.38, 0.3, 1.9, 7), creatureMat);
+        leg.position.y = -0.95; legPivot.add(leg);
+        bgCreatures.giantLimbs.push({ arm: armPivot, leg: legPivot, side: side });
+      });
+      var club = gpart(new THREE.CylinderGeometry(0.16, 0.3, 2.2, 7), 1.7, 2.2, 0.2); club.rotation.z = 0.5;
+      giant.scale.setScalar(1.55);
+      giant.position.set(8.6, -2.6, -12.5);
+      bgGroup.add(giant); bgCreatures.giant = giant;
+
+      /* Asteroid: mengorbit berbagai kedalaman + sebagian melintas */
+      var rockCount = hemat ? 7 : 14;
+      for (var ai = 0; ai < rockCount; ai++) {
+        var rock = new THREE.Mesh(new THREE.DodecahedronGeometry(0.16 + (ai % 4) * 0.11, 0), asteroidMat);
+        rock.scale.set(1, 0.72 + (ai % 3) * 0.22, 0.85);
+        rock.userData = {
+          a: ai / rockCount * Math.PI * 2 + ai * 0.37,
+          r: 5.2 + (ai % 5) * 0.95,
+          y: -1.6 + (ai % 6) * 1.15,
+          speed: 0.018 + (ai % 4) * 0.008,
+          spin: 0.25 + (ai % 5) * 0.14, ph: ai * 1.31
+        };
+        bgGroup.add(rock); bgCreatures.asteroids.push(rock);
+      }
+      for (var ci2 = 0; ci2 < (hemat ? 1 : 3); ci2++) {
+        var cr = new THREE.Mesh(new THREE.IcosahedronGeometry(0.2 + ci2 * 0.08, 0), asteroidMat);
+        cr.userData = { phase: ci2 * 7.3, y: 3.6 - ci2 * 1.5, z: -5.5 - ci2 * 1.4, speed: 0.55 + ci2 * 0.16 };
+        bgGroup.add(cr); bgCreatures.crossRocks.push(cr);
+      }
+    })();
 
     /* Mata OLF melayang di atas subjek */
     var eye = new THREE.Group(); eye.position.set(0, 4.35, 0); stage.add(eye); anim.eye = eye;
@@ -591,6 +712,60 @@
         nb.position.y += Math.cos(t * 0.055 + i * 1.7) * 0.0012;
         nb.material.opacity = nb.userData.baseO * (0.82 + 0.28 * Math.sin(t * 0.4 + i * 2.1));
       });
+
+      /* makhluk latar: ular berenang melingkar, gagak melintas, raksasa, asteroid */
+      (function poseCreatures() {
+        var segs = bgCreatures.serpent;
+        for (var i = 0; i < segs.length; i++) {
+          var idx = segs[i].userData.seg !== undefined ? segs[i].userData.seg : i;
+          var a = t * 0.09 + idx * 0.115;
+          var x = Math.cos(a) * 8.1;
+          var z = -5.2 + Math.sin(a) * 2.4;
+          var y = 3.1 + Math.sin(a * 3 - t * 1.7) * 0.38 + Math.sin(a) * 0.5;
+          if (segs[i].userData.seg !== undefined) y += 0.42;
+          segs[i].position.set(x, y, z);
+          segs[i].rotation.z = Math.cos(a * 3 - t * 1.7) * 0.35;
+          segs[i].rotation.y = -a;
+        }
+        if (bgCreatures.serpentHead) {
+          var ha = t * 0.09 - 0.14;
+          bgCreatures.serpentHead.position.set(Math.cos(ha) * 8.1,
+            3.1 + Math.sin(ha * 3 - t * 1.7) * 0.38 + Math.sin(ha) * 0.5,
+            -5.2 + Math.sin(ha) * 2.4);
+          bgCreatures.serpentHead.rotation.y = -ha + (Math.sin(ha) > 0 ? Math.PI : 0);
+          bgCreatures.serpentHead.rotation.z = Math.cos(ha * 3 - t * 1.7) * 0.3;
+        }
+        bgCreatures.ravens.forEach(function (r) {
+          var cycle = 19, local = (t + r.userData.phase) % cycle, dur = 7.5;
+          if (local > dur) { r.visible = false; return; }
+          r.visible = true;
+          var k = local / dur;
+          r.position.set(-11.5 + k * 23, 4.9 - k * 1.1 + Math.sin(t * 1.4 + r.userData.phase) * 0.35, -6.8);
+          r.rotation.z = Math.sin(t * 1.4 + r.userData.phase) * 0.08;
+          var flap = Math.sin(t * 9 + r.userData.phase) * 0.62;
+          r.userData.wings.forEach(function (w) { w.pivot.rotation.x = w.side * flap; });
+        });
+        if (bgCreatures.giant) {
+          bgCreatures.giant.position.x = 8.6 + Math.sin(t * 0.045) * 1.6;
+          bgCreatures.giant.position.y = -2.6 + Math.abs(Math.sin(t * 0.55)) * 0.14;
+          bgCreatures.giant.rotation.y = -0.35 + Math.sin(t * 0.045) * 0.22;
+          bgCreatures.giantLimbs.forEach(function (l) {
+            var swing = Math.sin(t * 0.55) * 0.32 * l.side;
+            l.arm.rotation.x = swing; l.leg.rotation.x = -swing;
+          });
+        }
+        bgCreatures.asteroids.forEach(function (rock) {
+          var u = rock.userData, a = u.a + t * u.speed;
+          rock.position.set(Math.cos(a) * u.r, u.y + Math.sin(t * 0.5 + u.ph) * 0.22, -3.2 + Math.sin(a) * 3.4);
+          rock.rotation.x = t * u.spin + u.ph;
+          rock.rotation.y = t * u.spin * 0.8;
+        });
+        bgCreatures.crossRocks.forEach(function (rock) {
+          var u = rock.userData, local = (t * u.speed + u.phase) % 26;
+          rock.position.set(12 - local * 0.95, u.y - local * 0.06, u.z);
+          rock.rotation.x = t * 0.9 + u.phase; rock.rotation.y = t * 0.7;
+        });
+      })();
       anim.flags.forEach(function (f) {
         f.rotation.y = Math.sin(t * 5.2 + f.userData.ph) * 0.38;
         f.scale.x = 1 + Math.sin(t * 6.4 + f.userData.ph) * 0.1;
@@ -671,7 +846,7 @@
         getPitch: function () { return pitch; },
         getCamDist: function () { return camDistTarget; },
         getMode: function () { return mode; },
-        stars: starLayers.length, nebulas: nebulas.length
+        stars: starLayers.length, nebulas: nebulas.length, serpentSegs: bgCreatures.serpent.length, ravens: bgCreatures.ravens.length, giant: !!bgCreatures.giant, asteroids: bgCreatures.asteroids.length + bgCreatures.crossRocks.length
       }
     };
   }
