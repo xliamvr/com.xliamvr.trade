@@ -7,10 +7,29 @@
   'use strict';
 
   const TARGET_SELECT_IDS = [
-    'active-account-select',
-    'signal-method-select',
-    'chart-pair-select'
+    'active-account-select', 'signal-method-select', 'chart-pair-select',
+    'news-stage-lock-select', 'sel-sltp-mode', 'poscalc-pair',
+    'backtest-pair', 'backtest-tf', 'backtest-limit',
+    'sel-ui-theme', 'sel-motion-tier'
   ];
+  const SELECT_TITLES = {
+    'active-account-select': 'PILIH AKUN PROP FIRM AKTIF',
+    'signal-method-select': 'PILIH METODE ANALISIS ICT / SMC',
+    'chart-pair-select': 'PILIH PAIR LIVE CHART',
+    'news-stage-lock-select': 'MODE TAHAP NEWS',
+    'sel-sltp-mode': 'MODE KALKULASI SL / TP',
+    'poscalc-pair': 'PAIR KALKULATOR LOT',
+    'backtest-pair': 'PAIR BACKTEST',
+    'backtest-tf': 'TIMEFRAME BACKTEST',
+    'backtest-limit': 'RIWAYAT BACKTEST',
+    'sel-ui-theme': 'TEMA VISUAL',
+    'sel-motion-tier': 'KUALITAS ANIMASI'
+  };
+  function esc(v) {
+    return String(v == null ? '' : v).replace(/[&<>"']/g, (c) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+    }[c]));
+  }
 
   function ensurePickerStyles() {
     if (document.getElementById('custom-picker-styles')) return;
@@ -43,7 +62,7 @@
     modal.id = 'custom-option-sheet';
     modal.className = 'hidden fixed inset-0 z-50 bg-black/70 backdrop-blur-xs flex items-end justify-center p-3';
     modal.innerHTML = `
-      <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-2.5 border border-slate-300/70 dark:border-slate-700 picker-sheet-anim">
+      <div class="olf-sheet glass-card w-full max-w-md p-4 space-y-2.5 picker-sheet-anim">
         <div class="flex items-center justify-between pb-1 border-b border-slate-200 dark:border-slate-800">
           <span id="custom-sheet-title" class="text-xs font-extrabold uppercase tracking-wider text-sky-600 dark:text-sky-400">PILIH OPSI</span>
           <button type="button" id="custom-sheet-close" class="w-7 h-7 rounded-full bg-slate-200 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-bold">✕</button>
@@ -76,14 +95,10 @@
       .map((opt) => {
         const isSelected = opt.value === selectEl.value;
         return `
-          <button type="button" data-opt-val="${opt.value}"
-            class="w-full text-left px-3.5 py-2.5 rounded-xl border text-xs font-bold flex items-center justify-between gap-2 transition active:scale-98 ${
-              isSelected
-                ? 'bg-blue-600 border-blue-400 text-white'
-                : 'bg-white/80 dark:bg-slate-900/85 border-slate-200 dark:border-slate-800 text-slate-800 dark:text-slate-200'
-            }">
-            <span class="leading-snug">${opt.textContent}</span>
-            ${isSelected ? '<span class="text-xs font-extrabold shrink-0">✓</span>' : ''}
+          <button type="button" data-opt-val="${esc(opt.value)}" aria-pressed="${isSelected}"
+            class="olf-opt ${isSelected ? 'olf-selected' : ''} w-full min-h-[44px] text-left px-3.5 py-2.5 text-xs font-bold flex items-center justify-between gap-2">
+            <span class="leading-snug">${esc(opt.textContent)}</span>
+            ${isSelected ? '<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" class="shrink-0"><path d="M4 12.5l5 5L20 6.5"/></svg>' : ''}
           </button>
         `;
       })
@@ -122,10 +137,11 @@
     const triggerBtn = document.createElement('button');
     triggerBtn.type = 'button';
     triggerBtn.id = `trigger-${selectId}`;
-    triggerBtn.className = selectEl.className.replace('hidden', '') + ' flex items-center justify-between gap-2 text-left cursor-pointer active:scale-98 transition';
+    triggerBtn.className = selectEl.className.replace('hidden', '') + ' olf-select-trigger flex items-center justify-between gap-2 text-left cursor-pointer';
+    triggerBtn.setAttribute('aria-haspopup', 'listbox');
     triggerBtn.innerHTML = `
-      <span class="picker-label-text truncate">${selectEl.options[selectEl.selectedIndex]?.textContent || 'Pilih...'}</span>
-      <span class="text-[10px] opacity-80 shrink-0">▼</span>
+      <span class="picker-label-text truncate">${esc(selectEl.options[selectEl.selectedIndex]?.textContent || 'Pilih...')}</span>
+      <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" class="shrink-0 opacity-80"><path d="M6 9l6 6 6-6"/></svg>
     `;
 
     triggerBtn.addEventListener('click', () => openSheetForSelect(selectEl, titleText));
@@ -137,9 +153,9 @@
   }
 
   function initCustomPickers() {
-    enhanceSelect('active-account-select', 'PILIH AKUN PROP FIRM AKTIF');
-    enhanceSelect('signal-method-select', 'PILIH METODE ANALISIS ICT / SMC');
-    enhanceSelect('chart-pair-select', 'PILIH PAIR LIVE CHART');
+    TARGET_SELECT_IDS.forEach((id) => enhanceSelect(id, SELECT_TITLES[id] || 'PILIH OPSI'));
+    // select dinamis yang muncul belakangan tetap ter-enhance
+    document.querySelectorAll('select[id]').forEach((el) => enhanceSelect(el.id, SELECT_TITLES[el.id] || 'PILIH OPSI'));
 
     setInterval(() => {
       TARGET_SELECT_IDS.forEach((id) => {
