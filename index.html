@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v5.4.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=5.4.0" />
+  <title>LiamvTrade v5.5.0 — Terminal Sinyal ICT/SMC xliamvr</title>
+  <link rel="manifest" href="./manifest.json?v=5.5.0" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
   <link rel="shortcut icon" href="./favicon.ico" />
@@ -32,8 +32,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5.4.0" />
-  <link rel="stylesheet" href="./css/redesign.css?v=5.4.0" />
+  <link rel="stylesheet" href="./style.css?v=5.5.0" />
+  <link rel="stylesheet" href="./css/redesign.css?v=5.5.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -472,18 +472,65 @@
       #header-ticker-text { font-size: 10px; }
     }
     #liam-chart-toolbar::-webkit-scrollbar { display: none; }
-    #fs-toolbar-toggle { display: none; }
-    #liam-chart-stage:fullscreen { background: #131722; }
-    #liam-chart-stage:fullscreen #tv-chart-wrapper { height: 100%; border: 0; border-radius: 0; }
+    #fs-toolbar-toggle, #fs-chart-bar { display: none; }
+    /* Layar penuh ala TradingView: bar pair/TF + Keluar di atas,
+       toolbar alat vertikal di sisi kiri (mudah dijangkau jempol),
+       chart memenuhi layar. Gestur canvas tidak tertutup toolbar atas. */
+    #liam-chart-stage:fullscreen { background: #131722; width: 100dvw; height: 100dvh; overflow: hidden; }
+    #liam-chart-stage:fullscreen #tv-chart-wrapper {
+      position: absolute; inset: 0; height: 100dvh; border: 0; border-radius: 0;
+    }
+    #liam-chart-stage:fullscreen #liam-chart { height: 100dvh !important; width: 100%; touch-action: none; }
+    #liam-chart-stage:fullscreen #fs-chart-bar {
+      display: flex; position: absolute; top: 0; left: 0; right: 0; z-index: 40;
+      align-items: center; gap: 8px; min-height: 48px;
+      padding: calc(6px + env(safe-area-inset-top, 0px)) 10px 6px;
+      background: rgba(10,12,18,.82); backdrop-filter: blur(8px);
+      border-bottom: 1px solid rgba(148,163,184,.25);
+    }
+    #fs-chart-pair-tf { color: #fff; font-size: 13px; font-weight: 800; white-space: nowrap; }
+    #fs-chart-bar .fs-tf-group { display: flex; gap: 4px; }
+    #fs-chart-bar .fs-tf-group button {
+      min-width: 40px; min-height: 36px; padding: 0 8px; border-radius: 9px;
+      background: rgba(30,41,59,.9); color: #e2e8f0; font-size: 11px; font-weight: 800;
+    }
+    #fs-chart-bar .fs-tf-group button.fs-tf-active { background: #0284c7; color: #fff; }
+    #fs-exit-btn {
+      margin-left: auto; min-height: 38px; padding: 0 14px; border-radius: 10px;
+      background: #be123c; color: #fff; font-size: 12px; font-weight: 800; white-space: nowrap;
+    }
     #liam-chart-stage:fullscreen #liam-chart-toolbar {
-      position: absolute; top: 0; left: 0; right: 44px; z-index: 30;
-      padding: 8px; background: rgba(10,12,18,.72); backdrop-filter: blur(6px);
-      border-bottom-right-radius: 12px;
+      position: absolute; top: calc(56px + env(safe-area-inset-top, 0px));
+      left: 8px; bottom: calc(12px + env(safe-area-inset-bottom, 0px)); z-index: 35;
+      width: 80px; padding: 8px 6px; display: flex; flex-direction: column;
+      flex-wrap: nowrap; gap: 6px; overflow-y: auto; overflow-x: hidden;
+      touch-action: pan-y; overscroll-behavior: contain;
+      background: rgba(10,12,18,.78); backdrop-filter: blur(8px);
+      border: 1px solid rgba(148,163,184,.25); border-radius: 16px;
+    }
+    #liam-chart-stage:fullscreen #liam-chart-toolbar > button {
+      width: 100%; min-height: 44px; flex: none; white-space: normal;
+      text-align: center; line-height: 1.15; padding: 6px 2px;
     }
     #liam-chart-stage:fullscreen #liam-chart-toolbar.fs-hidden { display: none; }
     #liam-chart-stage:fullscreen #fs-toolbar-toggle {
-      display: flex; position: absolute; top: 8px; right: 8px; z-index: 31;
-      width: 40px; height: 34px;
+      display: flex; position: absolute; z-index: 41;
+      top: calc(56px + env(safe-area-inset-top, 0px)); left: 96px;
+      min-width: 52px; height: 38px; padding: 0 10px;
+      align-items: center; justify-content: center;
+    }
+    #liam-chart-stage:fullscreen #liam-chart-zoom-controls {
+      left: auto; right: 12px; transform: none;
+      bottom: calc(20px + env(safe-area-inset-bottom, 0px)); z-index: 35;
+    }
+    #liam-chart-stage:fullscreen #liam-chart-replay-bar:not(.hidden) {
+      position: absolute; left: 96px; right: 12px; z-index: 36;
+      bottom: calc(68px + env(safe-area-inset-bottom, 0px)); display: flex;
+    }
+    #liam-chart-stage:fullscreen #liam-multi-chart:not(.hidden),
+    #liam-chart-stage:fullscreen #tradingview-embed-panel:not(.hidden) {
+      position: absolute; z-index: 30; overflow-y: auto;
+      top: calc(48px + env(safe-area-inset-top, 0px)); left: 96px; right: 0; bottom: 0;
     }
   </style>
 </head>
@@ -504,7 +551,7 @@
     </div>
     <div class="mt-3 text-center space-y-1.5">
       <div class="intro-name text-lg font-extrabold uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.4.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.5.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
   <script>
@@ -533,7 +580,7 @@
   </div>
 
   <!-- TOAST NOTIFICATION (MAKSIMAL 2 BERTUMPUK) -->
-  <div id="toast-container" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
+  <div id="toast-container" aria-live="polite" class="fixed top-20 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md pointer-events-none flex flex-col gap-2"></div>
 
   <!-- BANNER PERMANEN ENGINE ERROR (TERPISAH TOTAL DARI NO_SETUP) -->
   <div id="engine-error-banner" class="hidden sticky top-0 z-50 bg-rose-950 border-b-2 border-rose-500 px-3.5 py-2.5 text-white shadow-xl">
@@ -579,9 +626,9 @@
           class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-emerald-300 text-xs font-bold flex items-center justify-center tap-spring">
           <svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l2.5-6 4 12L17 12h3"/></svg>
         </button>
-        <button type="button" onclick="openGuideModal()" aria-label="Panduan"
-          class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-slate-300 text-xs font-bold flex items-center justify-center tap-spring">
-          ?
+        <button type="button" onclick="openGuideModal()" aria-label="Panduan" title="Panduan"
+          class="h-9 px-2.5 rounded-full bg-slate-900 border border-slate-700/80 text-slate-300 text-[10px] font-extrabold flex items-center justify-center tap-spring whitespace-nowrap">
+          Panduan
         </button>
         <button type="button" onclick="toggleThemeMode()" id="btn-theme-toggle" aria-label="Ganti Tema"
           class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-amber-300 text-xs flex items-center justify-center tap-spring">
@@ -596,6 +643,8 @@
       <span id="header-feed-source" class="truncate">Sumber: Memverifikasi feed...</span>
       <span id="header-feed-timestamp" class="shrink-0 ml-2">Sync: --:--:-- WIB</span>
     </button>
+
+    <div id="background-snapshot-strip" class="w-full max-w-lg mx-auto mt-1 text-[10px] font-mono tabular-nums text-slate-400 px-0.5 truncate">Data latar belakang: menunggu snapshot worker…</div>
 
     <div id="global-broadcast-bar" class="hidden max-w-lg mx-auto mt-2 px-3 py-1.5 rounded-xl bg-amber-500/15 border border-amber-400/40 text-amber-200 text-[11px] flex items-center justify-between gap-2">
       <span id="global-broadcast-text" class="truncate"></span>
@@ -965,7 +1014,7 @@
           Memuat agenda berita makroekonomi...
         </div>
 
-        <div id="best-news-opportunity-card" class="rounded-2xl bg-gradient-to-br from-amber-500/15 via-slate-900 to-cyan-500/15 border border-amber-400/40 p-3.5 space-y-2">
+        <div id="best-news-opportunity-card" class="glass-card motion-card rounded-2xl p-3.5 space-y-2">
           <div class="flex items-center justify-between gap-2">
             <span class="text-[10px] font-extrabold tracking-wider uppercase text-amber-300">SCAN PELUANG NEWS TERBAIK</span>
             <span id="best-news-badge" class="px-2 py-0.5 rounded-full bg-amber-400/20 text-[10px] font-extrabold text-amber-200">TERDETEKSI</span>
@@ -1604,6 +1653,8 @@
           </div>
         </div>
 
+        <p class="chart-live-note">Chart visual hanya bergerak saat aplikasi terbuka (tick harga + candle segar berkala, umur data tampil di chart). Saat aplikasi ditutup chart berhenti — yang jalan terus adalah worker scan + push sinyal/news di latar belakang.</p>
+
         <select id="chart-pair-select" onchange="changeChartPair(this.value)"
           class="w-full min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-xs font-extrabold text-white focus:outline-none focus:border-sky-500">
           <option value="XAUUSD">XAUUSD (OANDA:XAUUSD)</option>
@@ -1666,6 +1717,16 @@
         <div id="chart-news-event-banner" class="hidden items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/40 px-3 py-2"></div>
 
         <div id="liam-chart-stage" class="relative">
+        <div id="fs-chart-bar">
+          <strong id="fs-chart-pair-tf">XAUUSD · M15</strong>
+          <div class="fs-tf-group" role="group" aria-label="Timeframe layar penuh">
+            <button type="button" data-fs-tf="M5" onclick="selectChartTf('M5')">M5</button>
+            <button type="button" data-fs-tf="M15" onclick="selectChartTf('M15')">M15</button>
+            <button type="button" data-fs-tf="H1" onclick="selectChartTf('H1')">H1</button>
+            <button type="button" data-fs-tf="H4" onclick="selectChartTf('H4')">H4</button>
+          </div>
+          <button type="button" id="fs-exit-btn" onclick="toggleLiamChartFullscreen()">Keluar</button>
+        </div>
         <div id="liam-chart-toolbar" class="relative flex flex-nowrap gap-1.5 overflow-x-auto pb-1" style="scrollbar-width:none;-webkit-overflow-scrolling:touch">
           <button type="button" data-chart-tool="cursor" onclick="setLiamChartTool('cursor')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Kursor</button>
           <button type="button" onclick="toggleLiamChartPanel('lines')" class="min-h-[34px] px-2 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Garis ▾</button>
@@ -1781,7 +1842,7 @@
             <p id="liam-chart-status-text" class="text-[11px] leading-relaxed text-slate-400">Mengambil candle asli dari sumber data.</p>
             <button type="button" id="liam-chart-retry" class="hidden min-h-[38px] px-4 rounded-lg bg-sky-600 text-white text-[12px] font-extrabold tap-spring">Coba Lagi</button>
           </div>
-          <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-1.5">
+          <div id="liam-chart-zoom-controls" class="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-1.5">
             <button type="button" onclick="zoomLiamChart(1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">+</button>
             <button type="button" onclick="zoomLiamChart(-1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">−</button>
             <button type="button" onclick="resetLiamChartView()" class="h-10 px-3 rounded-lg bg-slate-900/80 text-white text-[11px] font-extrabold tap-spring">Reset</button>
@@ -1899,7 +1960,7 @@
           <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="w-24 h-24 object-contain shrink-0" style="filter:drop-shadow(0 6px 18px rgba(245,158,11,.35))" />
           <div class="min-w-0">
             <div class="text-base font-extrabold tracking-widest uppercase text-amber-300">LiamvTrade</div>
-            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.4.0</span></div>
+            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.5.0</span></div>
             <div class="mt-2.5 flex items-center gap-2">
               <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-9 h-9 object-contain shrink-0" />
               <span class="text-[11px] text-slate-300 leading-snug">Bagian dari keluarga <span class="font-semibold text-amber-300">xliamvr</span> / Olympus Forge</span>
@@ -2326,7 +2387,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.4.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.5.0</span></div>
       <div class="flex items-center justify-center gap-1.5 pt-1">
         <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-5 h-5 object-contain" />
         <span>Bagian dari keluarga xliamvr / Olympus Forge</span>
@@ -2537,7 +2598,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.4.0</span></h3>
+        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.5.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2587,21 +2648,21 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=5.4.0"></script>
-  <script src="./candles-adapter.js?v=5.4.0"></script>
-  <script src="./npattern.js?v=5.4.0"></script>
-  <script src="./methods.js?v=5.4.0"></script>
-  <script src="./npattern-bridge.js?v=5.4.0"></script>
-  <script src="./news.js?v=5.4.0"></script>
-  <script src="./price-feed.js?v=5.4.0"></script>
-  <script src="./js/olf-dialog.js?v=5.4.0"></script>
-  <script src="./chart.js?v=5.4.0"></script>
-  <script src="./analytics.js?v=5.4.0"></script>
-  <script src="./app.js?v=5.4.0"></script>
-  <script src="./calibration-fix.js?v=5.4.0"></script>
-  <script src="./ui-picker.js?v=5.4.0"></script>
-  <script src="./cloud-sync.js?v=5.4.0"></script>
-  <script src="./js/redesign.js?v=5.4.0"></script>
+  <script src="./candles.js?v=5.5.0"></script>
+  <script src="./candles-adapter.js?v=5.5.0"></script>
+  <script src="./npattern.js?v=5.5.0"></script>
+  <script src="./methods.js?v=5.5.0"></script>
+  <script src="./npattern-bridge.js?v=5.5.0"></script>
+  <script src="./news.js?v=5.5.0"></script>
+  <script src="./price-feed.js?v=5.5.0"></script>
+  <script src="./js/olf-dialog.js?v=5.5.0"></script>
+  <script src="./chart.js?v=5.5.0"></script>
+  <script src="./analytics.js?v=5.5.0"></script>
+  <script src="./app.js?v=5.5.0"></script>
+  <script src="./calibration-fix.js?v=5.5.0"></script>
+  <script src="./ui-picker.js?v=5.5.0"></script>
+  <script src="./cloud-sync.js?v=5.5.0"></script>
+  <script src="./js/redesign.js?v=5.5.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2730,7 +2791,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.4.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=5.5.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
