@@ -36,7 +36,7 @@
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = './js/vendor/three.min.js?v=5.4.0';
+      s.src = './js/vendor/three.min.js?v=5.5.0';
       s.async = true;
       s.onload = function () { window.THREE ? resolve(window.THREE) : reject(new Error('THREE kosong')); };
       s.onerror = reject;
@@ -45,9 +45,9 @@
   }
 
   var PALETTES = {
-    olympus: { stone: 0xf3e5c3, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0xd4a017, accent: 0xffc93f, accent2: 0x8b5cf6, glow: 0xffd75e, up: 0xffb020, down: 0x9b6dd6, cloth: 0xb91c1c, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff, creature: 0x0b4f4a, creatureGlow: 0xffc93f, asteroid: 0x7c5a2e },
-    asgard: { stone: 0x4a3577, stoneDark: 0x2c1c4e, rock: 0x241640, roof: 0x7c3aed, accent: 0xc084fc, accent2: 0xf59e0b, glow: 0xa855f7, up: 0xf59e0b, down: 0xa855f7, cloth: 0x6d28d9, skin: 0xd9a37e, fog: 0x1b0f38, hemiSky: 0xc4b5fd, hemiGround: 0x1e1038, sun: 0xe9d5ff, cloud: 0x8b7bb8, creature: 0x5b21b6, creatureGlow: 0xc084fc, asteroid: 0x3b2566 },
-    tartarus: { stone: 0x2a2a2a, stoneDark: 0x111111, rock: 0x0a0a0a, roof: 0x1c1c1c, accent: 0xffffff, accent2: 0xd4d4d4, glow: 0xffffff, up: 0xffffff, down: 0x737373, cloth: 0x262626, skin: 0xbdbdbd, fog: 0x000000, hemiSky: 0xffffff, hemiGround: 0x000000, sun: 0xffffff, cloud: 0x555555, creature: 0x050505, creatureGlow: 0xffffff, asteroid: 0x1a1a1a }
+    olympus: { stone: 0xf7ecd2, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0x2f6fb2, accent: 0xd4a017, accent2: 0x2563eb, glow: 0xffd75e, up: 0xffb020, down: 0x2563eb, cloth: 0x1d4ed8, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff, creature: 0x0b4f4a, creatureGlow: 0xffc93f, asteroid: 0x7c5a2e, silver: 0xd9dee6, glass: 0x1e3a5f, flame: 0xff9a1f, watcher: 0xffe2b0, watcherGlow: 0xffc93f },
+    asgard: { stone: 0x4a3577, stoneDark: 0x2c1c4e, rock: 0x241640, roof: 0x5b21b6, accent: 0xc084fc, accent2: 0x2dd4bf, glow: 0xd8b4fe, up: 0x2dd4bf, down: 0xa855f7, cloth: 0x4c1d95, skin: 0xd9a37e, fog: 0x1b0f38, hemiSky: 0xc4b5fd, hemiGround: 0x1e1038, sun: 0xe9d5ff, cloud: 0x8b7bb8, creature: 0x5b21b6, creatureGlow: 0x2dd4bf, asteroid: 0x3b2566, silver: 0x8b7bb8, glass: 0x1e1b4b, flame: 0xc084fc, watcher: 0xcfc2ff, watcherGlow: 0x2dd4bf },
+    tartarus: { stone: 0x2a2a2a, stoneDark: 0x111111, rock: 0x0a0a0a, roof: 0x050505, accent: 0xf5f5f5, accent2: 0xa3a3a3, glow: 0xffffff, up: 0xffffff, down: 0x737373, cloth: 0x0a0a0a, skin: 0xd4d4d4, fog: 0x000000, hemiSky: 0xffffff, hemiGround: 0x000000, sun: 0xffffff, cloud: 0x555555, creature: 0x050505, creatureGlow: 0x4ade80, asteroid: 0x1a1a1a, silver: 0x262626, glass: 0x000000, flame: 0x22c55e, watcher: 0xb8b8b8, watcherGlow: 0x4ade80 }
   };
 
   loadThree().then(init).catch(fallback);
@@ -96,6 +96,9 @@
     var creatureMat = mat('creature', { roughness: 0.5, metalness: 0.3, emissiveIntensity: 0.18 });
     var creatureGlow = mat('creatureGlow', { roughness: 0.25, metalness: 0.1, emissiveIntensity: 1.8 });
     var asteroidMat = mat('asteroid', { roughness: 0.95, metalness: 0.05 });
+    var silver = mat('silver', { roughness: 0.28, metalness: 0.85 });
+    var glassMat = mat('glass', { roughness: 0.12, metalness: 0.65, emissiveIntensity: 0.25 });
+    var flameMat = mat('flame', { roughness: 0.2, metalness: 0, emissiveIntensity: 2.1 });
 
     var world = new THREE.Group(); world.scale.setScalar(0.92); scene.add(world);
     var stage = new THREE.Group(); world.add(stage);
@@ -361,6 +364,163 @@
       }
     })();
 
+
+    /* ---------- Eksistensi pengawas kosmik di latar universe ----------
+       Sosok berjubah galaksi, mata ketiga emas, halo bola kosmik:
+       muncul 30 detik tiap siklus 2 menit, fade halus, tangan dan
+       badan bergerak perlahan, aura berkuasa di belakang subjek. */
+    var WATCHER = { cycle: 120, visible: 30, fade: 5, z: -9.5, scale: 1.7, baseOpacity: 0.62, blinkEvery: 3.6, orbs: 14 };
+    var watcher = { group: null, mats: [], eyes: [], thirdEye: null, arms: [], body: null, orbs: [], aura: null };
+    (function buildWatcher() {
+      function flatMat(role, opacity, map) {
+        var m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, map: map || null });
+        if (role) { m.userData.role = role; (M[role] = M[role] || []).push(m); }
+        m.userData.baseOpacity = opacity; watcher.mats.push(m); return m;
+      }
+      /* tekstur jubah galaksi prosedural: nebula ungu-biru + bintang + pusaran */
+      function galaxyTexture() {
+        var c = document.createElement('canvas'); c.width = 256; c.height = 384;
+        var x = c.getContext('2d');
+        var bg = x.createLinearGradient(0, 0, 0, 384);
+        bg.addColorStop(0, '#160b38'); bg.addColorStop(0.55, '#24105e'); bg.addColorStop(1, '#0a0620');
+        x.fillStyle = bg; x.fillRect(0, 0, 256, 384);
+        var blobs = [[70,90,90,'124,58,237'],[185,150,80,'37,99,235'],[110,240,100,'168,85,247'],[200,320,70,'14,165,233'],[50,330,60,'217,70,239']];
+        blobs.forEach(function (b) {
+          var gr = x.createRadialGradient(b[0], b[1], 2, b[0], b[1], b[2]);
+          gr.addColorStop(0, 'rgba(' + b[3] + ',.85)'); gr.addColorStop(1, 'rgba(' + b[3] + ',0)');
+          x.fillStyle = gr; x.fillRect(0, 0, 256, 384);
+        });
+        /* pusaran galaksi di dada */
+        x.save(); x.translate(128, 150);
+        for (var i = 0; i < 90; i++) {
+          var a = i * 0.32, r = 3 + i * 0.55;
+          x.fillStyle = 'rgba(255,240,200,' + (0.9 - i / 110) + ')';
+          x.beginPath(); x.arc(Math.cos(a) * r, Math.sin(a) * r * 0.55, 1.6, 0, 6.29); x.fill();
+        }
+        x.restore();
+        var seed = 7;
+        for (var s2 = 0; s2 < 260; s2++) {
+          seed = (seed * 16807) % 2147483647;
+          var px = seed % 256; seed = (seed * 16807) % 2147483647;
+          x.fillStyle = 'rgba(255,255,255,' + (0.35 + (seed % 60) / 100) + ')';
+          x.fillRect(px, seed % 384, 1.4, 1.4);
+        }
+        var tex = new THREE.CanvasTexture(c);
+        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
+        return tex;
+      }
+      var cloakMat = flatMat('watcher', WATCHER.baseOpacity, galaxyTexture());
+      var paleMat = flatMat('watcher', 0.55);           /* kulit pucat ikut tint tema */
+      var goldMat = flatMat(null, 0.95); goldMat.color.setHex(0xffc93f);
+      var whiteMat = flatMat(null, 0.95); whiteMat.color.setHex(0xffffff);
+      var auraMat = flatMat('watcherGlow', 0.16);
+      var g = new THREE.Group();
+      g.position.set(0, 0.35, WATCHER.z); g.scale.setScalar(WATCHER.scale);
+      /* aura berkuasa: lingkaran cahaya besar di belakang */
+      var aura = new THREE.Mesh(new THREE.CircleGeometry(3.1, 40), auraMat);
+      aura.position.set(0, 0.2, -0.08); aura.scale.y = 1.25; g.add(aura); watcher.aura = aura;
+      var auraRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.03, 6, 64), goldMat);
+      auraRing.position.set(0, 0.2, -0.06); auraRing.scale.y = 1.25; g.add(auraRing);
+      /* jubah mengalir lebar */
+      var cloak = new THREE.Shape();
+      cloak.moveTo(-2.15, -3.3);
+      cloak.quadraticCurveTo(-1.9, -0.4, -1.05, 1.15);
+      cloak.quadraticCurveTo(-0.55, 1.85, 0, 1.9);
+      cloak.quadraticCurveTo(0.55, 1.85, 1.05, 1.15);
+      cloak.quadraticCurveTo(1.9, -0.4, 2.15, -3.3);
+      cloak.quadraticCurveTo(1.2, -2.8, 0.45, -3.3);
+      cloak.quadraticCurveTo(0, -2.85, -0.45, -3.3);
+      cloak.quadraticCurveTo(-1.2, -2.8, -2.15, -3.3);
+      var body = new THREE.Mesh(new THREE.ShapeGeometry(cloak, 24), cloakMat);
+      /* UV bentuk ke tekstur galaksi */
+      (function fixUV(geo) {
+        geo.computeBoundingBox(); var bb = geo.boundingBox, uv = geo.attributes.uv, pos = geo.attributes.position;
+        for (var i = 0; i < uv.count; i++) {
+          uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
+        }
+      })(body.geometry);
+      g.add(body); watcher.body = body;
+      /* pita emas menyilang dada + liontin */
+      var sash = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.3), goldMat);
+      sash.position.set(0, 1.28, 0.03); sash.rotation.z = -0.5; g.add(sash);
+      var pendant = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), goldMat);
+      pendant.position.set(0.32, 0.55, 0.04); g.add(pendant);
+      /* kepala pucat + rambut putih */
+      var head = new THREE.Mesh(new THREE.CircleGeometry(0.52, 28), paleMat);
+      head.position.set(0, 2.32, 0.02); head.scale.y = 1.18; g.add(head);
+      var hair = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), whiteMat);
+      hair.position.set(0, 2.52, 0.015); hair.scale.y = 0.72; g.add(hair);
+      /* mata putih bercahaya berkedip */
+      [-0.2, 0.2].forEach(function (x) {
+        var eyeW = new THREE.Mesh(new THREE.CircleGeometry(0.08, 14), whiteMat);
+        eyeW.position.set(x, 2.36, 0.05); eyeW.scale.set(1.6, 0.6, 1);
+        g.add(eyeW); watcher.eyes.push(eyeW);
+      });
+      /* mata ketiga emas di dahi + sinar ke atas */
+      var third = new THREE.Group(); third.position.set(0, 2.72, 0.05); g.add(third);
+      var thirdShape = new THREE.Shape();
+      thirdShape.moveTo(0, 0.34); thirdShape.quadraticCurveTo(0.14, 0, 0, -0.3);
+      thirdShape.quadraticCurveTo(-0.14, 0, 0, 0.34);
+      third.add(new THREE.Mesh(new THREE.ShapeGeometry(thirdShape, 12), goldMat));
+      var beam = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 1.5), goldMat);
+      beam.position.y = 0.95; third.add(beam);
+      watcher.thirdEye = third;
+      /* halo bola-bola kosmik mengorbit kepala */
+      for (var oi = 0; oi < WATCHER.orbs; oi++) {
+        var orb = new THREE.Mesh(new THREE.CircleGeometry(0.07 + (oi % 4) * 0.035, 14), oi % 3 ? goldMat : whiteMat);
+        orb.userData = { angle: (oi / WATCHER.orbs) * Math.PI * 2, radius: 1.02 + (oi % 3) * 0.14, speed: 0.35 + (oi % 5) * 0.06 };
+        g.add(orb); watcher.orbs.push(orb);
+      }
+      /* lengan berjubah + tangan terbuka berporos bahu */
+      [-1, 1].forEach(function (side) {
+        var pivot = new THREE.Group(); pivot.position.set(side * 0.92, 1.45, 0.02); g.add(pivot);
+        var sleeve = new THREE.Shape();
+        sleeve.moveTo(-0.2, 0); sleeve.lineTo(0.2, 0);
+        sleeve.quadraticCurveTo(0.42, -1.6, 0.3, -2.7);
+        sleeve.lineTo(-0.34, -2.7);
+        sleeve.quadraticCurveTo(-0.3, -1.5, -0.2, 0);
+        pivot.add(new THREE.Mesh(new THREE.ShapeGeometry(sleeve, 12), cloakMat));
+        var hand = new THREE.Mesh(new THREE.CircleGeometry(0.19, 14), paleMat);
+        hand.position.set(side * 0.34, -1.72, 0.01); hand.scale.set(1.25, 0.8, 1); pivot.add(hand);
+        for (var f = 0; f < 4; f++) {
+          var finger = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.26), paleMat);
+          finger.position.set(side * (0.44 + f * 0.07), -1.86 - f * 0.02, 0.01);
+          finger.rotation.z = side * (0.5 - f * 0.28); pivot.add(finger);
+        }
+        pivot.rotation.z = side * 0.38;
+        watcher.arms.push({ pivot: pivot, side: side });
+      });
+      g.visible = false;
+      scene.add(g); watcher.group = g;
+    })();
+    function poseWatcher(t) {
+      var local = t % WATCHER.cycle;
+      var env = 0;
+      if (local < WATCHER.visible) {
+        env = Math.min(1, local / WATCHER.fade, (WATCHER.visible - local) / WATCHER.fade);
+        env = Math.max(0, env); env = env * env * (3 - 2 * env);
+      }
+      watcher.group.visible = env > 0.004;
+      if (!watcher.group.visible) return;
+      watcher.mats.forEach(function (m) { m.opacity = m.userData.baseOpacity * env; });
+      watcher.group.position.x = Math.sin(t * 0.07) * 0.85;
+      watcher.group.position.y = 0.35 + Math.sin(t * 0.35) * 0.18;
+      watcher.group.rotation.z = Math.sin(t * 0.16) * 0.018;
+      if (watcher.body) watcher.body.scale.x = 1 + Math.sin(t * 0.65) * 0.02;
+      if (watcher.aura) { var ap = 1 + Math.sin(t * 0.9) * 0.045; watcher.aura.scale.set(ap, 1.25 * ap, 1); }
+      if (watcher.thirdEye) { var tp = 1 + Math.sin(t * 2.1) * 0.16; watcher.thirdEye.scale.set(tp, tp, 1); }
+      watcher.arms.forEach(function (a) {
+        a.pivot.rotation.z = a.side * (0.38 + Math.sin(t * 0.42 + (a.side > 0 ? 0 : 1.9)) * 0.13);
+      });
+      watcher.orbs.forEach(function (o) {
+        var ang = o.userData.angle + t * o.userData.speed;
+        o.position.set(Math.cos(ang) * o.userData.radius, 2.62 + Math.sin(ang) * o.userData.radius * 0.42, 0.03);
+      });
+      var blinkPhase = (t % WATCHER.blinkEvery) / WATCHER.blinkEvery;
+      var blink = blinkPhase > 0.94 ? Math.max(0.08, Math.abs(blinkPhase - 0.97) / 0.03) : 1;
+      watcher.eyes.forEach(function (e) { e.scale.y = 0.6 * blink; });
+    }
+
     /* Mata OLF melayang di atas subjek */
     var eye = new THREE.Group(); eye.position.set(0, 4.35, 0); stage.add(eye); anim.eye = eye;
     (function buildEye() {
@@ -431,6 +591,48 @@
         flame.userData.ph = x; anim.crystals.push(flame);
         var fh = glowSprite(0.8, 0.45); fh.position.set(x, 0.95, 1.05); g.add(fh);
       });
+
+      /* Referensi kastil isometrik: menara bertingkat beda tinggi,
+         atap kerucut, bendera, jendela bercahaya berbaris, benteng. */
+      function tower(x, z, h, r, flagIdx) {
+        cyl(r, r * 1.18, h, 9, stone, x, h / 2, z, g);
+        cyl(r * 1.22, r * 1.22, 0.16, 9, stoneDark, x, h + 0.08, z, g);
+        cone(r * 1.45, r * 2.5, 9, roof, x, h + 0.16 + r * 1.25, z, g);
+        for (var wi = 0; wi < 3; wi++) {
+          box(0.13, 0.24, 0.05, glowMat, x, h * (0.32 + wi * 0.24), z + r * 1.02, g);
+        }
+        cyl(0.02, 0.02, 0.55, 5, darkMetal, x, h + 0.16 + r * 2.5 + 0.24, z, g);
+        var fl = box(0.4, 0.2, 0.02, flagIdx % 2 ? accent2 : accent, x + 0.21, h + 0.16 + r * 2.5 + 0.38, z, g);
+        fl.userData.ph = flagIdx * 1.7; anim.flags.push(fl);
+        var tipC = new THREE.Mesh(new THREE.OctahedronGeometry(0.11), flameMat);
+        tipC.position.set(x, h + 0.16 + r * 2.5 + 0.05, z); g.add(tipC); anim.crystals.push(tipC);
+      }
+      tower(-2.05, -0.55, 2.5, 0.42, 0);
+      tower(2.05, -0.55, 2.05, 0.38, 1);
+      tower(-1.85, 0.85, 1.55, 0.32, 2);
+      tower(1.85, 0.85, 1.8, 0.34, 3);
+      /* dinding benteng + gerbang lengkung + jendela berbaris */
+      box(4.15, 0.85, 0.24, stoneDark, 0, 0.55, 1.18, g);
+      box(0.85, 0.78, 0.1, glowMat, 0, 0.5, 1.32, g);
+      for (var bx = -1.8; bx <= 1.81; bx += 0.45) {
+        if (Math.abs(bx) > 0.55) box(0.2, 0.3, 0.06, glowMat, bx, 0.62, 1.31, g);
+        box(0.24, 0.22, 0.26, stone, bx, 1.08, 1.18, g);
+      }
+      /* pohon/kristal kecil di halaman */
+      [[-2.45, 0.7], [2.45, 0.55], [-2.3, -1.05], [2.35, -1.0]].forEach(function (pp, i) {
+        if (theme() === 'olympus') {
+          cyl(0.05, 0.07, 0.35, 6, rock, pp[0], 0.18, pp[1], g);
+          cone(0.3, 0.85, 7, creatureMat, pp[0], 0.75, pp[1], g);
+        } else {
+          var cr2 = new THREE.Mesh(new THREE.OctahedronGeometry(0.24), flameMat);
+          cr2.position.set(pp[0], 0.5, pp[1]); cr2.scale.y = 2.1; g.add(cr2); anim.crystals.push(cr2);
+        }
+      });
+      /* api menara per tema: emas Olympus, ungu Asgard, hijau Tartarus */
+      [-0.85, 0.85].forEach(function (x) {
+        var fl2 = cone(0.17, 0.55, 7, flameMat, x, 3.05, -0.25, g);
+        fl2.userData.ph = x * 3; anim.crystals.push(fl2);
+      });
       return g;
     }
 
@@ -481,6 +683,53 @@
       box(0.1, 0.3, 0.72, cloth, 0, 3.22, -0.05, guard);
       [-0.16, 0.16].forEach(function (x) { sph(0.045, glowMat, x * 0.72, 2.74, 0.31, guard, 8, 6); });
       var halo = glowSprite(2.1, 0.4); halo.position.set(0, 2.5, -0.3); guard.add(halo);
+
+      /* Referensi karakter fantasi: zirah berlapis, jubah besar,
+         senjata beda per tema (pedang Paladin / tongkat kristal
+         Asgard / sabit Necromancer Tartarus). */
+      /* pelat dada + bahu berlapis */
+      [-0.5, 0.5].forEach(function (x) {
+        var pauldron = sph(0.3, accent, x, 2.38, 0.02, guard, 12, 9);
+        pauldron.scale.set(1, 0.72, 1);
+        box(0.34, 0.1, 0.34, roof, x, 2.52, 0.02, guard);
+      });
+      for (var pi2 = 0; pi2 < 5; pi2++) {
+        var strip = box(0.16, 0.55, 0.05, pi2 % 2 ? accent : cloth, -0.36 + pi2 * 0.18, 0.92, 0.42, guard);
+        strip.rotation.x = 0.18;
+      }
+      /* jubah besar berlapis di belakang + kerah */
+      var cape2 = cone(0.85, 2.5, 9, cloth, 0, 1.35, -0.5, guard);
+      cape2.scale.set(1.15, 1, 0.4); cape2.rotation.x = 0.22;
+      var collar = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.1, 8, 20), cloth);
+      collar.rotation.x = Math.PI / 2.3; collar.position.set(0, 2.48, -0.02); guard.add(collar);
+      if (theme() === 'tartarus') {
+        /* tudung Necromancer + sabit */
+        var hoodG = cone(0.48, 0.85, 9, cloth, 0, 3.05, -0.04, guard);
+        var scythe = new THREE.Group(); scythe.position.set(0.95, 0, 0.1); guard.add(scythe);
+        cyl(0.035, 0.035, 3.6, 6, darkMetal, 0, 1.8, 0, scythe);
+        var blade = cone(0.16, 1.15, 5, silver, -0.5, 3.55, 0, scythe);
+        blade.rotation.z = 1.25; blade.scale.z = 0.22;
+        var skullG = sph(0.17, skin, 0, 3.32, 0.12, scythe, 12, 9);
+        var sg = glowSprite(1.0, 0.5); sg.position.y = 3.5; scythe.add(sg);
+      } else if (theme() === 'asgard') {
+        /* tongkat kristal kosmik */
+        var staff = new THREE.Group(); staff.position.set(0.92, 0, 0.1); guard.add(staff);
+        cyl(0.035, 0.045, 3.4, 6, darkMetal, 0, 1.7, 0, staff);
+        var orb = new THREE.Mesh(new THREE.OctahedronGeometry(0.3), flameMat);
+        orb.position.y = 3.65; orb.scale.y = 1.7; staff.add(orb); anim.crystals.push(orb);
+        var og = glowSprite(1.6, 0.6); og.position.y = 3.65; staff.add(og);
+        var staffRing = new THREE.Mesh(new THREE.TorusGeometry(0.42, 0.035, 8, 32), accent);
+        staffRing.position.y = 3.65; staffRing.rotation.x = Math.PI / 2.6; staff.add(staffRing);
+      } else {
+        /* pedang Paladin bercahaya */
+        var sword = new THREE.Group(); sword.position.set(0.92, 1.15, 0.18); sword.rotation.z = -0.12; guard.add(sword);
+        box(0.09, 1.9, 0.03, silver, 0, 1.15, 0, sword);
+        cone(0.07, 0.34, 4, silver, 0, 2.27, 0, sword);
+        box(0.55, 0.09, 0.09, accent, 0, 0.16, 0, sword);
+        cyl(0.045, 0.045, 0.34, 6, cloth, 0, -0.05, 0, sword);
+        var pommel = sph(0.09, flameMat, 0, -0.27, 0, sword, 10, 8);
+        var swg = glowSprite(1.3, 0.45); swg.position.y = 1.3; sword.add(swg);
+      }
       return g;
     }
 
@@ -489,20 +738,20 @@
       var g = new THREE.Group();
       var car = new THREE.Group(); car.position.y = 0.85; g.add(car); anim.car = car;
       /* badan utama membulat (kotak + hidung miring) */
-      box(3.3, 0.52, 1.5, roof, 0, 0.42, 0, car);
-      var nose = box(0.95, 0.4, 1.42, roof, 1.95, 0.34, 0, car); nose.rotation.z = -0.16;
+      box(3.3, 0.52, 1.5, silver, 0, 0.42, 0, car);
+      var nose = box(0.95, 0.4, 1.42, silver, 1.95, 0.34, 0, car); nose.rotation.z = -0.16;
       box(3.45, 0.16, 1.58, darkMetal, 0, 0.13, 0, car);
       box(1.15, 0.3, 1.54, accent2, -1.55, 0.62, 0, car);
       /* kabin kaca */
-      var cabin = box(1.65, 0.58, 1.3, stoneDark, -0.25, 0.95, 0, car);
-      var glass = box(1.5, 0.42, 1.34, accent2, -0.25, 0.98, 0, car); glass.scale.set(1, 1, 1);
+      var cabin = box(1.65, 0.58, 1.3, glassMat, -0.25, 0.95, 0, car);
+      var glass = box(1.5, 0.42, 1.34, glassMat, -0.25, 0.98, 0, car); glass.scale.set(1, 1, 1);
       var roofBar = box(1.8, 0.12, 1.42, accent, -0.25, 1.3, 0, car);
       var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), glowMat);
       crystal.position.set(-0.25, 1.66, 0); crystal.scale.y = 1.8; car.add(crystal); anim.crystals.push(crystal);
       var halo = glowSprite(1.5, 0.5); halo.position.copy(crystal.position); car.add(halo);
       /* sayap belakang */
       [-0.55, 0.55].forEach(function (z) { box(0.14, 0.5, 0.12, darkMetal, -1.95, 0.85, z, car); });
-      var wing = box(0.55, 0.09, 1.85, roof, -2.05, 1.14, 0, car); wing.rotation.z = 0.12;
+      var wing = box(0.55, 0.09, 1.85, silver, -2.05, 1.14, 0, car); wing.rotation.z = 0.12;
       /* garis cahaya samping + lampu */
       [-0.77, 0.77].forEach(function (z) { box(2.9, 0.09, 0.04, glowMat, 0.1, 0.48, z, car); });
       [-0.48, 0.48].forEach(function (z) {
@@ -521,7 +770,7 @@
       [[1.35, 0.82], [1.35, -0.82], [-1.35, 0.82], [-1.35, -0.82]].forEach(function (p) {
         var wheel = new THREE.Group(); wheel.position.set(p[0], 0.08, p[1]); car.add(wheel);
         var tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.14, 10, 24), darkMetal); wheel.add(tire);
-        var hub = cyl(0.17, 0.17, 0.16, 12, roof, 0, 0, 0, wheel); hub.rotation.x = Math.PI / 2;
+        var hub = cyl(0.17, 0.17, 0.16, 12, silver, 0, 0, 0, wheel); hub.rotation.x = Math.PI / 2;
         for (var sp = 0; sp < 3; sp++) {
           var spoke = box(0.62, 0.09, 0.07, accent2, 0, 0, 0, wheel);
           spoke.rotation.z = sp * Math.PI / 3;
@@ -530,6 +779,27 @@
       });
       /* alas cahaya di bawah mobil */
       var underGlow = glowSprite(4.6, 0.4); underGlow.position.set(0, -0.55, 0); car.add(underGlow);
+
+      /* Referensi mobil konsep silver garis cahaya: badan melengkung
+         dari bola tertekan, kanopi kaca, garis cahaya menyapu. */
+      var bodyCurve = sph(1, silver, 0.1, 0.52, 0, car, 24, 16);
+      bodyCurve.scale.set(2.15, 0.42, 0.82);
+      var canopy = sph(1, glassMat, -0.3, 0.92, 0, car, 22, 14);
+      canopy.scale.set(1.25, 0.42, 0.66);
+      [-0.84, 0.84].forEach(function (z) {
+        var sweep = new THREE.Mesh(new THREE.TorusGeometry(1.55, 0.045, 8, 40, Math.PI * 0.85), flameMat);
+        sweep.position.set(0.15, 0.55, z);
+        sweep.rotation.z = Math.PI * 0.08;
+        sweep.scale.set(1.25, 0.42, 1);
+        car.add(sweep);
+        var intake = sph(0.3, glassMat, -1.55, 0.42, z * 0.92, car, 14, 10);
+        intake.scale.set(1.2, 0.55, 0.3);
+      });
+      var noseLight = box(0.1, 0.09, 1.05, flameMat, 2.42, 0.48, 0, car);
+      var tailLight = box(0.08, 0.09, 1.25, flameMat, -2.2, 0.62, 0, car);
+      /* sirip + diffuser */
+      var finCar = box(0.85, 0.34, 0.06, silver, -1.75, 1.05, 0, car); finCar.rotation.z = 0.18;
+      for (var di = -2; di <= 2; di++) box(0.4, 0.22, 0.07, darkMetal, -2.15, 0.12, di * 0.28, car);
       return g;
     }
 
@@ -696,6 +966,7 @@
         c.position.set(Math.cos(a) * c.userData.r, c.userData.y + Math.sin(t * 0.6 + a) * 0.1, Math.sin(a) * c.userData.r * 0.65);
       });
       particles.rotation.y = t * 0.045;
+      poseWatcher(t);
       eye.position.y = 4.35 + Math.sin(t * 1.3) * 0.11;
       eye.rotation.y = Math.sin(t * 0.5) * 0.22 + yaw * 0.35;
       if (anim.iris) anim.iris.position.x = Math.sin(t * 0.7) * 0.07;
@@ -830,7 +1101,7 @@
     }
     document.addEventListener('visibilitychange', startStop);
     window.addEventListener('resize', function () { if (stillMode()) renderOnce(1.2); });
-    window.addEventListener('rd-theme', function () { applyPalette(); if (stillMode()) renderOnce(1.2); });
+    window.addEventListener('rd-theme', function () { setSubject(subject); applyPalette(); if (stillMode()) renderOnce(1.2); });
     if (window.MutationObserver) {
       new MutationObserver(startStop).observe(root, { attributes: true, attributeFilter: ['data-motion-tier'] });
     }
@@ -850,7 +1121,7 @@
         getPitch: function () { return pitch; },
         getCamDist: function () { return camDistTarget; },
         getMode: function () { return mode; },
-        stars: starLayers.length, nebulas: nebulas.length, serpentSegs: bgCreatures.serpent.length, ravens: bgCreatures.ravens.length, giant: !!bgCreatures.giant, asteroids: bgCreatures.asteroids.length + bgCreatures.crossRocks.length
+        watcher: !!watcher.group, watcherParams: WATCHER, poseWatcher: poseWatcher, watcherVisible: function () { return watcher.group.visible; }, stars: starLayers.length, nebulas: nebulas.length, serpentSegs: bgCreatures.serpent.length, ravens: bgCreatures.ravens.length, giant: !!bgCreatures.giant, asteroids: bgCreatures.asteroids.length + bgCreatures.crossRocks.length
       }
     };
   }
