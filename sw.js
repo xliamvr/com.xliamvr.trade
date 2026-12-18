@@ -4,8 +4,8 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v5.5.0';
-const ASSET_VERSION = '5.5.0';
+const CACHE_NAME = 'liamvtrade-cache-v5.6.0';
+const ASSET_VERSION = '5.6.0';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 /* URL precache sama persis dengan yang dimuat index.html (?v=...),
    agar tidak ada campuran versi di cache. */
@@ -38,13 +38,18 @@ const CORE_ASSETS = [
   './apple-touch-icon.png',
   './favicon-32.png',
   './logo-liamvtrade.png',
-  './logo-keluarga-xliamvr.png'
+  './logo-keluarga-xliamvr.png',
+  './assets/eksistensi-xliamvr.jpg',
+  './assets/eksistensi-xliamvr-closeup.jpg'
 ];
 
 self.addEventListener('install', (event) => {
   self.skipWaiting();
   event.waitUntil(
-    caches.open(CACHE_NAME).then((cache) => cache.addAll(CORE_ASSETS)).catch(() => {})
+    // Toleran satu 404: addAll atomik gagal total bila satu aset hilang.
+    caches.open(CACHE_NAME).then((cache) =>
+      Promise.allSettled(CORE_ASSETS.map((asset) => cache.add(asset)))
+    ).catch(() => {})
   );
 });
 
