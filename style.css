@@ -57,7 +57,7 @@ code {
 
 body {
   margin: 0;
-  font-family: 'Plus Jakarta Sans', sans-serif;
+  font-family: var(--font-ui, 'Plus Jakarta Sans', system-ui, sans-serif);
   background-color: var(--bg-app);
   color: var(--text-main);
   min-height: 100dvh;
@@ -74,11 +74,13 @@ body {
 }
 
 .font-display {
-  font-family: 'Outfit', sans-serif;
+  font-family: var(--font-display, 'Pirata One', Georgia, serif);
+  font-weight: 400;
 }
 
 .font-mono-num {
-  font-family: 'JetBrains Mono', monospace;
+  font-family: var(--font-num, 'JetBrains Mono', ui-monospace, monospace);
+  font-variant-numeric: tabular-nums lining-nums;
 }
 
 /* Ambient 3D Mesh Background */
