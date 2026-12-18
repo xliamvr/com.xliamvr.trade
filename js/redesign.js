@@ -66,53 +66,155 @@
   function buildBackground() {
     if ($('rd-bg')) return;
     var bg = document.createElement('div'); bg.id = 'rd-bg'; bg.setAttribute('aria-hidden', 'true');
-    bg.innerHTML = '<div class="rd-orb o1"></div><div class="rd-orb o2"></div><div class="rd-orb o3"></div><canvas id="rd-bg-canvas"></canvas>';
+    bg.innerHTML = '<div class="rd-nebula"></div><div class="rd-nebula n2"></div>' +
+      '<div class="rd-orb o1"></div><div class="rd-orb o2"></div><div class="rd-orb o3"></div>' +
+      '<canvas id="rd-bg-canvas"></canvas>';
     document.body.insertBefore(bg, document.body.firstChild);
     var canvas = bg.querySelector('canvas'), ctx = null;
     try { ctx = canvas.getContext('2d'); } catch (_) {}
-    var parts = [], W = 0, H = 0, raf = 0, last = 0;
+    var stars = [], parts = [], W = 0, H = 0, raf = 0, last = 0, meteor = null, nextMeteor = 6000;
     function resize() {
-      W = canvas.width = Math.min(window.innerWidth, 900);
-      H = canvas.height = Math.min(window.innerHeight, 1200);
-      var n = motionHemat() ? 18 : 42;
-      parts = [];
-      for (var i = 0; i < n; i++) parts.push({ x: Math.random() * W, y: Math.random() * H, r: .6 + Math.random() * 1.7, s: .04 + Math.random() * .12, p: Math.random() * 6.28 });
+      var dpr = Math.min(window.devicePixelRatio || 1, 1.5);
+      W = canvas.width = Math.round(Math.min(window.innerWidth, 900) * dpr);
+      H = canvas.height = Math.round(Math.min(window.innerHeight, 1200) * dpr);
+      canvas.dataset.dpr = dpr;
+      var hemat = motionHemat();
+      var nStar = hemat ? 70 : 150, nPart = hemat ? 16 : 38;
+      stars = []; parts = [];
+      for (var i = 0; i < nStar; i++) stars.push({
+        x: Math.random() * W, y: Math.random() * H,
+        r: (0.5 + Math.random() * 1.5) * dpr, depth: 0.25 + Math.random() * 0.75,
+        tw: 0.6 + Math.random() * 1.8, p: Math.random() * 6.28, spark: Math.random() < 0.07
+      });
+      for (var j = 0; j < nPart; j++) parts.push({
+        x: Math.random() * W, y: Math.random() * H, r: (0.9 + Math.random() * 2.1) * dpr,
+        s: (0.14 + Math.random() * 0.3) * dpr, sway: 14 + Math.random() * 26,
+        p: Math.random() * 6.28, depth: 0.5 + Math.random() * 0.9
+      });
     }
     function colors() {
       var t = currentTheme();
-      return t === 'olympus' ? '180,130,20' : t === 'tartarus' ? '255,255,255' : '192,132,252';
+      return t === 'olympus' ? '160,110,10' : t === 'tartarus' ? '255,255,255' : '216,180,254';
+    }
+    function starColor() {
+      var t = currentTheme();
+      return t === 'olympus' ? '120,85,10' : t === 'tartarus' ? '255,255,255' : '237,233,255';
+    }
+    function draw(ts) {
+      if (!ctx) return;
+      var dpr = parseFloat(canvas.dataset.dpr || 1);
+      ctx.clearRect(0, 0, W, H);
+      var sc = starColor(), pc = colors();
+      /* bintang berkelip, parallax per kedalaman */
+      stars.forEach(function (st) {
+        var tw = 0.35 + 0.65 * (0.5 + 0.5 * Math.sin(ts / (700 / st.tw) + st.p));
+        var x = st.x + bgState.px * 26 * st.depth * dpr;
+        var y = st.y + bgState.py * 18 * st.depth * dpr - (bgState.scroll * 0.05 * st.depth) % (H + 8);
+        if (y < -6) y += H + 12;
+        ctx.globalAlpha = (currentTheme() === 'olympus' ? 0.4 : 0.85) * tw;
+        ctx.fillStyle = 'rgb(' + sc + ')';
+        ctx.beginPath(); ctx.arc(x, y, st.r * (0.8 + tw * 0.45), 0, 6.29); ctx.fill();
+        if (st.spark && tw > 0.82) { /* kilau bintang salib sesekali */
+          var L = 7 * dpr * tw;
+          ctx.globalAlpha *= 0.8; ctx.strokeStyle = 'rgb(' + sc + ')'; ctx.lineWidth = dpr;
+          ctx.beginPath();
+          ctx.moveTo(x - L, y); ctx.lineTo(x + L, y);
+          ctx.moveTo(x, y - L); ctx.lineTo(x, y + L);
+          ctx.stroke();
+        }
+      });
+      /* partikel cahaya naik + goyang, jelas terlihat bergerak */
+      parts.forEach(function (p) {
+        var x = p.x + Math.sin(ts / 2100 + p.p) * p.sway * dpr + bgState.px * 34 * p.depth * dpr;
+        var y = p.y + bgState.py * 24 * p.depth * dpr;
+        var a = 0.3 + 0.5 * (0.5 + 0.5 * Math.sin(ts / 1300 + p.p));
+        ctx.globalAlpha = a;
+        ctx.fillStyle = 'rgb(' + pc + ')';
+        ctx.beginPath(); ctx.arc(x, y, p.r, 0, 6.29); ctx.fill();
+        ctx.globalAlpha = a * 0.28;
+        ctx.beginPath(); ctx.arc(x, y, p.r * 3.1, 0, 6.29); ctx.fill();
+      });
+      /* galaksi spiral halus: dua lengan berputar sangat pelan di pojok atas */
+      (function () {
+        var gx = W * 0.8 + bgState.px * 14 * dpr, gy = H * 0.16 + bgState.py * 10 * dpr;
+        var baseR = Math.min(W, H) * 0.34, rot = ts / 90000;
+        ctx.save();
+        ctx.translate(gx, gy); ctx.rotate(-0.42); ctx.scale(1, 0.42);
+        for (var arm = 0; arm < 2; arm++) {
+          for (var gi = 0; gi < 46; gi++) {
+            var f = gi / 46, ang = rot + arm * Math.PI + f * 3.6;
+            var rr = baseR * (0.08 + f * 0.92);
+            var spread = (Math.sin(gi * 12.9898) * 43758.5453) % 1;
+            var gx2 = Math.cos(ang) * rr, gy2 = Math.sin(ang) * rr + spread * baseR * 0.05;
+            ctx.globalAlpha = (currentTheme() === 'olympus' ? 0.16 : 0.34) * (1 - f * 0.75);
+            ctx.fillStyle = 'rgb(' + pc + ')';
+            ctx.beginPath(); ctx.arc(gx2, gy2, (1.6 - f) * dpr + 0.4, 0, 6.29); ctx.fill();
+          }
+        }
+        var core = ctx.createRadialGradient(0, 0, 0, 0, 0, baseR * 0.3);
+        core.addColorStop(0, 'rgba(' + pc + ',.5)'); core.addColorStop(1, 'rgba(' + pc + ',0)');
+        ctx.globalAlpha = 1; ctx.fillStyle = core;
+        ctx.beginPath(); ctx.arc(0, 0, baseR * 0.3, 0, 6.29); ctx.fill();
+        ctx.restore();
+      })();
+      /* meteor sesekali: kilau berkala, tetap tenang */
+      if (!motionOff() && !motionHemat()) {
+        if (!meteor && ts > nextMeteor) {
+          meteor = { x: W * (0.25 + Math.random() * 0.6), y: H * 0.08, vx: -(3.4 + Math.random() * 2) * dpr, vy: (2.1 + Math.random()) * dpr, life: 1 };
+          nextMeteor = ts + 9000 + Math.random() * 9000;
+        }
+        if (meteor) {
+          meteor.x += meteor.vx * 2.2; meteor.y += meteor.vy * 2.2; meteor.life -= 0.028;
+          if (meteor.life <= 0) meteor = null;
+          else {
+            var tx = meteor.x - meteor.vx * 16, ty = meteor.y - meteor.vy * 16;
+            var grad = ctx.createLinearGradient(meteor.x, meteor.y, tx, ty);
+            grad.addColorStop(0, 'rgba(' + sc + ',' + (0.85 * meteor.life) + ')');
+            grad.addColorStop(1, 'rgba(' + sc + ',0)');
+            ctx.globalAlpha = 1; ctx.strokeStyle = grad; ctx.lineWidth = 1.8 * dpr; ctx.lineCap = 'round';
+            ctx.beginPath(); ctx.moveTo(meteor.x, meteor.y); ctx.lineTo(tx, ty); ctx.stroke();
+          }
+        }
+      }
+      ctx.globalAlpha = 1;
     }
     function frame(ts) {
       raf = requestAnimationFrame(frame);
       if (document.hidden || motionOff()) return;
-      if (ts - last < 50) return; last = ts;
-      bgState.px += (bgState.tx - bgState.px) * .04;
-      bgState.py += (bgState.ty - bgState.py) * .04;
-      var orbs = bg.querySelectorAll('.rd-orb');
-      orbs.forEach(function (o, i) {
-        var f = (i + 1) * 7;
-        o.style.transform = 'translate(' + (bgState.px * f) + 'px,' + (bgState.py * f - bgState.scroll * .03 * (i + 1)) + 'px)';
+      if (ts - last < 33) return; last = ts;
+      bgState.px += (bgState.tx - bgState.px) * .055;
+      bgState.py += (bgState.ty - bgState.py) * .055;
+      /* orb + nebula: melayang sendiri (terlihat) + parallax sentuh/scroll */
+      var drift = motionHemat() ? 0.35 : 1;
+      bg.querySelectorAll('.rd-orb').forEach(function (o, i) {
+        var f = (i + 1) * 13;
+        var dx = Math.sin(ts / (5200 + i * 1700) + i * 2.1) * 26 * drift;
+        var dy = Math.cos(ts / (6400 + i * 1400) + i * 1.3) * 20 * drift;
+        o.style.transform = 'translate(' + (bgState.px * f + dx) + 'px,' +
+          (bgState.py * f + dy - bgState.scroll * .06 * (i + 1)) + 'px)';
       });
-      if (!ctx) return;
-      ctx.clearRect(0, 0, W, H);
-      ctx.fillStyle = 'rgba(' + colors() + ',.55)';
       parts.forEach(function (p) {
-        p.y -= p.s; p.x += Math.sin(ts / 2400 + p.p) * .08;
-        if (p.y < -4) { p.y = H + 4; p.x = Math.random() * W; }
-        var a = .25 + .35 * (0.5 + 0.5 * Math.sin(ts / 1600 + p.p));
-        ctx.globalAlpha = a;
-        ctx.beginPath(); ctx.arc(p.x + bgState.px * 12, p.y + bgState.py * 12, p.r, 0, 6.29); ctx.fill();
+        p.y -= p.s * drift; p.x += Math.sin(ts / 2600 + p.p) * .12;
+        if (p.y < -8) { p.y = H + 8; p.x = Math.random() * W; }
       });
-      ctx.globalAlpha = 1;
+      draw(ts);
     }
-    resize(); window.addEventListener('resize', resize);
+    resize(); window.addEventListener('resize', function () { resize(); if (motionOff()) draw(1200); });
     window.addEventListener('scroll', function () { bgState.scroll = window.scrollY || 0; }, { passive: true });
     window.addEventListener('pointermove', function (e) {
       bgState.tx = (e.clientX / window.innerWidth - .5) * 2;
       bgState.ty = (e.clientY / window.innerHeight - .5) * 2;
     }, { passive: true });
-    if (!motionOff()) raf = requestAnimationFrame(frame);
+    /* sentuh juga menggerakkan parallax (pointermove saja tidak cukup di HP) */
+    window.addEventListener('touchmove', function (e) {
+      var t = e.touches && e.touches[0]; if (!t) return;
+      bgState.tx = (t.clientX / window.innerWidth - .5) * 2;
+      bgState.ty = (t.clientY / window.innerHeight - .5) * 2;
+    }, { passive: true });
+    if (motionOff()) draw(1200); else raf = requestAnimationFrame(frame);
     document.addEventListener('visibilitychange', function () { last = 0; });
+    window.addEventListener('rd-theme', function () { if (motionOff()) draw(1200); });
+    window.__rdBg = { stars: function () { return stars.length; }, parts: function () { return parts.length; }, draw: draw };
   }
 
   /* ---------- Hero 3D sungguhan (Three.js lokal, dimuat malas di Home) ---------- */
@@ -322,7 +424,8 @@
 
   /* ---------- Kontrol kustom: chip geser + saklar ---------- */
   var CHIP_GROUPS = ['.pair-select-btn', '.tf-select-btn', '.news-pair-btn', '.news-period-btn',
-    '.news-impact-btn', '.news-currency-btn', '.log-pair-btn', '.recap-period-btn'];
+    '.news-impact-btn', '.news-currency-btn', '.log-pair-btn', '.recap-period-btn',
+    '.log-status-btn', '.log-subtab-btn'];
   var ACTIVE_RE = /bg-blue-600|bg-cyan-500|bg-sky-500|bg-amber-500/;
   var chipTracks = [];
   function chipActive(btn) { return ACTIVE_RE.test(btn.className || ''); }
@@ -377,6 +480,146 @@
     setInterval(function () { chipTracks.forEach(moveIndicator); }, 1200);
   }
 
+
+  /* ---------- Penyederhanaan menyeluruh: ikon + kartu lipat ----------
+     Permukaan utama = ikon + angka/status penting. Penjelasan & pengaturan
+     sekunder muncul setelah ikon/kepala kartu diketuk. Fitur tidak ada yang
+     hilang; label kritis trading (entry/SL/TP/harga/CTA utama) tetap teks. */
+  var RD_ICONS = {
+    copy: 'copy', export: 'download', reset: 'refresh', sinkron: 'refresh', scan: 'search',
+    map: 'map', filter: 'sliders', lot: 'scale', tes: 'flask', simpan: 'save', backup: 'folder',
+    buka: 'folder', buat: 'key', ganti: 'key', siarkan: 'mega', cek: 'health', aktifkan: 'bell',
+    kirim: 'send', hitung: 'scale', jalankan: 'bolt', tambah: 'bolt', lewati: 'x',
+    all: 'check', off: 'x', weekend: 'moon', mode: 'eye'
+  };
+  function iconFor(text) {
+    var t = (text || '').toLowerCase();
+    for (var k in RD_ICONS) if (t.indexOf(k) >= 0) return RD_ICONS[k];
+    return null;
+  }
+  function iconSvg(name) {
+    return window.olfIcon ? window.olfIcon(name) :
+      '<svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
+  }
+  /* Tombol sekunder -> ikon saja (aria-label/title = teks asli) */
+  var KEEP_TEXT = /ambil setup|kirim saja|kirim sinyal|hitung lot|jalankan backtest|aktifkan alert|simpan &|simpan semua|hit tp|sl|cut|standar|terapkan|masuk|daftar/i;
+  function iconifyButtons() {
+    document.querySelectorAll('.tab-pane button, header button').forEach(function (b) {
+      if (b.dataset.rdIconified || b.closest('#rd-wheel,#rd-hero-picker,#rd-theme-picker,.olf-chip-track')) return;
+      var text = (b.textContent || '').replace(/\s+/g, ' ').trim();
+      if (!text || text.length < 3 || KEEP_TEXT.test(text)) return;
+      if (/^(M\d+|H\d+|D1|W1|XAU|US100|BTC|EUR|USD|GBP|JPY|ALL|High|Medium|Semua)/.test(text) && text.length <= 14) return;
+      var icon = iconFor(text);
+      if (!icon && text.length <= 12) return; /* tombol pendek biar tetap terbaca */
+      if (!icon) icon = 'info';
+      b.dataset.rdIconified = '1';
+      if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', text);
+      if (!b.title) b.title = text;
+      b.classList.add('rd-icon-only');
+      b.innerHTML = iconSvg(icon) + '<span class="rd-sr">' + text.replace(/</g, '&lt;') + '</span>';
+    });
+  }
+  /* Saklar ON/OFF dinamis -> ikon + titik status (observer melawan render ulang app) */
+  var TOGGLES = {
+    'btn-signal-alert-toggle': 'bell', 'btn-news-shield': 'shield',
+    'btn-news-lock-warning': 'bell', 'btn-monday-filter': 'calendar',
+    'btn-morning-filter': 'sunrise', 'btn-news-sniper-toggle': 'target',
+    'liam-chart-magnet-btn': 'compass', 'liam-chart-theme-btn': 'moon',
+    'liam-chart-alert-btn': 'bell'
+  };
+  function renderToggle(b, icon) {
+    var text = (b.textContent || '').replace(/\s+/g, ' ').trim();
+    if (b.dataset.rdRendering) return;
+    var on = /:\s*ON|Nyala|Terang/.test(text);
+    var name = text.replace(/[:].*$/, '').replace(/[●○]/g, '').trim() || b.getAttribute('aria-label') || 'Saklar';
+    b.dataset.rdRendering = '1';
+    b.classList.add('rd-icon-only', 'rd-toggle');
+    b.setAttribute('aria-label', name + ': ' + (on ? 'ON' : 'OFF'));
+    b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    b.title = name + ': ' + (on ? 'ON' : 'OFF');
+    var count = (text.match(/\((\d+)/) || [])[1];
+    b.innerHTML = iconSvg(icon) + '<span class="olf-dot ' + (on ? 'on' : 'off') + '"></span>' +
+      (count ? '<span class="rd-badge">' + count + '</span>' : '') +
+      '<span class="rd-sr">' + name + '</span>';
+    delete b.dataset.rdRendering;
+  }
+  function iconifyToggles() {
+    Object.keys(TOGGLES).forEach(function (id) {
+      var b = $(id); if (!b || b.dataset.rdToggle) return;
+      b.dataset.rdToggle = '1'; b.dataset.rdIconified = '1';
+      renderToggle(b, TOGGLES[id]);
+      if (window.MutationObserver) {
+        new MutationObserver(function () {
+          if (b.dataset.rdRendering) return;
+          if (b.querySelector('.olf-dot') && !/:\s*(ON|OFF)|Nyala|Mati|Mode/.test(b.textContent)) return;
+          renderToggle(b, TOGGLES[id]);
+        }).observe(b, { childList: true, characterData: true, subtree: true });
+      }
+    });
+  }
+  /* [ ] / [x] chart -> kotak centang kaca */
+  function polishChartChecks() {
+    document.querySelectorAll('[data-ind-check],[data-type-check]').forEach(function (el) {
+      el.classList.add('rd-check');
+      var sync = function () { el.classList.toggle('on', /x/.test(el.textContent)); el.textContent = ''; };
+      sync();
+      if (window.MutationObserver) new MutationObserver(sync).observe(el, { childList: true, characterData: true, subtree: true });
+    });
+  }
+  /* Kartu sekunder bisa dilipat: kepala = ikon + judul + chevron */
+  var COLLAPSE_DEFAULT = /backtest|statistik|checklist|manajemen saldo|deteksi kondisi|peta struktur|validasi out|modul khusus|tema terminal|bot sinyal otomatis|kendali penuh|notifikasi layar|spread broker|twelve data|integrasi bot/i;
+  var KEEP_OPEN = /liamvtrade chart|kalender ekonomi/i;
+  function slug(t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40); }
+  function collapsibleCards() {
+    document.querySelectorAll('.tab-pane .glass-card').forEach(function (card) {
+      if (card.dataset.rdCard || card.tagName === 'DETAILS') return;
+      var head = card.querySelector('h2,h3');
+      var title = head ? (head.textContent || '').trim() :
+        ((card.querySelector('.text-xs.font-extrabold,.text-sm.font-extrabold') || {}).textContent || '').trim();
+      if (!title || KEEP_OPEN.test(title)) return;
+      card.dataset.rdCard = '1';
+      var key = 'rd-card-' + slug(title);
+      var saved = null;
+      try { saved = localStorage.getItem(key); } catch (_) {}
+      var open = saved !== null ? saved === '1' : !COLLAPSE_DEFAULT.test(title);
+      var btn = document.createElement('button');
+      btn.type = 'button'; btn.className = 'rd-card-toggle';
+      btn.setAttribute('aria-label', (open ? 'Tutup ' : 'Buka ') + title);
+      btn.setAttribute('aria-expanded', open ? 'true' : 'false');
+      btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+      card.classList.add('rd-card');
+      card.classList.toggle('rd-collapsed', !open);
+      /* tandai anak kepala agar tetap terlihat saat dilipat */
+      var headChild = head;
+      while (headChild && headChild.parentNode !== card) headChild = headChild.parentNode;
+      if (headChild) headChild.classList.add('rd-card-head');
+      card.appendChild(btn);
+      btn.addEventListener('click', function () {
+        var nowOpen = card.classList.toggle('rd-collapsed') === false;
+        btn.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
+        btn.setAttribute('aria-label', (nowOpen ? 'Tutup ' : 'Buka ') + title);
+        try { localStorage.setItem(key, nowOpen ? '1' : '0'); } catch (_) {}
+        chipTracks.forEach(moveIndicator);
+      });
+    });
+  }
+  /* Paragraf penjelasan panjang di semua tab -> di balik ikon info */
+  function discloseAll() {
+    document.querySelectorAll('.tab-pane p').forEach(function (p) {
+      var t = (p.textContent || '').trim();
+      if (t.length > 90 && !p.closest('#rd-hero,.olf-dialog')) disclose(p, 'Lihat penjelasan');
+    });
+  }
+  function simplifyUI() {
+    iconifyToggles();
+    iconifyButtons();
+    polishChartChecks();
+    collapsibleCards();
+    discloseAll();
+    /* konten dinamis (jurnal/news) yang muncul belakangan ikut dirapikan berkala ringan */
+    setInterval(function () { iconifyButtons(); discloseAll(); }, 4000);
+  }
+
   function init() {
     buildThemePicker();
     applyTheme(currentTheme(), false);
@@ -385,6 +628,7 @@
     buildWheel();
     buildDisclosure();
     buildControls();
+    simplifyUI();
     refreshSummary();
     setInterval(refreshSummary, 2000);
   }
