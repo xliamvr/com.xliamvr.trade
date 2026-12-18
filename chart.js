@@ -1799,9 +1799,16 @@
       }
       if (ONE_POINT[tool]) {
         if (tool === 'text') {
-          var text = global.prompt ? global.prompt('Teks label:') : null;
-          if (text && text.trim()) {
-            pushDrawing({ points: [at.point], text: text.trim().slice(0, 60) });
+          if (global.olfPrompt) {
+            var atPoint = at.point;
+            global.olfPrompt('Tulis teks untuk label di titik ini.', {
+              title: 'Teks Label', placeholder: 'Teks label', icon: 'edit', okText: 'Pasang'
+            }).then(function (text) {
+              if (text && text.trim()) {
+                pushDrawing({ points: [atPoint], text: text.trim().slice(0, 60) });
+                rerender();
+              }
+            });
           }
         } else {
           pushDrawing({ points: [at.point] });
