@@ -145,17 +145,47 @@
     return "7,0+ · " + scoreGroupLabel(s);
   }
 
+  var PARTIAL_WEIGHTS = [0.5, 0.25, 0.25];
+  function partialRForOutcome(item, outcome) {
+    if (!item || !outcome || outcome === "UNKNOWN") return null;
+    var entry = num(item.entry), sl = num(item.sl);
+    if (entry === null || sl === null || entry === sl) return null;
+    var risk = Math.abs(entry - sl);
+    if (outcome === "SL") return -1;
+    if (outcome === "BE" || outcome === "CANCEL" || outcome === "MISSED" ||
+        outcome === "EXPIRED_NO_FILL") return 0;
+    var m = /^TP([123])(?:\+(BE|EXPIRED))?$/.exec(String(outcome));
+    if (m) {
+      var maxTp = Number(m[1]), realized = 0, remaining = 1;
+      for (var k = 0; k < maxTp; k++) {
+        var tp = num(item["tp" + (k + 1)]);
+        if (tp === null) return null;
+        realized += PARTIAL_WEIGHTS[k] * Math.abs(tp - entry) / risk;
+        remaining -= PARTIAL_WEIGHTS[k];
+      }
+      if (m[2] === "EXPIRED" && remaining > 0) {
+        var exit = num(item.exitPrice);
+        if (exit === null) return null;
+        var signed = String(item.direction || "").toUpperCase() === "SELL"
+          ? entry - exit : exit - entry;
+        realized += remaining * signed / risk;
+      }
+      return round(realized, 3);
+    }
+    if (outcome === "EXPIRED") {
+      var ex = num(item.exitPrice);
+      if (ex === null) return 0;
+      return round((String(item.direction || "").toUpperCase() === "SELL"
+        ? entry - ex : ex - entry) / risk, 3);
+    }
+    return null;
+  }
+
   function journalR(item) {
     if (!item || item.status !== "done" || !item.outcome || item.outcome === "UNKNOWN") return null;
     var r = num(item.rMultiple);
     if (r !== null) return r;
-    var entry = num(item.entry), sl = num(item.sl);
-    if (entry === null || sl === null || entry === sl) return null;
-    if (item.outcome === "SL") return -1;
-    if (item.outcome === "BE" || item.outcome === "EXPIRED" || item.outcome === "CANCEL") return 0;
-    var tp = { TP1: num(item.tp1), TP2: num(item.tp2), TP3: num(item.tp3) }[item.outcome];
-    if (tp !== null) return round(Math.abs(tp - entry) / Math.abs(entry - sl), 2);
-    return null;
+    return partialRForOutcome(item, item.outcome);
   }
 
   function summarizeTrades(trades) {
@@ -171,6 +201,28 @@
       if (peak - cum > maxDd) maxDd = peak - cum;
     });
     var decided = wins.length + losses.length;
+    var mean = trades.length ? totalR / trades.length : null;
+    var sd = null, avgRCi95 = null, winRateCi95 = null;
+    if (trades.length > 1) {
+      var variance = trades.reduce(function (a, t) {
+        return a + Math.pow(t.r - mean, 2);
+      }, 0) / (trades.length - 1);
+      sd = Math.sqrt(variance);
+      var margin = 1.96 * sd / Math.sqrt(trades.length);
+      avgRCi95 = { low: round(mean - margin, 3), high: round(mean + margin, 3) };
+    } else if (trades.length === 1) {
+      avgRCi95 = { low: round(mean, 3), high: round(mean, 3) };
+    }
+    if (decided > 0) {
+      // Interval Wilson 95% untuk win rate.
+      var phat = wins.length / decided, z = 1.96, den = 1 + z * z / decided;
+      var centre = (phat + z * z / (2 * decided)) / den;
+      var half = z * Math.sqrt((phat * (1 - phat) + z * z / (4 * decided)) / decided) / den;
+      winRateCi95 = {
+        low: round(Math.max(0, centre - half) * 100, 1),
+        high: round(Math.min(1, centre + half) * 100, 1)
+      };
+    }
     return {
       count: trades.length,
       wins: wins.length,
@@ -183,6 +235,13 @@
         : grossWin > 0 ? null : 0,
       profitFactorNote: grossLoss === 0 && grossWin > 0 ? "tanpa loss" : null,
       maxDrawdownR: round(maxDd, 2),
+      stdDevR: sd === null ? null : round(sd, 3),
+      avgRCi95: avgRCi95,
+      winRateCi95: winRateCi95,
+      sampleLabel: trades.length < 20
+        ? "sampel kecil (<20 trade), belum bisa disimpulkan"
+        : trades.length < 50 ? "sampel terbatas (<50 trade), hati-hati menyimpulkan"
+        : "sampel cukup untuk indikasi awal, bukan kepastian",
       smallSample: trades.length < 20
     };
   }
@@ -268,99 +327,115 @@
       .filter(function (c, i, arr) { return i === 0 || c.ts !== arr[i - 1].ts; });
   }
 
-  function simulateTrade(sig, future, entryExpiryBars, spreadPrice, tradeMaxBars) {
-    // future: candle sesudah bar sinyal. Mengembalikan hasil + bar keluar.
-    var isBuy = sig.direction === "BUY";
-    var entry = num(sig.entry), sl = num(sig.sl);
-    var tps = [num(sig.tp1), num(sig.tp2), num(sig.tp3)];
+  // Evaluator kronologis BERSAMA jurnal + backtest. Satu candle dinilai
+  // sekali berurutan: sebelum entry, TP/SL yang tersentuh = terlewat;
+  // candle pengisi entry dengan SL+TP = SL dulu; sesudah TP1 sisa dilindungi
+  // BE dan hanya TP berikutnya yang dinilai per candle (SL dulu bila sama).
+  // Expiry entry terpisah dari umur trade sesudah terisi. R parsial
+  // 50% TP1 / 25% TP2 / 25% TP3, biaya spread dikurangkan sekali.
+  function evaluateTradeChronological(sig, futureRaw, opts) {
+    var o = opts || {};
+    var future = cleanCandles(futureRaw);
+    var isBuy = String(sig && sig.direction || "").toUpperCase() === "BUY";
+    var entry = num(sig && sig.entry), sl = num(sig && sig.sl);
+    var tps = [num(sig && sig.tp1), num(sig && sig.tp2), num(sig && sig.tp3)];
+    var entryExpiryBars = Math.max(1, Math.round(num(o.entryExpiryBars) || 1));
+    var tradeMaxBars = Math.max(1, Math.round(num(o.tradeMaxBars) || 96));
+    var spreadPrice = Math.max(0, num(o.spreadPrice) || 0);
+    var dataComplete = o.dataComplete !== false;
+    if (entry === null || sl === null || entry === sl) {
+      return { filled: false, terminal: true, outcome: "UNKNOWN", r: null,
+        exitBar: -1, filledBar: -1, maxTp: 0 };
+    }
     var risk = Math.abs(entry - sl);
-    var weights = [0.5, 0.25, 0.25];
-    var touch = function (c, price) { return isBuy ? c.low <= price : c.high >= price; };
-    var touchTp = function (c, price) { return isBuy ? c.high >= price : c.low <= price; };
+    var touchEntry = function (c) { return isBuy ? c.low <= entry : c.high >= entry; };
+    var touchPrice = function (c, price) {
+      return price !== null && (isBuy ? c.low <= price : c.high >= price);
+    };
+    var touchTp = function (c, price) {
+      return price !== null && (isBuy ? c.high >= price : c.low <= price);
+    };
+    var filledBar = -1, maxTp = 0, realized = 0, remaining = 1;
     var entryLimit = Math.min(future.length, entryExpiryBars);
-    var filledAt = -1;
+
     for (var i = 0; i < entryLimit; i++) {
       var c = future[i];
-      if (filledAt < 0) {
-        var tpBefore = tps[0] !== null && touchTp(c, tps[0]);
-        var slBefore = touch(c, sl);
-        if (!touch(c, entry)) {
-          if (tpBefore || slBefore) {
-            return { filled: false, outcome: "MISSED", r: 0, exitBar: i, maxTp: 0 };
-          }
-          continue;
-        }
-        filledAt = i;
-        // Candle pengisi entry: SL & TP sama-sama tersentuh = SL dulu.
-        if (slBefore) {
-          return { filled: true, outcome: "SL", r: -1 - spreadPrice / risk, exitBar: i, maxTp: 0 };
-        }
-        if (tpBefore) {
-          // TP1 kena di candle yang sama sesudah entry terjemput: bagian
-          // TP1 terealisasi, sisa dilindungi BE; lanjutkan penilaian sisa.
-          return finishAfterTp1(1, i);
+      if (!touchEntry(c)) {
+        if (touchTp(c, tps[0]) || touchPrice(c, sl)) {
+          return { filled: false, terminal: true, outcome: "MISSED", r: 0,
+            exitBar: i, filledBar: -1, maxTp: 0, exitPrice: c.close };
         }
         continue;
       }
+      filledBar = i;
+      if (touchPrice(c, sl)) {
+        return { filled: true, terminal: true, outcome: "SL",
+          r: -1 - spreadPrice / risk, exitBar: i, filledBar: i, maxTp: 0,
+          exitPrice: sl };
+      }
+      if (touchTp(c, tps[0])) {
+        maxTp = 1;
+        realized += PARTIAL_WEIGHTS[0] * Math.abs(tps[0] - entry) / risk;
+        remaining -= PARTIAL_WEIGHTS[0];
+      }
+      break;
     }
-    if (filledAt < 0) {
-      return { filled: false, outcome: "EXPIRED_NO_FILL", r: 0, exitBar: entryLimit - 1, maxTp: 0 };
-    }
-    return finishAfterTp1(0, filledAt);
 
-    function finishAfterTp1(startTp, fromBar) {
-      // Umur trade dihitung dari bar terisi, terpisah dari expiry entry.
-      var tradeLimit = Math.min(future.length,
-        filledAt + Math.max(1, Math.round(tradeMaxBars || 96)));
-      var maxTp = startTp;
-      var realized = 0;
-      var remaining = 1;
-      for (var k = 0; k < maxTp; k++) {
-        realized += weights[k] * Math.abs(tps[k] - entry) / risk;
-        remaining -= weights[k];
+    if (filledBar < 0) {
+      if (future.length < entryExpiryBars && !dataComplete) {
+        return { filled: false, terminal: false, outcome: "OPEN_NO_FILL", r: null,
+          exitBar: future.length - 1, filledBar: -1, maxTp: 0 };
       }
-      var be = entry; // SL sisa pindah ke break-even setelah TP1
-      for (var j = fromBar + 1; j < tradeLimit; j++) {
-        var bar = future[j];
-        var slPrice = maxTp >= 1 ? be : sl;
-        var hitSl = touch(bar, slPrice);
-        var nextTp = maxTp < 3 ? tps[maxTp] : null;
-        var hitTp = nextTp !== null && touchTp(bar, nextTp);
-        if (hitSl && hitTp) hitTp = false; // SL dulu, konservatif
-        if (hitSl) {
-          var exitR = Math.abs(slPrice - entry) / risk * (maxTp >= 1 ? 0 : -1);
-          if (maxTp === 0) exitR = -1;
-          realized += remaining * exitR;
-          return {
-            filled: true,
-            outcome: maxTp >= 1 ? "TP" + maxTp + "+BE" : "SL",
-            r: realized - spreadPrice / risk,
-            exitBar: j, maxTp: maxTp
-          };
-        }
-        if (hitTp) {
-          realized += weights[maxTp] * Math.abs(nextTp - entry) / risk;
-          remaining -= weights[maxTp];
-          maxTp += 1;
-          if (maxTp >= 3) {
-            return {
-              filled: true, outcome: "TP3",
-              r: realized - spreadPrice / risk, exitBar: j, maxTp: 3
-            };
-          }
-          // TP2 & TP3 dalam candle yang sama tidak diasumsikan.
-        }
-      }
-      var lastClose = future[tradeLimit - 1] ? future[tradeLimit - 1].close : entry;
-      var signed = isBuy ? lastClose - entry : entry - lastClose;
-      realized += remaining * signed / risk;
-      return {
-        filled: true,
-        outcome: maxTp >= 1 ? "TP" + maxTp + "+EXPIRED" : "EXPIRED",
-        r: realized - spreadPrice / risk,
-        exitBar: tradeLimit - 1, maxTp: maxTp
-      };
+      return { filled: false, terminal: true, outcome: "EXPIRED_NO_FILL", r: 0,
+        exitBar: entryLimit - 1, filledBar: -1, maxTp: 0,
+        exitPrice: entryLimit > 0 ? future[entryLimit - 1].close : null };
     }
+
+    var tradeLimit = Math.min(future.length, filledBar + tradeMaxBars);
+    for (var j = filledBar + 1; j < tradeLimit; j++) {
+      var bar = future[j];
+      var slPrice = maxTp >= 1 ? entry : sl;
+      var hitSl = touchPrice(bar, slPrice);
+      var nextTp = maxTp < 3 ? tps[maxTp] : null;
+      var hitTp = touchTp(bar, nextTp);
+      if (hitSl) { // SL/BE dulu bila TP juga tersentuh candle yang sama
+        return { filled: true, terminal: true,
+          outcome: maxTp >= 1 ? "TP" + maxTp + "+BE" : "SL",
+          r: (maxTp >= 1 ? realized : -1) - spreadPrice / risk,
+          exitBar: j, filledBar: filledBar, maxTp: maxTp, exitPrice: slPrice };
+      }
+      if (hitTp) {
+        realized += PARTIAL_WEIGHTS[maxTp] * Math.abs(nextTp - entry) / risk;
+        remaining -= PARTIAL_WEIGHTS[maxTp];
+        maxTp += 1;
+        if (maxTp >= 3) {
+          return { filled: true, terminal: true, outcome: "TP3",
+            r: realized - spreadPrice / risk, exitBar: j,
+            filledBar: filledBar, maxTp: 3, exitPrice: tps[2] };
+        }
+      }
+    }
+
+    if (future.length < filledBar + tradeMaxBars && !dataComplete) {
+      return { filled: true, terminal: false, outcome: "OPEN", r: null,
+        realizedR: round(realized - spreadPrice / risk, 3),
+        exitBar: future.length - 1, filledBar: filledBar, maxTp: maxTp };
+    }
+    var last = future[tradeLimit - 1];
+    var lastClose = last ? last.close : entry;
+    var signed = isBuy ? lastClose - entry : entry - lastClose;
+    return { filled: true, terminal: true,
+      outcome: maxTp >= 1 ? "TP" + maxTp + "+EXPIRED" : "EXPIRED",
+      r: realized + remaining * signed / risk - spreadPrice / risk,
+      exitBar: tradeLimit - 1, filledBar: filledBar, maxTp: maxTp,
+      exitPrice: lastClose };
+  }
+
+  function simulateTrade(sig, future, entryExpiryBars, spreadPrice, tradeMaxBars) {
+    return evaluateTradeChronological(sig, future, {
+      entryExpiryBars: entryExpiryBars, spreadPrice: spreadPrice,
+      tradeMaxBars: tradeMaxBars, dataComplete: true
+    });
   }
 
   function* backtestGen(opts) {
@@ -380,8 +455,8 @@
     var windowBars = Math.max(80, num(o.windowBars) || 150);
     var entryExpiryBars = Math.max(4, Math.round(TF_EXPIRY_MIN[tf] * 60000 / TF_MS[tf]));
     var tradeMaxBars = TF_TRADE_MAX_BARS[tf];
-    var trades = [];
-    var signals = 0, missed = 0, noFill = 0, scanned = 0;
+    var candidates = [];
+    var scanned = 0;
     var lastKey = "";
 
     if (typeof build !== "function") {
@@ -419,37 +494,69 @@
         });
       } catch (_) { sig = null; }
 
+      // Sweep satu run: engine dipanggil sekali per bar untuk semua
+      // ambang. Kandidat skor >=4 dievaluasi kronologis sekali, lalu
+      // aturan satu-posisi diterapkan terpisah per ambang 4/5/6/7.
       var valid = sig && (sig.valid === true || sig.status === "VALID") &&
-        num(sig.entry) > 0 && num(sig.sl) > 0 && Number(sig.score) >= minScore;
-      if (!valid) { i += 1; continue; }
+        num(sig.entry) > 0 && num(sig.sl) > 0 && Number(sig.score) >= 4;
+      if (!valid) { lastKey = ""; i += 1; continue; }
 
-      var key = [sig.direction, sig.entryFmt || sig.entry, sig.slFmt || sig.sl].join("|");
+      var key = [sig.direction, sig.entryFmt || sig.entry, sig.slFmt || sig.sl,
+        Math.floor(Number(sig.score))].join("|");
       if (key === lastKey) { i += 1; continue; }
       lastKey = key;
-      signals += 1;
       var future = candles.slice(i + 1);
       var sim = simulateTrade(sig, future, entryExpiryBars, spreadPrice, tradeMaxBars);
       var exitIndex = i + 1 + Math.max(0, sim.exitBar);
-      if (!sim.filled) {
-        if (sim.outcome === "MISSED") missed += 1; else noFill += 1;
-      } else {
-        trades.push({
-          ts: bar.ts,
-          exitTs: candles[Math.min(exitIndex, candles.length - 1)].ts,
-          pair: pair, timeframe: tf,
-          method: sig.selectedMethodKey || sig.methodKey || "auto",
-          direction: sig.direction,
-          score: Number(sig.score),
-          session: sessionOf(bar.ts),
-          entry: num(sig.entry), sl: num(sig.sl),
-          tp1: num(sig.tp1), tp2: num(sig.tp2), tp3: num(sig.tp3),
-          outcome: sim.outcome, maxTp: sim.maxTp,
-          r: round(sim.r, 3)
-        });
-      }
-      // Satu posisi pada satu waktu: lompat melewati bar keluar.
-      i = Math.max(i + 1, exitIndex + 1);
+      candidates.push({
+        index: i, exitIndex: exitIndex, filled: sim.filled,
+        outcome: sim.outcome, maxTp: sim.maxTp, r: sim.filled ? round(sim.r, 3) : 0,
+        ts: bar.ts,
+        exitTs: candles[Math.min(exitIndex, candles.length - 1)].ts,
+        pair: pair, timeframe: tf,
+        method: sig.selectedMethodKey || sig.methodKey || "auto",
+        direction: sig.direction, score: Number(sig.score),
+        session: sessionOf(bar.ts),
+        entry: num(sig.entry), sl: num(sig.sl),
+        tp1: num(sig.tp1), tp2: num(sig.tp2), tp3: num(sig.tp3)
+      });
+      i += 1;
     }
+
+    function selectThreshold(threshold) {
+      var selected = [], nextFreeIndex = -1, sigCount = 0, miss = 0, nf = 0;
+      candidates.forEach(function (cand) {
+        if (cand.score < threshold || cand.index <= nextFreeIndex) return;
+        sigCount += 1;
+        nextFreeIndex = cand.exitIndex;
+        if (!cand.filled) {
+          if (cand.outcome === "MISSED") miss += 1; else nf += 1;
+        } else {
+          selected.push({
+            ts: cand.ts, exitTs: cand.exitTs, pair: cand.pair,
+            timeframe: cand.timeframe, method: cand.method,
+            direction: cand.direction, score: cand.score,
+            session: cand.session, entry: cand.entry, sl: cand.sl,
+            tp1: cand.tp1, tp2: cand.tp2, tp3: cand.tp3,
+            outcome: cand.outcome, maxTp: cand.maxTp, r: cand.r
+          });
+        }
+      });
+      var sum = summarizeTrades(selected.map(function (t) { return { r: t.r }; }));
+      return {
+        threshold: threshold, signals: sigCount, filled: selected.length,
+        missed: miss, noFill: nf, trades: selected,
+        n: sum.count, winRate: sum.winRate, winRateCi95: sum.winRateCi95,
+        totalR: sum.totalR, avgR: sum.avgR, avgRCi95: sum.avgRCi95,
+        profitFactor: sum.profitFactor, maxDrawdownR: sum.maxDrawdownR,
+        sampleLabel: sum.sampleLabel, smallSample: sum.smallSample,
+        summary: sum
+      };
+    }
+    var sweepThresholds = [4, 5, 6, 7].map(selectThreshold);
+    var chosen = selectThreshold(minScore);
+    var trades = chosen.trades;
+    var signals = chosen.signals, missed = chosen.missed, noFill = chosen.noFill;
 
     var flat = trades.map(function (t) {
       return {
@@ -479,6 +586,11 @@
       byScore: groupStats(flat, function (x) { return x.scoreBand; }),
       curve: curve,
       trades: trades,
+      sweepThresholds: sweepThresholds.map(function (x) {
+        var copy = {}; Object.keys(x).forEach(function (k) {
+          if (k !== "trades") copy[k] = x[k];
+        }); return copy;
+      }),
       honestyNote: "Hasil masa lalu bukan jaminan hasil ke depan. News lock historis " +
         "tidak disimulasikan, slippage di luar spread tidak dihitung, dan sampel " +
         "kecil (<20 trade) belum bisa disimpulkan. Kalibrasi skor masih diuji " +
@@ -547,6 +659,8 @@
     scoreGroupLabel: scoreGroupLabel,
     TF_TRADE_MAX_BARS: TF_TRADE_MAX_BARS,
     journalR: journalR,
+    partialRForOutcome: partialRForOutcome,
+    evaluateTradeChronological: evaluateTradeChronological,
     summarizeTrades: summarizeTrades,
     journalStats: journalStats,
     cleanCandles: cleanCandles,
