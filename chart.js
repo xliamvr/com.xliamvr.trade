@@ -583,6 +583,26 @@
     if (changed && st.key) saveJSON(st.key, st.drawings);
   }
 
+  // Watermark memakai Pirata One (font display OLF yang sudah dimuat di
+  // index.html). Canvas tidak menunggu webfont: minta font dimuat sekali,
+  // lalu gambar ulang canvas terakhir agar watermark langsung berganti
+  // begitu font tiba, tanpa menunggu tick/render berikutnya.
+  var WATERMARK_FONT = '"Pirata One", "Cinzel Decorative", Georgia, serif';
+  var watermarkFontRequested = false;
+  function ensureWatermarkFont(canvas) {
+    if (watermarkFontRequested) return;
+    watermarkFontRequested = true;
+    try {
+      var fonts = global.document && global.document.fonts;
+      if (!fonts || !fonts.load) return;
+      if (fonts.check && fonts.check('52px "Pirata One"')) return;
+      fonts.load('52px "Pirata One"').then(function () {
+        if (canvas && canvas._liamLast) rerenderCanvas(canvas);
+      }).catch(function () {});
+    } catch (_) {}
+  }
+  function watermarkFont(size) { return size + 'px ' + WATERMARK_FONT; }
+
   // ---------- Render ----------
   function render(canvas, rawCandles, opts) {
     opts = opts || {};
@@ -725,18 +745,28 @@
         ctx.fillText(sourceLine, 8, 46);
       }
     }
+    ensureWatermarkFont(canvas);
     ctx.fillStyle = C.watermark;
     ctx.textAlign = 'center';
+    ctx.save();
+    // Glow sangat tipis mengikuti warna judul tema; alpha watermark tetap
+    // rendah agar candle/zona di atasnya tidak terganggu.
+    ctx.shadowColor = C.title;
+    ctx.shadowBlur = miniClean ? 4 : 10;
     if (miniClean) {
       // Hanya watermark xliamvr sangat halus di panel bersih.
-      ctx.font = '600 ' + Math.max(11, Math.min(14, cssW * 0.07)) + 'px system-ui, sans-serif';
+      ctx.font = watermarkFont(Math.max(13, Math.min(17, cssW * 0.085)));
       ctx.fillText('xliamvr', cssW / 2, cssH * 0.58);
     } else {
-      ctx.font = '700 ' + Math.max(30, Math.min(52, cssW * 0.13)) + 'px system-ui, sans-serif';
+      var pairSize = Math.max(30, Math.min(52, cssW * 0.13));
+      ctx.font = '800 ' + pairSize + 'px "Plus Jakarta Sans", system-ui, sans-serif';
+      try { ctx.letterSpacing = '2px'; } catch (_) {}
       ctx.fillText(pair, cssW / 2, cssH * 0.56);
-      ctx.font = '600 ' + Math.max(20, Math.min(34, cssW * 0.085)) + 'px system-ui, sans-serif';
-      ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + Math.max(30, Math.min(52, cssW * 0.13)) * 0.95);
+      try { ctx.letterSpacing = '0px'; } catch (_) {}
+      ctx.font = watermarkFont(Math.max(24, Math.min(40, cssW * 0.10)));
+      ctx.fillText('xliamvr', cssW / 2, cssH * 0.56 + pairSize * 0.98);
     }
+    ctx.restore();
     if (candles.length < 20) {
       ctx.fillStyle = C.label;
       ctx.font = (miniClean ? '10px' : '13px') + ' system-ui, sans-serif';
@@ -2411,7 +2441,7 @@
       heikinAshi: heikinAshi, sessionAverageSeries: sessionAverageSeries,
       atrSeries: atrSeries, channelFourth: channelFourth,
       sanitizeParams: sanitizeParams, mergeDrawingLists: mergeDrawingLists,
-      validDrawing: validDrawing
+      validDrawing: validDrawing, watermarkFont: watermarkFont, WATERMARK_FONT: WATERMARK_FONT
     }
   };
 })(typeof window !== 'undefined' ? window : globalThis);
