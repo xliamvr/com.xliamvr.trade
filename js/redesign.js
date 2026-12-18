@@ -117,7 +117,7 @@
 
   /* ---------- Hero 3D prosedural (canvas, tanpa library berat) ---------- */
   var PALETTES = {
-    olympus: { main: '#b8860b', glow: 'rgba(212,175,55,', up: '#d4af37', down: '#8a6d1f', ring: 'rgba(180,130,20,.55)' },
+    olympus: { main: '#ffd75e', glow: 'rgba(255,190,40,', up: '#ffcf3f', down: '#b07fe8', ring: 'rgba(255,215,94,.8)' },
     asgard: { main: '#c084fc', glow: 'rgba(168,85,247,', up: '#f59e0b', down: '#a855f7', ring: 'rgba(192,132,252,.55)' },
     tartarus: { main: '#ffffff', glow: 'rgba(255,255,255,', up: '#ffffff', down: '#737373', ring: 'rgba(255,255,255,.5)' }
   };
@@ -196,33 +196,78 @@
         var depth = (Math.sin(th2) + 1) / 2;
         var ox = cx + Math.cos(th2) * R * 1.62;
         var oy = cy + Math.sin(th2) * R * .58 - i * 2.2 + Math.sin(t * 1.4 + i) * 3;
-        var ch = (10 + (i % 4) * 6) * (.55 + depth * .6), cw = 5 + depth * 4;
+        var ch = (16 + (i % 4) * 9) * (.6 + depth * .65), cw = 7 + depth * 6;
         ctx.globalAlpha = .35 + depth * .65;
         ctx.strokeStyle = i % 2 ? pal.down : pal.up; ctx.lineWidth = 1.4;
         ctx.beginPath(); ctx.moveTo(ox, oy - ch * .75); ctx.lineTo(ox, oy + ch * .75); ctx.stroke();
-        ctx.fillStyle = i % 2 ? pal.down : pal.up;
-        ctx.fillRect(ox - cw / 2, oy - ch / 2, cw, ch);
+        var cg = ctx.createLinearGradient(ox, oy - ch / 2, ox, oy + ch / 2);
+        cg.addColorStop(0, i % 2 ? pal.down : pal.up); cg.addColorStop(1, pal.glow + '.25)');
+        ctx.fillStyle = cg; ctx.shadowColor = i % 2 ? pal.down : pal.up; ctx.shadowBlur = 10 * depth;
+        ctx.fillRect(ox - cw / 2, oy - ch / 2, cw, ch); ctx.shadowBlur = 0;
       }
       ctx.globalAlpha = 1;
+      // bayangan melayang di bawah mata (kedalaman)
+      ctx.beginPath();
+      ctx.ellipse(cx, cy + R * 1.28, R * 1.25, R * .20, 0, 0, 6.29);
+      ctx.fillStyle = 'rgba(0,0,0,.30)'; ctx.fill();
       // mata OLF: almond + iris mengikuti yaw/pitch
       var ew = R * 1.55, eh = R * .82;
+      // lapisan ekstrusi belakang (offset mengikuti yaw = terasa tebal/3D)
+      for (var lay = 3; lay >= 1; lay--) {
+        var lox = -Math.sin(yaw) * lay * 5, loy = lay * 3.2;
+        ctx.beginPath();
+        ctx.moveTo(cx - ew + lox, cy + loy);
+        ctx.quadraticCurveTo(cx + lox, cy - eh * 1.5 + loy, cx + ew + lox, cy + loy);
+        ctx.quadraticCurveTo(cx + lox, cy + eh * 1.5 + loy, cx - ew + lox, cy + loy);
+        ctx.closePath();
+        ctx.strokeStyle = pal.glow + (0.16 + lay * 0.08) + ')'; ctx.lineWidth = 2.4; ctx.stroke();
+      }
       ctx.beginPath();
       ctx.moveTo(cx - ew, cy);
       ctx.quadraticCurveTo(cx, cy - eh * 1.5, cx + ew, cy);
       ctx.quadraticCurveTo(cx, cy + eh * 1.5, cx - ew, cy);
       ctx.closePath();
-      ctx.strokeStyle = pal.main; ctx.lineWidth = 2.6;
-      ctx.shadowColor = pal.glow + '.8)'; ctx.shadowBlur = 16;
+      var eg = ctx.createLinearGradient(cx, cy - eh, cx, cy + eh);
+      eg.addColorStop(0, pal.glow + '.42)'); eg.addColorStop(.5, pal.glow + '.14)'); eg.addColorStop(1, pal.glow + '.34)');
+      ctx.fillStyle = eg; ctx.fill();
+      ctx.strokeStyle = pal.main; ctx.lineWidth = 3.4;
+      ctx.shadowColor = pal.glow + '.9)'; ctx.shadowBlur = 22;
       ctx.stroke(); ctx.shadowBlur = 0;
+      ctx.beginPath();
+      ctx.moveTo(cx - ew * .86, cy);
+      ctx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew * .86, cy);
+      ctx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew * .86, cy);
+      ctx.closePath(); ctx.strokeStyle = pal.ring; ctx.lineWidth = 1.4; ctx.stroke();
       var ix = cx + Math.sin(yaw) * R * .34, iy = cy + pitch * R * .5;
       var ig = ctx.createRadialGradient(ix, iy, 2, ix, iy, R * .52);
       ig.addColorStop(0, pal.glow + '.95)'); ig.addColorStop(.55, pal.glow + '.45)'); ig.addColorStop(1, pal.glow + '0)');
       ctx.fillStyle = ig;
       ctx.beginPath(); ctx.arc(ix, iy, R * .52, 0, 6.29); ctx.fill();
-      ctx.strokeStyle = pal.main; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(ix, iy, R * .34, 0, 6.29); ctx.stroke();
-      ctx.fillStyle = pal.main;
-      ctx.beginPath(); ctx.arc(ix, iy, R * .10, 0, 6.29); ctx.fill();
+      [0.42, 0.34, 0.26].forEach(function (rr, ri) {
+        ctx.strokeStyle = ri === 1 ? pal.main : pal.ring; ctx.lineWidth = ri === 1 ? 2.6 : 1.4;
+        ctx.beginPath(); ctx.arc(ix, iy, R * rr, 0, 6.29); ctx.stroke();
+      });
+      for (var sp = 0; sp < 12; sp++) {
+        var sa = sp / 12 * Math.PI * 2 + yaw * .6;
+        ctx.strokeStyle = pal.ring; ctx.lineWidth = 1.1;
+        ctx.beginPath();
+        ctx.moveTo(ix + Math.cos(sa) * R * .13, iy + Math.sin(sa) * R * .13);
+        ctx.lineTo(ix + Math.cos(sa) * R * .32, iy + Math.sin(sa) * R * .32);
+        ctx.stroke();
+      }
+      ctx.fillStyle = pal.main; ctx.shadowColor = pal.glow + '.9)'; ctx.shadowBlur = 14;
+      ctx.beginPath(); ctx.arc(ix, iy, R * .11, 0, 6.29); ctx.fill(); ctx.shadowBlur = 0;
+      ctx.fillStyle = 'rgba(255,255,255,.9)';
+      ctx.beginPath(); ctx.arc(ix - R * .05, iy - R * .06, R * .035, 0, 6.29); ctx.fill();
+      // segmen cincin DEPAN (melintas di depan mata = parallax 3D)
+      ctx.beginPath();
+      for (var fa = 0; fa <= 40; fa++) {
+        var fth = fa / 40 * Math.PI + yaw;
+        var fx = cx + Math.cos(fth) * R * 1.45, fy = cy + Math.sin(fth) * R * 1.45 * .38 + Math.sin(yaw) * 6;
+        if (fa === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
+      }
+      ctx.strokeStyle = pal.main; ctx.lineWidth = 2.2;
+      ctx.shadowColor = pal.glow + '.8)'; ctx.shadowBlur = 10; ctx.stroke(); ctx.shadowBlur = 0;
       // bintang atas-bawah logo
       [[cx, cy - eh * 1.85], [cx, cy + eh * 1.85]].forEach(function (p) {
         ctx.beginPath();
@@ -240,7 +285,12 @@
     var set = function (id, v) { var e = $(id); if (e && v) e.textContent = v; };
     set('rd-sum-xau', txt('pair-btn-price-XAUUSD')); set('rd-sum-xau-sub', 'EUR ' + (txt('pair-btn-price-EURUSD') || '--') + ' · US100 ' + (txt('pair-btn-price-US100') || '--'));
     set('rd-sum-btc', txt('pair-btn-price-BTCUSDT')); set('rd-sum-btc-sub', txt('header-feed-status-badge'));
-    set('rd-sum-signal', txt('sig-score-label') || '--'); set('rd-sum-signal-sub', txt('sig-method-label'));
+    (function () {
+      var raw = txt('sig-score-label'), m = raw.match(/([0-9]+(?:\.[0-9]+)?)\s*\/\s*10/);
+      var st = (raw.match(/\(([A-Z_]+)\)/) || [])[1];
+      set('rd-sum-signal', m ? m[1] + ' / 10' : '--');
+      set('rd-sum-signal-sub', st ? st.replace(/_/g, ' ') : (txt('sig-method-label') || ''));
+    })();
     set('rd-sum-news', txt('news-stage-countdown') || '--'); set('rd-sum-news-sub', txt('news-stage-badge'));
     set('rd-hero-session', txt('session-badge'));
   }
@@ -255,17 +305,23 @@
   ];
   var wheel = { offset: 0, target: 0, vel: 0, active: 'beranda', dragging: false, moved: 0 };
   function angleFor(i) { return (i - 2) * 27; }
+  var NAV_X = [-124, -62, 0, 62, 124]; /* posisi ikon TETAP, tidak berpindah */
   function layoutWheel() {
     document.querySelectorAll('#rd-wheel .rd-item').forEach(function (el, i) {
-      var a = (angleFor(i) + wheel.offset) * Math.PI / 180;
-      var dist = Math.abs(angleFor(i) + wheel.offset);
-      var scale = Math.max(.72, 1.18 - dist / 90);
-      var x = Math.sin(a) * 138, y = -(Math.cos(a) * 58 - 58);
-      el.style.transform = 'translate(' + x + 'px,' + y + 'px) scale(' + scale + ')';
-      el.style.opacity = String(Math.max(.45, 1 - dist / 110));
-      el.classList.toggle('active', NAV[i].tab === wheel.active);
-      el.setAttribute('aria-current', NAV[i].tab === wheel.active ? 'page' : 'false');
+      var active = NAV[i].tab === wheel.active;
+      var y = -Math.round(10 * Math.cos(NAV_X[i] / 124 * Math.PI / 2)); /* busur dangkal tetap */
+      el.style.transform = 'translate(' + NAV_X[i] + 'px,' + y + 'px) scale(' + (active ? 1.12 : .94) + ')';
+      el.style.opacity = active ? '1' : '.82';
+      el.classList.toggle('active', active);
+      el.setAttribute('aria-current', active ? 'page' : 'false');
     });
+    /* cincin di belakang yang bergerak/berputar mengikuti pilihan aktif */
+    var ring = document.querySelector('#rd-wheel .rd-ring');
+    if (ring) {
+      var idx = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; }));
+      var y = -Math.round(10 * Math.cos(NAV_X[idx] / 124 * Math.PI / 2));
+      ring.style.transform = 'translate(' + NAV_X[idx] + 'px,' + y + 'px) rotate(' + (wheel.offset * 4) + 'deg)';
+    }
   }
   function springWheel() {
     if (motionOff()) { wheel.offset = wheel.target; layoutWheel(); return; }
@@ -283,7 +339,7 @@
     var i = NAV.findIndex(function (n) { return n.tab === tab; });
     if (i < 0) return;
     wheel.active = tab;
-    if (rotate !== false) { wheel.target = -angleFor(i); springWheel(); } else layoutWheel();
+    if (rotate !== false) { wheel.target = i * 72; springWheel(); } else { wheel.offset = wheel.target = i * 72; layoutWheel(); }
   }
   function buildWheel() {
     var nav = document.querySelector('nav');
@@ -292,7 +348,7 @@
     nav.setAttribute('aria-label', 'Navigasi utama');
     var old = nav.innerHTML;
     nav.innerHTML = '<div id="rd-wheel" role="navigation" aria-label="Roda navigasi">' +
-      '<div class="rd-arc" aria-hidden="true"></div>' +
+      '<div class="rd-arc" aria-hidden="true"></div><div class="rd-ring" aria-hidden="true"></div>' +
       NAV.map(function (n) {
         return '<button type="button" class="rd-item" data-rd-nav="' + n.tab + '" aria-label="' + n.label + '">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + n.svg + '</svg>' +
@@ -312,14 +368,13 @@
       if (!wheel.dragging) return;
       var dx = e.clientX - startX;
       wheel.moved = Math.max(wheel.moved, Math.abs(dx));
-      wheel.offset = Math.max(-62, Math.min(62, startOffset + dx * .28));
-      layoutWheel();
+      wheel.dragDx = dx;
     });
     var end = function () {
       if (!wheel.dragging) return; wheel.dragging = false;
       if (wheel.moved > 8) {
-        var best = 0, bd = 1e9;
-        NAV.forEach(function (n, i) { var d = Math.abs(angleFor(i) + wheel.offset); if (d < bd) { bd = d; best = i; } });
+        var cur = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; }));
+        var best = Math.max(0, Math.min(NAV.length - 1, cur + Math.round((wheel.dragDx || 0) / 56)));
         if (window.switchMainTab) window.switchMainTab(NAV[best].tab);
         setTimeout(function () { wheel.moved = 0; }, 60);
       }
@@ -333,7 +388,7 @@
     }
     var activePane = document.querySelector('.tab-pane.active');
     setActiveTab(activePane ? activePane.id.replace('tab-', '') : 'beranda', false);
-    wheel.offset = wheel.target = -angleFor(Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; })));
+    wheel.offset = wheel.target = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; })) * 72;
     layoutWheel();
   }
 
@@ -355,10 +410,69 @@
   function buildDisclosure() {
     disclose($('session-desc'), 'Detail sesi');
     disclose($('intel-regime-advice'), 'Detail kondisi pasar');
+    disclose($('us100-index-note'), 'Catatan selisih US100');
     var sig = $('sig-score-breakdown'); // sudah tersembunyi bawaan; biarkan
     document.querySelectorAll('#tab-beranda .glass-card > p.text-\\[11px\\], #tab-beranda .glass-card > p.text-xs').forEach(function (p) {
       if ((p.textContent || '').length > 90) disclose(p, 'Lihat penjelasan');
     });
+  }
+
+
+  /* ---------- Kontrol kustom: chip geser + saklar ---------- */
+  var CHIP_GROUPS = ['.pair-select-btn', '.tf-select-btn', '.news-pair-btn', '.news-period-btn',
+    '.news-impact-btn', '.news-currency-btn', '.log-pair-btn', '.recap-period-btn'];
+  var ACTIVE_RE = /bg-blue-600|bg-cyan-500|bg-sky-500|bg-amber-500/;
+  var chipTracks = [];
+  function chipActive(btn) { return ACTIVE_RE.test(btn.className || ''); }
+  function moveIndicator(track) {
+    var ind = track.querySelector(':scope > .olf-chip-ind');
+    var btn = track.querySelector(':scope > button.olf-active');
+    if (!ind) return;
+    if (!btn || !btn.offsetWidth) { ind.style.opacity = '0'; return; }
+    ind.style.opacity = '1';
+    ind.style.width = btn.offsetWidth + 'px';
+    ind.style.height = btn.offsetHeight + 'px';
+    ind.style.transform = 'translate(' + btn.offsetLeft + 'px,' + btn.offsetTop + 'px)';
+  }
+  function syncTrack(track) {
+    var btns = track.querySelectorAll(':scope > button');
+    var any = false;
+    btns.forEach(function (b) { if (chipActive(b)) any = true; });
+    btns.forEach(function (b) {
+      var on = any ? chipActive(b) : b.classList.contains('olf-active');
+      if (b.classList.contains('olf-active') !== on) b.classList.toggle('olf-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+    moveIndicator(track);
+  }
+  function buildControls() {
+    ['chk-cold-intro', 'chk-dev-fps-overlay', 'cloudEnabledToggle', 'chk-news-push-very-high', 'chk-data-saver']
+      .forEach(function (id) { var e = $(id); if (e) e.classList.add('olf-switch'); });
+    CHIP_GROUPS.forEach(function (sel) {
+      var first = document.querySelector(sel);
+      if (!first || !first.parentNode) return;
+      var track = first.parentNode;
+      if (track.classList.contains('olf-chip-track')) return;
+      track.classList.add('olf-chip-track');
+      var ind = document.createElement('span');
+      ind.className = 'olf-chip-ind'; ind.setAttribute('aria-hidden', 'true');
+      track.insertBefore(ind, track.firstChild);
+      chipTracks.push(track);
+      track.querySelectorAll(':scope > button').forEach(function (b) {
+        b.addEventListener('click', function () {
+          track.querySelectorAll(':scope > button').forEach(function (x) { x.classList.toggle('olf-active', x === b); });
+          moveIndicator(track);
+          setTimeout(function () { syncTrack(track); }, 60);
+        });
+      });
+      if (window.MutationObserver) {
+        new MutationObserver(function () { syncTrack(track); })
+          .observe(track, { attributes: true, attributeFilter: ['class'], subtree: true });
+      }
+      syncTrack(track);
+    });
+    window.addEventListener('resize', function () { chipTracks.forEach(moveIndicator); });
+    setInterval(function () { chipTracks.forEach(moveIndicator); }, 1200);
   }
 
   function init() {
@@ -368,10 +482,11 @@
     buildHero();
     buildWheel();
     buildDisclosure();
+    buildControls();
     refreshSummary();
     setInterval(refreshSummary, 2000);
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-  window.LiamRedesign = { applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES };
+  window.LiamRedesign = { applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack };
 })();
