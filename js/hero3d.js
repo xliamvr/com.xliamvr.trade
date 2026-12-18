@@ -11,7 +11,10 @@
   var root = document.documentElement;
   var reduced = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   function tier() { return root.getAttribute('data-motion-tier') || 'normal'; }
-  function stillMode() { return reduced || tier() === 'off' || tier() === 'hemat'; }
+  /* Hemat = tetap bergerak, hanya lebih ringan. Diam hanya bila Liam memilih
+     tier 'off' atau sistem meminta reduced-motion. */
+  function stillMode() { return reduced || tier() === 'off'; }
+  function hematMode() { return tier() === 'hemat'; }
   function theme() {
     var t = root.getAttribute('data-theme');
     return (t === 'olympus' || t === 'tartarus') ? t : 'asgard';
@@ -33,7 +36,7 @@
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = './js/vendor/three.min.js?v=5.1.0';
+      s.src = './js/vendor/three.min.js?v=5.4.0';
       s.async = true;
       s.onload = function () { window.THREE ? resolve(window.THREE) : reject(new Error('THREE kosong')); };
       s.onerror = reject;
@@ -42,7 +45,7 @@
   }
 
   var PALETTES = {
-    olympus: { stone: 0xf3e5c3, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0xd4a017, accent: 0xffc93f, accent2: 0x8b5cf6, glow: 0xffd75e, up: 0xffb020, down: 0x9b6dd6, cloth: 0xb91c1c, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff, creature: 0x0f766e, creatureGlow: 0xffd75e, asteroid: 0x8a6a42 },
+    olympus: { stone: 0xf3e5c3, stoneDark: 0xcbb27e, rock: 0x9a7d4f, roof: 0xd4a017, accent: 0xffc93f, accent2: 0x8b5cf6, glow: 0xffd75e, up: 0xffb020, down: 0x9b6dd6, cloth: 0xb91c1c, skin: 0xe8b48c, fog: 0xf6e3b4, hemiSky: 0xfff3d6, hemiGround: 0x8a6a30, sun: 0xffe9b0, cloud: 0xffffff, creature: 0x0b4f4a, creatureGlow: 0xffc93f, asteroid: 0x7c5a2e },
     asgard: { stone: 0x4a3577, stoneDark: 0x2c1c4e, rock: 0x241640, roof: 0x7c3aed, accent: 0xc084fc, accent2: 0xf59e0b, glow: 0xa855f7, up: 0xf59e0b, down: 0xa855f7, cloth: 0x6d28d9, skin: 0xd9a37e, fog: 0x1b0f38, hemiSky: 0xc4b5fd, hemiGround: 0x1e1038, sun: 0xe9d5ff, cloud: 0x8b7bb8, creature: 0x5b21b6, creatureGlow: 0xc084fc, asteroid: 0x3b2566 },
     tartarus: { stone: 0x2a2a2a, stoneDark: 0x111111, rock: 0x0a0a0a, roof: 0x1c1c1c, accent: 0xffffff, accent2: 0xd4d4d4, glow: 0xffffff, up: 0xffffff, down: 0x737373, cloth: 0x262626, skin: 0xbdbdbd, fog: 0x000000, hemiSky: 0xffffff, hemiGround: 0x000000, sun: 0xffffff, cloud: 0x555555, creature: 0x050505, creatureGlow: 0xffffff, asteroid: 0x1a1a1a }
   };
@@ -55,7 +58,7 @@
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     } catch (_) { fallback(); return; }
     if (!renderer || !renderer.getContext()) { fallback(); return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stillMode() ? 1 : 1.75));
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stillMode() ? 1 : hematMode() ? 1.25 : 1.75));
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
 
@@ -90,7 +93,7 @@
     var cloth = mat('cloth', { roughness: 0.9, metalness: 0 });
     var skin = mat('skin', { roughness: 0.65, metalness: 0 });
     var darkMetal = mat('stoneDark', { roughness: 0.4, metalness: 0.7 });
-    var creatureMat = mat('creature', { roughness: 0.55, metalness: 0.25, emissiveIntensity: 0.35 });
+    var creatureMat = mat('creature', { roughness: 0.5, metalness: 0.3, emissiveIntensity: 0.18 });
     var creatureGlow = mat('creatureGlow', { roughness: 0.25, metalness: 0.1, emissiveIntensity: 1.8 });
     var asteroidMat = mat('asteroid', { roughness: 0.95, metalness: 0.05 });
 
@@ -254,10 +257,11 @@
       for (var si = 0; si < segCount; si++) {
         var taper = 1 - Math.abs(si / (segCount - 1) - 0.18) * 0.75;
         var seg = new THREE.Mesh(new THREE.SphereGeometry(0.34 * taper, 12, 9), creatureMat);
-        seg.scale.set(1.35, 0.82, 0.9);
+        seg.scale.set(2.3, 0.78, 0.88);
         bgGroup.add(seg); bgCreatures.serpent.push(seg);
-        if (si % 3 === 1 && si > 2 && si < segCount - 3) {
-          var fin = new THREE.Mesh(new THREE.ConeGeometry(0.16, 0.5, 4), creatureGlow);
+        if (si % 2 === 0 && si > 1 && si < segCount - 2) {
+          var fin = new THREE.Mesh(new THREE.ConeGeometry(0.2, 0.62, 4), creatureGlow);
+          fin.scale.z = 0.28;
           fin.userData.seg = si; bgGroup.add(fin); bgCreatures.serpent.push(fin);
         }
       }
@@ -485,13 +489,13 @@
       var g = new THREE.Group();
       var car = new THREE.Group(); car.position.y = 0.85; g.add(car); anim.car = car;
       /* badan utama membulat (kotak + hidung miring) */
-      box(3.3, 0.52, 1.5, accent, 0, 0.42, 0, car);
-      var nose = box(0.95, 0.4, 1.42, accent, 1.95, 0.34, 0, car); nose.rotation.z = -0.16;
+      box(3.3, 0.52, 1.5, roof, 0, 0.42, 0, car);
+      var nose = box(0.95, 0.4, 1.42, roof, 1.95, 0.34, 0, car); nose.rotation.z = -0.16;
       box(3.45, 0.16, 1.58, darkMetal, 0, 0.13, 0, car);
       box(1.15, 0.3, 1.54, accent2, -1.55, 0.62, 0, car);
       /* kabin kaca */
       var cabin = box(1.65, 0.58, 1.3, stoneDark, -0.25, 0.95, 0, car);
-      var glass = box(1.5, 0.42, 1.34, glowMat, -0.25, 0.98, 0, car); glass.scale.set(1, 1, 1);
+      var glass = box(1.5, 0.42, 1.34, accent2, -0.25, 0.98, 0, car); glass.scale.set(1, 1, 1);
       var roofBar = box(1.8, 0.12, 1.42, accent, -0.25, 1.3, 0, car);
       var crystal = new THREE.Mesh(new THREE.OctahedronGeometry(0.22), glowMat);
       crystal.position.set(-0.25, 1.66, 0); crystal.scale.y = 1.8; car.add(crystal); anim.crystals.push(crystal);
@@ -517,7 +521,7 @@
       [[1.35, 0.82], [1.35, -0.82], [-1.35, 0.82], [-1.35, -0.82]].forEach(function (p) {
         var wheel = new THREE.Group(); wheel.position.set(p[0], 0.08, p[1]); car.add(wheel);
         var tire = new THREE.Mesh(new THREE.TorusGeometry(0.34, 0.14, 10, 24), darkMetal); wheel.add(tire);
-        var hub = cyl(0.17, 0.17, 0.16, 12, accent, 0, 0, 0, wheel); hub.rotation.x = Math.PI / 2;
+        var hub = cyl(0.17, 0.17, 0.16, 12, roof, 0, 0, 0, wheel); hub.rotation.x = Math.PI / 2;
         for (var sp = 0; sp < 3; sp++) {
           var spoke = box(0.62, 0.09, 0.07, accent2, 0, 0, 0, wheel);
           spoke.rotation.z = sp * Math.PI / 3;
@@ -718,7 +722,7 @@
         var segs = bgCreatures.serpent;
         for (var i = 0; i < segs.length; i++) {
           var idx = segs[i].userData.seg !== undefined ? segs[i].userData.seg : i;
-          var a = t * 0.09 + idx * 0.115;
+          var a = t * 0.09 + idx * 0.072;
           var x = Math.cos(a) * 8.1;
           var z = -5.2 + Math.sin(a) * 2.4;
           var y = 3.1 + Math.sin(a * 3 - t * 1.7) * 0.38 + Math.sin(a) * 0.5;
@@ -803,7 +807,7 @@
       if (!running) return;
       raf = requestAnimationFrame(frame);
       if (document.hidden || !inView || !homeActive()) return;
-      if (ts - last < 33) return; /* ±30fps cukup, hemat baterai */
+      if (ts - last < (hematMode() ? 50 : 33)) return; /* normal ±30fps, hemat ±20fps tetap bergerak */
       last = ts;
       if (!mode) {
         yaw += vyaw; vyaw *= 0.95;
@@ -837,7 +841,7 @@
     renderOnce(1.2);
     startStop();
     window.__rdHero3d = {
-      ok: true, setSubject: setSubject,
+      ok: true, setSubject: setSubject, stillMode: stillMode, hematMode: hematMode, isRunning: function () { return running; },
       getSubject: function () { return subject; },
       subjects: Object.keys(BUILDERS),
       renderOnce: renderOnce,
