@@ -333,7 +333,27 @@
     };
   }
 
-  async function fetchBinanceKlines(pair, timeframe, limit) {
+
+  var FETCH_TIMEOUT_MS = 8000;
+  function fetchWithTimeout(url, options, timeoutMs) {
+    var ms = Number(timeoutMs) > 0 ? Number(timeoutMs) : FETCH_TIMEOUT_MS;
+    if (typeof AbortController === 'undefined') return fetch(url, options || {});
+    var ctrl = new AbortController();
+    var timer = setTimeout(function () { try { ctrl.abort(); } catch (_) {} }, ms);
+    var opts = Object.assign({}, options || {}, { signal: ctrl.signal });
+    return fetch(url, opts).then(function (resp) {
+      clearTimeout(timer);
+      return resp;
+    }, function (err) {
+      clearTimeout(timer);
+      if (err && (err.name === 'AbortError' || ctrl.signal.aborted)) {
+        throw new Error('Timeout ' + Math.round(ms / 1000) + ' detik mengambil candle (jaringan lambat/tergantung)');
+      }
+      throw err;
+    });
+  }
+
+  async function fetchBinanceKlines(pair, timeframe, limit, timeoutMs) {
     const p = normalizePair(pair);
     const tf = normalizeTimeframe(timeframe);
     const interval = TF_TO_BINANCE[tf];
@@ -346,7 +366,7 @@
     let lastErr = null;
     for (let i = 0; i < endpoints.length; i += 1) {
       try {
-        const resp = await fetch(endpoints[i], { cache: 'no-store' });
+        const resp = await fetchWithTimeout(endpoints[i], { cache: 'no-store' }, timeoutMs);
         if (!resp.ok) {
           throw new Error(`Binance klines HTTP ${resp.status}`);
         }
@@ -366,7 +386,7 @@
     throw lastErr || new Error('Gagal mengambil candle Binance');
   }
 
-  async function fetchTwelveDataSeries(pair, timeframe, limit, apiKeyOverride) {
+  async function fetchTwelveDataSeries(pair, timeframe, limit, apiKeyOverride, timeoutMs) {
     const p = normalizePair(pair);
     const tf = normalizeTimeframe(timeframe);
     const interval = TF_TO_TWELVEDATA[tf];
@@ -379,7 +399,7 @@
     }
 
     const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}&timezone=UTC&apikey=${encodeURIComponent(apiKey)}`;
-    const resp = await fetch(url, { cache: 'no-store' });
+    const resp = await fetchWithTimeout(url, { cache: 'no-store' }, timeoutMs);
     if (!resp.ok) {
       throw new Error(`TwelveData HTTP ${resp.status}`);
     }
@@ -446,10 +466,10 @@
         let candles;
         let source;
         if (p === 'BTCUSDT') {
-          candles = await fetchBinanceKlines(p, tf, limit);
+          candles = await fetchBinanceKlines(p, tf, limit, opts.timeoutMs);
           source = 'binance';
         } else {
-          candles = await fetchTwelveDataSeries(p, tf, limit, opts.apiKey);
+          candles = await fetchTwelveDataSeries(p, tf, limit, opts.apiKey, opts.timeoutMs);
           source = 'twelvedata';
         }
         return saveCachedCandles(p, tf, candles, source);
@@ -585,6 +605,8 @@
     normalizeCandles,
     getCachedCandles,
     fetchCandles,
+    fetchWithTimeout,
+    FETCH_TIMEOUT_MS,
     fetchMultiTimeframeBundle,
     clearCandleCache
   };
