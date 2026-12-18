@@ -69,7 +69,8 @@ async function loadCloudSettings() {
 
     const minScoreEl = document.getElementById("minScoreInput");
     if (minScoreEl && cfg.minScore !== undefined) {
-      minScoreEl.value = cfg.minScore;
+      minScoreEl.value = Math.min(10, Math.max(4, Number(cfg.minScore) || 5));
+      if (typeof syncMinScoreFromInput === "function") syncMinScoreFromInput();
     }
 
     const lotEl = document.getElementById("lotInput");
@@ -109,16 +110,16 @@ async function saveCloudSettings(silent = false) {
   const minScoreEl = document.getElementById("minScoreInput");
   const lotEl = document.getElementById("lotInput");
 
-  const parsedMinScore = minScoreEl ? parseFloat(minScoreEl.value) : 4;
-  const parsedLot = lotEl ? parseFloat(lotEl.value) : 0.02;
+  const parsedMinScore = minScoreEl ? parseFloat(minScoreEl.value) : 5;
+  const parsedLot = lotEl ? parseFloat(lotEl.value) : 0.01;
 
   const payload = {
     enabled,
     pairs,
     timeframes,
     methods: methods.length ? methods : ["auto"],
-    minScore: Number.isFinite(parsedMinScore) && parsedMinScore > 0 ? parsedMinScore : 4,
-    lot: Number.isFinite(parsedLot) && parsedLot > 0 ? parsedLot : 0.02,
+    minScore: Math.min(10, Math.max(4, Number.isFinite(parsedMinScore) ? parsedMinScore : 5)),
+    lot: Number.isFinite(parsedLot) && parsedLot > 0 ? parsedLot : 0.01,
     newsPushVeryHigh: Boolean(document.getElementById("chk-news-push-very-high")?.checked),
     newsPushLeadMin: Number(document.getElementById("news-push-lead")?.value) || 15,
     spreadPips: Object.fromEntries(["XAUUSD", "US100", "BTCUSDT", "EURUSD"]
