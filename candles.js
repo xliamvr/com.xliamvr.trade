@@ -415,6 +415,97 @@
     return candles;
   }
 
+
+  // ===== Kolaborasi multi-sumber gratis (tanpa key) =====
+  // Chart memakai sumber gratis dulu; TwelveData (kuota 800/hari, 8/menit,
+  // berbagi worker) hanya cadangan bila sumber gratis gagal/basi.
+  // Instrumen beda TIDAK dicampur diam-diam: label sumber menyebutnya
+  // (GC=F = futures emas, bukan spot XAUUSD; ^NDX = indeks, bukan CFD).
+  const YAHOO_SYMBOL = { XAUUSD: 'GC=F', EURUSD: 'EURUSD=X', US100: '^NDX' };
+  const YAHOO_LABEL = {
+    XAUUSD: 'yahoo-gcf-futures', EURUSD: 'yahoo-eurusd-spot', US100: 'yahoo-ndx-index'
+  };
+  const TF_TO_YAHOO = {
+    M1: ['1m', '1d'], M5: ['5m', '5d'], M15: ['15m', '5d'], M30: ['30m', '1mo'],
+    H1: ['60m', '1mo'], H2: ['60m', '3mo'], H4: ['60m', '6mo'],
+    D1: ['1d', '1y'], W1: ['1wk', '5y'], MN1: ['1mo', 'max']
+  };
+  async function fetchYahooCandles(pair, timeframe, limit, timeoutMs) {
+    const p = normalizePair(pair);
+    const tf = normalizeTimeframe(timeframe);
+    const symbol = YAHOO_SYMBOL[p];
+    const spec = TF_TO_YAHOO[tf];
+    if (!symbol || !spec) throw new Error('Yahoo tidak mendukung ' + p + ' ' + tf);
+    const yUrl = 'https://query1.finance.yahoo.com/v8/finance/chart/' +
+      encodeURIComponent(symbol) + '?interval=' + spec[0] + '&range=' + spec[1];
+    const urls = [
+      'https://api.allorigins.win/raw?url=' + encodeURIComponent(yUrl),
+      yUrl
+    ];
+    let lastErr = null;
+    for (const url of urls) {
+      try {
+        const resp = await fetchWithTimeout(url, { cache: 'no-store' }, timeoutMs);
+        if (!resp.ok) throw new Error('Yahoo HTTP ' + resp.status);
+        const json = await resp.json();
+        const result = json && json.chart && json.chart.result && json.chart.result[0];
+        const quote = result && result.indicators && result.indicators.quote &&
+          result.indicators.quote[0];
+        if (!result || !Array.isArray(result.timestamp) || !quote) {
+          throw new Error('Format Yahoo tidak valid');
+        }
+        const rows = result.timestamp.map((t, i) => ({
+          ts: Number(t) * 1000,
+          open: quote.open && quote.open[i], high: quote.high && quote.high[i],
+          low: quote.low && quote.low[i], close: quote.close && quote.close[i],
+          volume: (quote.volume && quote.volume[i]) || 0
+        }));
+        let candles = normalizeCandles(rows);
+        if (tf === 'H2' || tf === 'H4') candles = aggregateCandles(candles, tf);
+        candles = candles.slice(-Math.max(20, Number(limit) || 150));
+        if (candles.length < 20) throw new Error('Candle Yahoo kurang dari 20');
+        return candles;
+      } catch (err) { lastErr = err; }
+    }
+    throw lastErr || new Error('Gagal mengambil candle Yahoo');
+  }
+
+  const TF_TO_COINBASE = { M1: 60, M5: 300, M15: 900, H1: 3600, H4: 21600, D1: 86400 };
+  async function fetchCoinbaseCandles(timeframe, limit, timeoutMs) {
+    const tf = normalizeTimeframe(timeframe);
+    const gran = TF_TO_COINBASE[tf];
+    if (!gran) throw new Error('Coinbase tidak mendukung ' + tf);
+    const resp = await fetchWithTimeout(
+      'https://api.exchange.coinbase.com/products/BTC-USD/candles?granularity=' + gran,
+      { cache: 'no-store' }, timeoutMs);
+    if (!resp.ok) throw new Error('Coinbase HTTP ' + resp.status);
+    const json = await resp.json();
+    if (!Array.isArray(json)) throw new Error('Format Coinbase tidak valid');
+    // Coinbase: [time, low, high, open, close, volume]
+    const rows = json.map((r) => ({ ts: Number(r[0]) * 1000, low: r[1], high: r[2],
+      open: r[3], close: r[4], volume: r[5] || 0 }));
+    const candles = normalizeCandles(rows).slice(-Math.max(20, Number(limit) || 150));
+    if (candles.length < 20) throw new Error('Candle Coinbase kurang dari 20');
+    return candles;
+  }
+
+  // Daftar percobaan sumber berurutan. preferFree (chart): gratis dulu,
+  // TwelveData cadangan. Default (engine): TwelveData dulu agar instrumen
+  // sinyal tidak berubah, gratis hanya fallback berlabel.
+  function candleSourceAttempts(p, tf, opts) {
+    const free = [];
+    if (p === 'BTCUSDT') {
+      free.push({ source: 'binance', run: () => fetchBinanceKlines(p, tf, opts.limit, opts.timeoutMs) });
+      free.push({ source: 'coinbase-btcusd-spot', run: () => fetchCoinbaseCandles(tf, opts.limit, opts.timeoutMs) });
+    } else if (YAHOO_SYMBOL[p] && TF_TO_YAHOO[tf]) {
+      free.push({ source: YAHOO_LABEL[p], run: () => fetchYahooCandles(p, tf, opts.limit, opts.timeoutMs) });
+    }
+    const td = TF_TO_TWELVEDATA[tf]
+      ? [{ source: 'twelvedata', run: () => fetchTwelveDataSeries(p, tf, opts.limit, opts.apiKey, opts.timeoutMs) }]
+      : [];
+    return opts.preferFree ? free.concat(td) : td.concat(free);
+  }
+
   async function fetchCandles(pair, timeframe, options) {
     const opts = options || {};
     const p = normalizePair(pair);
@@ -463,16 +554,28 @@
 
     const task = (async () => {
       try {
-        let candles;
-        let source;
-        if (p === 'BTCUSDT') {
-          candles = await fetchBinanceKlines(p, tf, limit, opts.timeoutMs);
-          source = 'binance';
-        } else {
-          candles = await fetchTwelveDataSeries(p, tf, limit, opts.apiKey, opts.timeoutMs);
-          source = 'twelvedata';
+        // Rotasi/fallback otomatis: sumber berikutnya dicoba bila gagal,
+        // kosong, atau candle terakhir terlalu basi (>2x TF).
+        const attempts = candleSourceAttempts(p, tf,
+          Object.assign({}, opts, { limit }));
+        if (!attempts.length) throw new Error('Tidak ada sumber candle untuk ' + p + ' ' + tf);
+        let lastErr = null;
+        for (let i = 0; i < attempts.length; i += 1) {
+          try {
+            const candles = await attempts[i].run();
+            const lastTs = candles.length ? candles[candles.length - 1].ts : 0;
+            const staleLimit = Math.max(2 * (TF_MS[tf] || 900000), 30 * 60000);
+            if (i < attempts.length - 1 && Date.now() - lastTs > staleLimit) {
+              lastErr = new Error(attempts[i].source + ' basi');
+              continue;
+            }
+            const saved = saveCachedCandles(p, tf, candles, attempts[i].source);
+            if (saved) return Object.assign({}, saved, {
+              sourceAttempts: attempts.slice(0, i + 1).map((a) => a.source)
+            });
+          } catch (err) { lastErr = err; }
         }
-        return saveCachedCandles(p, tf, candles, source);
+        throw lastErr || new Error('Semua sumber candle gagal');
       } catch (err) {
         const stale = getCachedCandles(p, tf, { allowStale: true });
         if (stale && stale.candles.length > 0) {
