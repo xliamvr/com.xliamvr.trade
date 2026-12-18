@@ -36,7 +36,7 @@
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = './js/vendor/three.min.js?v=5.5.0';
+      s.src = './js/vendor/three.min.js?v=5.6.0';
       s.async = true;
       s.onload = function () { window.THREE ? resolve(window.THREE) : reject(new Error('THREE kosong')); };
       s.onerror = reject;
@@ -365,161 +365,7 @@
     })();
 
 
-    /* ---------- Eksistensi pengawas kosmik di latar universe ----------
-       Sosok berjubah galaksi, mata ketiga emas, halo bola kosmik:
-       muncul 30 detik tiap siklus 2 menit, fade halus, tangan dan
-       badan bergerak perlahan, aura berkuasa di belakang subjek. */
-    var WATCHER = { cycle: 120, visible: 30, fade: 5, z: -9.5, scale: 1.7, baseOpacity: 0.62, blinkEvery: 3.6, orbs: 14 };
-    var watcher = { group: null, mats: [], eyes: [], thirdEye: null, arms: [], body: null, orbs: [], aura: null };
-    (function buildWatcher() {
-      function flatMat(role, opacity, map) {
-        var m = new THREE.MeshBasicMaterial({ transparent: true, opacity: 0, depthWrite: false, side: THREE.DoubleSide, map: map || null });
-        if (role) { m.userData.role = role; (M[role] = M[role] || []).push(m); }
-        m.userData.baseOpacity = opacity; watcher.mats.push(m); return m;
-      }
-      /* tekstur jubah galaksi prosedural: nebula ungu-biru + bintang + pusaran */
-      function galaxyTexture() {
-        var c = document.createElement('canvas'); c.width = 256; c.height = 384;
-        var x = c.getContext('2d');
-        var bg = x.createLinearGradient(0, 0, 0, 384);
-        bg.addColorStop(0, '#160b38'); bg.addColorStop(0.55, '#24105e'); bg.addColorStop(1, '#0a0620');
-        x.fillStyle = bg; x.fillRect(0, 0, 256, 384);
-        var blobs = [[70,90,90,'124,58,237'],[185,150,80,'37,99,235'],[110,240,100,'168,85,247'],[200,320,70,'14,165,233'],[50,330,60,'217,70,239']];
-        blobs.forEach(function (b) {
-          var gr = x.createRadialGradient(b[0], b[1], 2, b[0], b[1], b[2]);
-          gr.addColorStop(0, 'rgba(' + b[3] + ',.85)'); gr.addColorStop(1, 'rgba(' + b[3] + ',0)');
-          x.fillStyle = gr; x.fillRect(0, 0, 256, 384);
-        });
-        /* pusaran galaksi di dada */
-        x.save(); x.translate(128, 150);
-        for (var i = 0; i < 90; i++) {
-          var a = i * 0.32, r = 3 + i * 0.55;
-          x.fillStyle = 'rgba(255,240,200,' + (0.9 - i / 110) + ')';
-          x.beginPath(); x.arc(Math.cos(a) * r, Math.sin(a) * r * 0.55, 1.6, 0, 6.29); x.fill();
-        }
-        x.restore();
-        var seed = 7;
-        for (var s2 = 0; s2 < 260; s2++) {
-          seed = (seed * 16807) % 2147483647;
-          var px = seed % 256; seed = (seed * 16807) % 2147483647;
-          x.fillStyle = 'rgba(255,255,255,' + (0.35 + (seed % 60) / 100) + ')';
-          x.fillRect(px, seed % 384, 1.4, 1.4);
-        }
-        var tex = new THREE.CanvasTexture(c);
-        tex.wrapS = tex.wrapT = THREE.ClampToEdgeWrapping;
-        return tex;
-      }
-      var cloakMat = flatMat('watcher', WATCHER.baseOpacity, galaxyTexture());
-      var paleMat = flatMat('watcher', 0.55);           /* kulit pucat ikut tint tema */
-      var goldMat = flatMat(null, 0.95); goldMat.color.setHex(0xffc93f);
-      var whiteMat = flatMat(null, 0.95); whiteMat.color.setHex(0xffffff);
-      var auraMat = flatMat('watcherGlow', 0.16);
-      var g = new THREE.Group();
-      g.position.set(0, 0.35, WATCHER.z); g.scale.setScalar(WATCHER.scale);
-      /* aura berkuasa: lingkaran cahaya besar di belakang */
-      var aura = new THREE.Mesh(new THREE.CircleGeometry(3.1, 40), auraMat);
-      aura.position.set(0, 0.2, -0.08); aura.scale.y = 1.25; g.add(aura); watcher.aura = aura;
-      var auraRing = new THREE.Mesh(new THREE.TorusGeometry(2.55, 0.03, 6, 64), goldMat);
-      auraRing.position.set(0, 0.2, -0.06); auraRing.scale.y = 1.25; g.add(auraRing);
-      /* jubah mengalir lebar */
-      var cloak = new THREE.Shape();
-      cloak.moveTo(-2.15, -3.3);
-      cloak.quadraticCurveTo(-1.9, -0.4, -1.05, 1.15);
-      cloak.quadraticCurveTo(-0.55, 1.85, 0, 1.9);
-      cloak.quadraticCurveTo(0.55, 1.85, 1.05, 1.15);
-      cloak.quadraticCurveTo(1.9, -0.4, 2.15, -3.3);
-      cloak.quadraticCurveTo(1.2, -2.8, 0.45, -3.3);
-      cloak.quadraticCurveTo(0, -2.85, -0.45, -3.3);
-      cloak.quadraticCurveTo(-1.2, -2.8, -2.15, -3.3);
-      var body = new THREE.Mesh(new THREE.ShapeGeometry(cloak, 24), cloakMat);
-      /* UV bentuk ke tekstur galaksi */
-      (function fixUV(geo) {
-        geo.computeBoundingBox(); var bb = geo.boundingBox, uv = geo.attributes.uv, pos = geo.attributes.position;
-        for (var i = 0; i < uv.count; i++) {
-          uv.setXY(i, (pos.getX(i) - bb.min.x) / (bb.max.x - bb.min.x), (pos.getY(i) - bb.min.y) / (bb.max.y - bb.min.y));
-        }
-      })(body.geometry);
-      g.add(body); watcher.body = body;
-      /* pita emas menyilang dada + liontin */
-      var sash = new THREE.Mesh(new THREE.PlaneGeometry(2.0, 0.3), goldMat);
-      sash.position.set(0, 1.28, 0.03); sash.rotation.z = -0.5; g.add(sash);
-      var pendant = new THREE.Mesh(new THREE.CircleGeometry(0.13, 16), goldMat);
-      pendant.position.set(0.32, 0.55, 0.04); g.add(pendant);
-      /* kepala pucat + rambut putih */
-      var head = new THREE.Mesh(new THREE.CircleGeometry(0.52, 28), paleMat);
-      head.position.set(0, 2.32, 0.02); head.scale.y = 1.18; g.add(head);
-      var hair = new THREE.Mesh(new THREE.CircleGeometry(0.56, 28), whiteMat);
-      hair.position.set(0, 2.52, 0.015); hair.scale.y = 0.72; g.add(hair);
-      /* mata putih bercahaya berkedip */
-      [-0.2, 0.2].forEach(function (x) {
-        var eyeW = new THREE.Mesh(new THREE.CircleGeometry(0.08, 14), whiteMat);
-        eyeW.position.set(x, 2.36, 0.05); eyeW.scale.set(1.6, 0.6, 1);
-        g.add(eyeW); watcher.eyes.push(eyeW);
-      });
-      /* mata ketiga emas di dahi + sinar ke atas */
-      var third = new THREE.Group(); third.position.set(0, 2.72, 0.05); g.add(third);
-      var thirdShape = new THREE.Shape();
-      thirdShape.moveTo(0, 0.34); thirdShape.quadraticCurveTo(0.14, 0, 0, -0.3);
-      thirdShape.quadraticCurveTo(-0.14, 0, 0, 0.34);
-      third.add(new THREE.Mesh(new THREE.ShapeGeometry(thirdShape, 12), goldMat));
-      var beam = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 1.5), goldMat);
-      beam.position.y = 0.95; third.add(beam);
-      watcher.thirdEye = third;
-      /* halo bola-bola kosmik mengorbit kepala */
-      for (var oi = 0; oi < WATCHER.orbs; oi++) {
-        var orb = new THREE.Mesh(new THREE.CircleGeometry(0.07 + (oi % 4) * 0.035, 14), oi % 3 ? goldMat : whiteMat);
-        orb.userData = { angle: (oi / WATCHER.orbs) * Math.PI * 2, radius: 1.02 + (oi % 3) * 0.14, speed: 0.35 + (oi % 5) * 0.06 };
-        g.add(orb); watcher.orbs.push(orb);
-      }
-      /* lengan berjubah + tangan terbuka berporos bahu */
-      [-1, 1].forEach(function (side) {
-        var pivot = new THREE.Group(); pivot.position.set(side * 0.92, 1.45, 0.02); g.add(pivot);
-        var sleeve = new THREE.Shape();
-        sleeve.moveTo(-0.2, 0); sleeve.lineTo(0.2, 0);
-        sleeve.quadraticCurveTo(0.42, -1.6, 0.3, -2.7);
-        sleeve.lineTo(-0.34, -2.7);
-        sleeve.quadraticCurveTo(-0.3, -1.5, -0.2, 0);
-        pivot.add(new THREE.Mesh(new THREE.ShapeGeometry(sleeve, 12), cloakMat));
-        var hand = new THREE.Mesh(new THREE.CircleGeometry(0.19, 14), paleMat);
-        hand.position.set(side * 0.34, -1.72, 0.01); hand.scale.set(1.25, 0.8, 1); pivot.add(hand);
-        for (var f = 0; f < 4; f++) {
-          var finger = new THREE.Mesh(new THREE.PlaneGeometry(0.05, 0.26), paleMat);
-          finger.position.set(side * (0.44 + f * 0.07), -1.86 - f * 0.02, 0.01);
-          finger.rotation.z = side * (0.5 - f * 0.28); pivot.add(finger);
-        }
-        pivot.rotation.z = side * 0.38;
-        watcher.arms.push({ pivot: pivot, side: side });
-      });
-      g.visible = false;
-      scene.add(g); watcher.group = g;
-    })();
-    function poseWatcher(t) {
-      var local = t % WATCHER.cycle;
-      var env = 0;
-      if (local < WATCHER.visible) {
-        env = Math.min(1, local / WATCHER.fade, (WATCHER.visible - local) / WATCHER.fade);
-        env = Math.max(0, env); env = env * env * (3 - 2 * env);
-      }
-      watcher.group.visible = env > 0.004;
-      if (!watcher.group.visible) return;
-      watcher.mats.forEach(function (m) { m.opacity = m.userData.baseOpacity * env; });
-      watcher.group.position.x = Math.sin(t * 0.07) * 0.85;
-      watcher.group.position.y = 0.35 + Math.sin(t * 0.35) * 0.18;
-      watcher.group.rotation.z = Math.sin(t * 0.16) * 0.018;
-      if (watcher.body) watcher.body.scale.x = 1 + Math.sin(t * 0.65) * 0.02;
-      if (watcher.aura) { var ap = 1 + Math.sin(t * 0.9) * 0.045; watcher.aura.scale.set(ap, 1.25 * ap, 1); }
-      if (watcher.thirdEye) { var tp = 1 + Math.sin(t * 2.1) * 0.16; watcher.thirdEye.scale.set(tp, tp, 1); }
-      watcher.arms.forEach(function (a) {
-        a.pivot.rotation.z = a.side * (0.38 + Math.sin(t * 0.42 + (a.side > 0 ? 0 : 1.9)) * 0.13);
-      });
-      watcher.orbs.forEach(function (o) {
-        var ang = o.userData.angle + t * o.userData.speed;
-        o.position.set(Math.cos(ang) * o.userData.radius, 2.62 + Math.sin(ang) * o.userData.radius * 0.42, 0.03);
-      });
-      var blinkPhase = (t % WATCHER.blinkEvery) / WATCHER.blinkEvery;
-      var blink = blinkPhase > 0.94 ? Math.max(0.08, Math.abs(blinkPhase - 0.97) / 0.03) : 1;
-      watcher.eyes.forEach(function (e) { e.scale.y = 0.6 * blink; });
-    }
+    /* Eksistensi xliamvr: gambar asli Liam di layer latar semua tab (js/redesign.js), bukan di hero. */
 
     /* Mata OLF melayang di atas subjek */
     var eye = new THREE.Group(); eye.position.set(0, 4.35, 0); stage.add(eye); anim.eye = eye;
@@ -966,7 +812,6 @@
         c.position.set(Math.cos(a) * c.userData.r, c.userData.y + Math.sin(t * 0.6 + a) * 0.1, Math.sin(a) * c.userData.r * 0.65);
       });
       particles.rotation.y = t * 0.045;
-      poseWatcher(t);
       eye.position.y = 4.35 + Math.sin(t * 1.3) * 0.11;
       eye.rotation.y = Math.sin(t * 0.5) * 0.22 + yaw * 0.35;
       if (anim.iris) anim.iris.position.x = Math.sin(t * 0.7) * 0.07;
@@ -1121,7 +966,7 @@
         getPitch: function () { return pitch; },
         getCamDist: function () { return camDistTarget; },
         getMode: function () { return mode; },
-        watcher: !!watcher.group, watcherParams: WATCHER, poseWatcher: poseWatcher, watcherVisible: function () { return watcher.group.visible; }, stars: starLayers.length, nebulas: nebulas.length, serpentSegs: bgCreatures.serpent.length, ravens: bgCreatures.ravens.length, giant: !!bgCreatures.giant, asteroids: bgCreatures.asteroids.length + bgCreatures.crossRocks.length
+        stars: starLayers.length, nebulas: nebulas.length, serpentSegs: bgCreatures.serpent.length, ravens: bgCreatures.ravens.length, giant: !!bgCreatures.giant, asteroids: bgCreatures.asteroids.length + bgCreatures.crossRocks.length
       }
     };
   }
