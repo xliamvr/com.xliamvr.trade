@@ -1,6 +1,6 @@
 /**
  * Liamvtrade Quant Terminal v3.2 — app.js (CONNECTED + POLA N UPGRADE)
- * - Kompatibel dengan index.html v3.0, intelligence-upgrade.js, candles.js, candles-adapter.js & methods.js
+ * - Kompatibel dengan index.html v3.0, candles.js, candles-adapter.js & methods.js
  * - Terhubung ke detektor Pola N (n_pattern) & auto-sniper
  * - Gerbang Ketat NO SETUP / WAIT + 1 Arah Bias Terkunci (Zero Fake Signal Fallback)
  * - Data Integrity Timestamp, Live Feed Verification & Source Badge
