@@ -461,6 +461,14 @@
     }
   }
 
+  function emptyState(title, body, icon) {
+    return global.olfEmpty ? global.olfEmpty(title, body, icon)
+      : '<div class="olf-empty"><div class="olf-empty-title">' + title + '</div><p class="olf-empty-body">' + (body || '') + '</p></div>';
+  }
+  function skeletonState(rows, label) {
+    return global.olfSkeleton ? global.olfSkeleton(rows, label) : '<div class="olf-skel-wrap">' + (label || 'Memuat…') + '</div>';
+  }
+
   function showToast(message, tone = 'info') {
     const container = document.getElementById('toast-container');
     if (!container) return;
@@ -473,8 +481,11 @@
     };
 
     const el = document.createElement('div');
-    el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all ${palette[tone] || palette.info}`;
-    el.textContent = message;
+    el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all flex items-center gap-2 ${palette[tone] || palette.info}`;
+    const cleanMsg = String(message).replace(/^[\s\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]+/u, '');
+    const toneIcon = { success: 'check', warn: 'warn', error: 'stop', info: 'info' }[tone] || 'info';
+    el.innerHTML = (global.olfIcon ? global.olfIcon(toneIcon) : '') + '<span></span>';
+    el.querySelector('span').textContent = cleanMsg;
     container.appendChild(el);
 
     setTimeout(() => {
@@ -539,10 +550,10 @@
     const btn = document.getElementById('btn-theme-toggle');
     if (state.theme === 'light') {
       htmlEl.classList.remove('dark');
-      if (btn) btn.textContent = '🌙';
+      if (btn) btn.innerHTML = global.olfIcon ? global.olfIcon('moon') : 'Gelap';
     } else {
       htmlEl.classList.add('dark');
-      if (btn) btn.textContent = '☀️';
+      if (btn) btn.innerHTML = global.olfIcon ? global.olfIcon('sun') : 'Terang';
     }
   }
 
@@ -638,7 +649,7 @@
 
     const weekendBtn = document.getElementById('btn-weekend-btc');
     if (weekendBtn) {
-      weekendBtn.textContent = state.weekendBtcMode ? '₿ Weekend BTC: ON' : '₿ Weekend BTC: OFF';
+      weekendBtn.textContent = state.weekendBtcMode ? 'Weekend BTC: ON' : 'Weekend BTC: OFF';
       weekendBtn.className = state.weekendBtcMode
         ? 'px-2.5 py-1 rounded-full text-[10px] font-bold border border-amber-400/50 bg-amber-500/20 text-amber-200 transition'
         : 'px-2.5 py-1 rounded-full text-[10px] font-bold border border-slate-700 bg-slate-800/80 text-slate-300 transition';
@@ -1759,7 +1770,7 @@
   function renderNewsLockWarning() {
     const btn = document.getElementById('btn-news-lock-warning');
     if (btn) {
-      btn.textContent = state.flags.newsLockWarning ? '🔔 News Lock Warn: ON' : '🔕 News Lock Warn: OFF';
+      btn.innerHTML = (global.olfIcon ? global.olfIcon(state.flags.newsLockWarning ? 'bell' : 'bellOff') : '') + ' News Lock Warn: ' + (state.flags.newsLockWarning ? 'ON' : 'OFF');
       btn.className = state.flags.newsLockWarning
         ? 'px-2.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold'
         : 'px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold';
@@ -1778,7 +1789,7 @@
 
     if (lockInfo.locked && lockInfo.event) {
       banner.classList.remove('hidden');
-      banner.innerHTML = `⚠️ <strong>Peringatan News Lock (±30m):</strong> Mendekati/berlangsung <strong>${escapeHtml(lockInfo.event.title)}</strong> (${escapeHtml(lockInfo.event.timeWib)}). Waspadai lonjakan spread/whipsaw.`;
+      banner.innerHTML = `${global.olfIcon ? global.olfIcon('warn') : ''} <strong>Peringatan News Lock (±30m):</strong> Mendekati/berlangsung <strong>${escapeHtml(lockInfo.event.title)}</strong> (${escapeHtml(lockInfo.event.timeWib)}). Waspadai lonjakan spread/whipsaw.`;
     } else {
       banner.classList.add('hidden');
     }
@@ -2137,7 +2148,7 @@
                 </div>
                 <button type="button" onclick="openEditAccountModal('${a.id}')"
                   class="px-2.5 py-1.5 rounded-xl bg-slate-800 border border-slate-700 text-[11px] font-bold text-sky-300 active:scale-95 shrink-0">
-                  ✏️ Edit Saldo
+                  ${global.olfIcon ? global.olfIcon('edit') : ''} Edit Saldo
                 </button>
               </div>
 
@@ -2542,7 +2553,7 @@
 
     const bestContentEl = document.getElementById('best-news-content');
     if (bestContentEl && !bestEvt) {
-      bestContentEl.innerHTML = '<p class="text-slate-300 text-sm">Kalender live tidak tersedia. Tidak ada event karangan yang ditampilkan.</p>';
+      bestContentEl.innerHTML = emptyState('Kalender live tidak tersedia', 'Tidak ada event karangan yang ditampilkan.', 'calendar');
     }
     if (bestContentEl && bestEvt) {
       const dirBadge = bestEvt.verdictDirection === 'BUY'
@@ -2584,11 +2595,7 @@
     if (wireListEl) {
       const wireData = state.news.wire && state.news.wire.length > 0 ? state.news.wire : [];
       if (wireData.length === 0) {
-        wireListEl.innerHTML = `
-          <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-3 space-y-1">
-            <div class="text-[10px] font-mono text-sky-400 font-bold">LIVE WIRE</div>
-            <div class="text-xs font-bold text-slate-100 leading-snug">Macro wire live tidak tersedia saat ini. Tidak ada headline karangan yang ditampilkan.</div>
-          </div>`;
+        wireListEl.innerHTML = emptyState('Macro wire live tidak tersedia', 'Tidak ada headline karangan yang ditampilkan.', 'news');
       } else {
         wireListEl.innerHTML = wireData.map((w) => {
           const description = w.description
@@ -2626,16 +2633,8 @@
 
     if (filtered.length === 0) {
       eventsContainer.innerHTML = allEvents.length === 0
-        ? `
-        <div class="glass-card rounded-2xl p-5 text-center space-y-2">
-          <div class="text-sm font-bold text-slate-200">Kalender live tidak tersedia</div>
-          <p class="text-xs text-slate-400">Sumber kalender ekonomi sedang tidak bisa diakses dan belum ada cache tersimpan di HP ini. Tidak ada jadwal karangan yang ditampilkan; ketuk Sinkronkan untuk mencoba lagi lewat worker.</p>
-        </div>`
-        : `
-        <div class="glass-card rounded-2xl p-5 text-center space-y-2">
-          <div class="text-sm font-bold text-slate-200">Tidak ada jadwal news sesuai filter ini</div>
-          <p class="text-xs text-slate-400">Coba ubah periode ke "Minggu Ini" atau longgarkan filter mata uang/dampak.</p>
-        </div>`;
+        ? emptyState('Kalender live tidak tersedia', 'Sumber kalender ekonomi sedang tidak bisa diakses dan belum ada cache tersimpan di HP ini. Tidak ada jadwal karangan yang ditampilkan; ketuk Sinkronkan untuk mencoba lagi lewat worker.', 'calendar')
+        : emptyState('Tidak ada jadwal news sesuai filter ini', 'Coba ubah periode ke "Minggu Ini" atau longgarkan filter mata uang/dampak.', 'search');
       return;
     }
 
@@ -3186,7 +3185,7 @@
 
     const nsBtn = document.getElementById('btn-news-shield');
     if (nsBtn) {
-      nsBtn.textContent = state.flags.newsShield ? '🛡️ News Shield: ON' : '🛡️ News Shield: OFF';
+      nsBtn.innerHTML = (global.olfIcon ? global.olfIcon('shield') : '') + ' News Shield: ' + (state.flags.newsShield ? 'ON' : 'OFF');
       nsBtn.className = state.flags.newsShield
         ? 'px-2.5 py-1.5 rounded-full bg-emerald-500/15 border border-emerald-400/40 text-emerald-300 text-[11px] font-bold'
         : 'px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold';
@@ -3194,7 +3193,7 @@
 
     const warnBtn = document.getElementById('btn-news-lock-warning');
     if (warnBtn) {
-      warnBtn.textContent = state.flags.newsLockWarning ? '🔔 News Lock Warn: ON' : '🔕 News Lock Warn: OFF';
+      warnBtn.innerHTML = (global.olfIcon ? global.olfIcon(state.flags.newsLockWarning ? 'bell' : 'bellOff') : '') + ' News Lock Warn: ' + (state.flags.newsLockWarning ? 'ON' : 'OFF');
       warnBtn.className = state.flags.newsLockWarning
         ? 'px-2.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold'
         : 'px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold';
@@ -3202,7 +3201,7 @@
 
     const mfBtn = document.getElementById('btn-monday-filter');
     if (mfBtn) {
-      mfBtn.textContent = state.flags.mondayFilter ? '📅 Monday Filter: ON' : '📅 Monday Filter: OFF';
+      mfBtn.innerHTML = (global.olfIcon ? global.olfIcon('calendar') : '') + ' Monday Filter: ' + (state.flags.mondayFilter ? 'ON' : 'OFF');
       mfBtn.className = state.flags.mondayFilter
         ? 'px-2.5 py-1.5 rounded-full bg-amber-500/15 border border-amber-400/40 text-amber-300 text-[11px] font-bold'
         : 'px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold';
@@ -3210,7 +3209,7 @@
 
     const mornBtn = document.getElementById('btn-morning-filter');
     if (mornBtn) {
-      mornBtn.textContent = state.flags.morningFilter ? '🌅 Filter Pagi: ON' : '🌅 Filter Pagi: OFF';
+      mornBtn.innerHTML = (global.olfIcon ? global.olfIcon('sunrise') : '') + ' Filter Pagi: ' + (state.flags.morningFilter ? 'ON' : 'OFF');
       mornBtn.className = state.flags.morningFilter
         ? 'px-2.5 py-1.5 rounded-full bg-sky-500/15 border border-sky-400/40 text-sky-300 text-[11px] font-bold'
         : 'px-2.5 py-1.5 rounded-full bg-slate-900 border border-slate-700 text-slate-400 text-[11px] font-bold';
@@ -3235,8 +3234,8 @@
         extraMsg += ' • <strong>Filter Pagi Aktif:</strong> Sesi pagi WIB likuiditas masih tipis.';
       }
       shieldBar.innerHTML = state.flags.newsShield
-        ? `🛡️ <strong>News Shield Aktif:</strong> Terminal memantau jadwal High Impact USD/EUR di tab News. Hindari entry ±30 menit saat rilis data merah.${extraMsg}`
-        : `⚠️ <strong>News Shield Nonaktif:</strong> Pastikan kamu mengecek kalender rilis berita secara manual sebelum entry.${extraMsg}`;
+        ? `${global.olfIcon ? global.olfIcon('shield') : ''} <strong>News Shield Aktif:</strong> Terminal memantau jadwal High Impact USD/EUR di tab News. Hindari entry ±30 menit saat rilis data merah.${extraMsg}`
+        : `${global.olfIcon ? global.olfIcon('warn') : ''} <strong>News Shield Nonaktif:</strong> Pastikan kamu mengecek kalender rilis berita secara manual sebelum entry.${extraMsg}`;
     }
   }
 
@@ -3665,7 +3664,7 @@
     const dirBadge = document.getElementById('sig-direction-badge');
     if (dirBadge) {
       if (isNoSetup) {
-        dirBadge.textContent = sig.engineStatus === 'WAIT' ? '⏸ WAIT' : '○ NO SETUP';
+        dirBadge.textContent = sig.engineStatus === 'WAIT' ? 'WAIT' : 'NO SETUP';
         dirBadge.className = 'px-3 py-1 rounded-full bg-slate-800 border border-slate-600 text-slate-300 text-xs font-extrabold tracking-wide shrink-0';
       } else {
         dirBadge.textContent = `● ${sig.orderType}`;
@@ -3703,8 +3702,8 @@
     const poiSummaryEl = document.getElementById('sig-poi-summary');
     if (poiSummaryEl) {
       poiSummaryEl.innerHTML = isNoSetup
-        ? `🛑 <strong class="text-rose-300">${sig.engineStatus} (${sig.reasonCode}):</strong> ${escapeHtml(gateReason)}`
-        : `📐 <strong class="text-amber-300">Struktur POI:</strong> ${escapeHtml(sig.poiSummary || '')}`;
+        ? `${global.olfIcon ? global.olfIcon('stop') : ''} <strong class="text-rose-300">${sig.engineStatus} (${sig.reasonCode}):</strong> ${escapeHtml(gateReason)}`
+        : `${global.olfIcon ? global.olfIcon('ruler') : ''} <strong class="text-amber-300">Struktur POI:</strong> ${escapeHtml(sig.poiSummary || '')}`;
     }
 
     const eduContentEl = document.getElementById('poi-edu-content');
@@ -3775,8 +3774,7 @@
     const remSec = Math.max(0, Math.floor((endMs - now) / 1000));
     const mm = String(Math.floor(remSec / 60)).padStart(2, '0');
     const ss = String(remSec % 60).padStart(2, '0');
-    const pulseGlyph = remSec % 2 === 0 ? '⏳' : '🕒';
-    el.innerHTML = `<span class="inline-block animate-pulse">${pulseGlyph}</span> <span>${mm}:${ss}</span>`;
+    el.innerHTML = `<span class="inline-block animate-pulse">${global.olfIcon ? global.olfIcon('clock') : ''}</span> <span>${mm}:${ss}</span>`;
   }
 
   function togglePoiEducationDrawer() {
@@ -3785,7 +3783,7 @@
     const drawer = document.getElementById('poi-education-drawer');
     const badge = document.getElementById('poi-edu-toggle-badge');
     if (drawer) drawer.classList.toggle('hidden', !state.signal.showPoiEducation);
-    if (badge) badge.textContent = state.signal.showPoiEducation ? '📖 Tutup ▲' : '📖 Belajar ▼';
+    if (badge) badge.innerHTML = (global.olfIcon ? global.olfIcon('book') : '') + (state.signal.showPoiEducation ? ' Tutup' : ' Belajar');
   }
 
   function copySignalField(field) {
@@ -3810,10 +3808,10 @@
   function formatSignalPlainText(s) {
     if (!s) return '';
     if (s.isNoSetup) {
-      return `📊 ${s.pair} (${s.timeframe}) — ${s.engineStatus || 'NO_TRADE'} (${s.reasonCode || 'NO_SETUP'})\n${s.reasonText || 'Menunggu konfirmasi struktur & data valid.'}`;
+      return `${s.pair} (${s.timeframe}) — ${s.engineStatus || 'NO_TRADE'} (${s.reasonCode || 'NO_SETUP'})\n${s.reasonText || 'Menunggu konfirmasi struktur & data valid.'}`;
     }
     return [
-      `📊 ${s.pair} (${s.timeframe}) — ${s.orderType}`,
+      `${s.pair} (${s.timeframe}) — ${s.orderType}`,
       `Metode: ${s.methodLabel} | Score: ${s.score}/10 (${scoreGroupLabel(s.score)})`,
       SCORE_CALIBRATION_NOTE,
       `Zona POI: ${s.zoneRangeFormatted}`,
@@ -4232,10 +4230,7 @@
     if (!listEl) return;
 
     if (filteredList.length === 0) {
-      listEl.innerHTML = `
-        <div class="rounded-xl bg-slate-900/70 border border-slate-800 p-4 text-center text-xs text-slate-400">
-          Belum ada catatan sinyal pada filter ini. Tekan <strong>Ambil Setup &amp; Kirim Tele</strong> untuk mulai mencatat.
-        </div>`;
+      listEl.innerHTML = emptyState('Belum ada catatan sinyal pada filter ini', 'Tekan Ambil Setup & Kirim Tele untuk mulai mencatat.', 'book');
       return;
     }
 
@@ -4272,7 +4267,7 @@
                   class="flex-1 px-2.5 py-1.5 rounded-lg bg-slate-950 border border-slate-700 text-[11px] font-mono text-white" />
                 <button type="button" onclick="applyManualTpHitForLog('${item.id}')"
                   class="px-2.5 py-1.5 rounded-lg bg-emerald-600 text-white text-[10px] font-extrabold active:scale-95 shrink-0">
-                  ✅ Hit TP
+                  ${global.olfIcon ? global.olfIcon('check') : ''} Hit TP
                 </button>
                 <button type="button" onclick="moveActiveTradeToBreakeven('${item.id}')"
                   class="px-2.5 py-1.5 rounded-lg bg-slate-800 border border-amber-500/40 text-amber-300 text-[10px] font-extrabold active:scale-95 shrink-0">
@@ -4329,7 +4324,7 @@
     const pf = document.getElementById('stat-profit-factor')?.textContent || '0.00x';
 
     const txt = [
-      `📊 REKAP PERFORMA XLIAMVR (${state.recapPeriod.toUpperCase()})`,
+      `REKAP PERFORMA XLIAMVR (${state.recapPeriod.toUpperCase()})`,
       `TP Hit: ${tp} | SL Hit: ${sl}`,
       `Winrate: ${wr} | Profit Factor: ${pf}`,
       `Net Pips: ${net}`
@@ -5473,9 +5468,8 @@
 
     const masterBtn = document.getElementById('btn-engine-master-toggle');
     if (masterBtn) {
-      masterBtn.textContent = state.config.engineMasterActive
-        ? '🟢 Mesin Sinyal: AKTIF (Ketuk untuk Jeda)'
-        : '🔴 Mesin Sinyal: DIJEDA (Ketuk untuk Aktifkan)';
+      masterBtn.innerHTML = '<span class="olf-dot ' + (state.config.engineMasterActive ? 'on' : 'off') + '"></span> Mesin Sinyal: ' +
+        (state.config.engineMasterActive ? 'AKTIF (Ketuk untuk Jeda)' : 'DIJEDA (Ketuk untuk Aktifkan)');
       masterBtn.className = state.config.engineMasterActive
         ? 'w-full py-2.5 rounded-xl bg-emerald-600 text-white text-xs font-extrabold active:scale-95 transition'
         : 'w-full py-2.5 rounded-xl bg-rose-600 text-white text-xs font-extrabold active:scale-95 transition';
@@ -5512,7 +5506,7 @@
     const textEl = document.getElementById('global-broadcast-text');
     if (!bar || !textEl) return;
     if (state.broadcastMessage && !state.broadcastDismissed) {
-      textEl.textContent = `📢 ${state.broadcastMessage}`;
+      textEl.innerHTML = (global.olfIcon ? global.olfIcon('mega') : '') + ' <span></span>'; textEl.querySelector('span').textContent = state.broadcastMessage;
       bar.classList.remove('hidden');
     } else {
       bar.classList.add('hidden');
@@ -5757,7 +5751,7 @@
         const reg = await navigator.serviceWorker.ready;
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
-          el.textContent = '✅ Push HP aktif! Sinyal masuk walau aplikasi tertutup.';
+          el.innerHTML = (global.olfIcon ? global.olfIcon('check') : '') + ' Push HP aktif! Sinyal masuk walau aplikasi tertutup.';
           return;
         }
       } catch (_) {}
@@ -5814,7 +5808,7 @@
         body: JSON.stringify({ subscription: sub.toJSON() })
       });
       if (!res.ok) throw new Error(`worker HTTP ${res.status}`);
-      setPushStatus('✅ Push HP aktif! Sinyal masuk walau aplikasi tertutup.');
+      setPushStatus('Push HP aktif! Sinyal masuk walau aplikasi tertutup.');
       showToast('🔔 Push HP aktif!', 'success');
     } catch (err) {
       setPushStatus(`Gagal: ${err.message}`);
@@ -6071,7 +6065,7 @@
     const limit = Number(document.getElementById('backtest-limit')?.value) || 500;
     backtestRunning = true;
     if (btn) btn.disabled = true;
-    out.innerHTML = '<span class="text-slate-300">Mengambil candle historis asli…</span>';
+    out.innerHTML = skeletonState(3, 'Mengambil candle historis asli');
     if (bar) { bar.classList.remove('hidden'); bar.value = 2; }
     try {
       const fetchOpts = { apiKey: state.config.tdApiKey, limit };
@@ -6087,7 +6081,7 @@
         const r4 = await global.LiamCandles.fetchCandles(pair, 'H4', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500) });
         h4 = (r4 && r4.candles) || [];
       }
-      out.innerHTML = '<span class="text-slate-300">Menjalankan engine bar demi bar (walk-forward)…</span>';
+      out.innerHTML = skeletonState(4, 'Menjalankan engine bar demi bar');
       const result = await A.runBacktest({
         pair, timeframe: tf, candles, h1Candles: h1, h4Candles: h4,
         buildSignalSetup: global.LiamMethods.buildSignalSetup,
@@ -6205,7 +6199,7 @@
   async function runDataHealthCheck() {
     const out = document.getElementById('data-health-result');
     if (!out) return;
-    out.innerHTML = '<span class="text-slate-300">Memeriksa sumber data…</span>';
+    out.innerHTML = skeletonState(3, 'Memeriksa sumber data');
     const rows = [];
     const age = state.lastPriceSyncMs ? Math.round((Date.now() - state.lastPriceSyncMs) / 1000) : null;
     rows.push(['Feed harga', state.feedVerifiedLive ? 'live' : 'belum terverifikasi',
