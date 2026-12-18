@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>LiamvTrade v5.7.0 — Terminal Sinyal ICT/SMC xliamvr</title>
-  <link rel="manifest" href="./manifest.json?v=5.7.0" />
+  <title>LiamvTrade v5.8.0 — Terminal Sinyal ICT/SMC xliamvr</title>
+  <link rel="manifest" href="./manifest.json?v=5.8.0" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
   <link rel="shortcut icon" href="./favicon.ico" />
@@ -32,8 +32,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5.7.0" />
-  <link rel="stylesheet" href="./css/redesign.css?v=5.7.0" />
+  <link rel="stylesheet" href="./style.css?v=5.8.0" />
+  <link rel="stylesheet" href="./css/redesign.css?v=5.8.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -545,13 +545,13 @@
         <circle cx="50" cy="50" r="43" stroke="rgba(168,85,247,.45)" stroke-width="0.6" stroke-dasharray="3 7" />
       </svg>
       <div class="intro-logo-wrap">
-        <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="intro-logo" />
+        <img src="./icon-192.png" srcset="./icon-192.png 192w, ./icon-512.png 512w" sizes="160px" width="192" height="192" alt="Logo LiamvTrade" class="intro-logo" />
         <div class="intro-shine" aria-hidden="true"></div>
       </div>
     </div>
     <div class="mt-3 text-center space-y-1.5">
       <div class="intro-name text-lg font-extrabold uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.7.0</span> &bull; Ketuk untuk masuk</div>
+      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.8.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
   <script>
@@ -576,7 +576,7 @@
 
   <!-- DEVELOPER FPS & ACTIVE LOOP OVERLAY (OWNER ONLY) -->
   <div id="dev-fps-overlay" class="hidden fixed bottom-24 right-3 z-50 px-2.5 py-1.5 rounded-xl bg-black/85 border border-amber-400/40 text-[10px] font-mono text-amber-300 pointer-events-none tabular-nums">
-    <span id="dev-fps-value">60 FPS</span> &bull; <span id="dev-motion-tier-label">NORMAL</span>
+    <span id="dev-fps-value">-- FPS</span> &bull; <span id="dev-motion-tier-label">NORMAL</span>
   </div>
 
   <!-- TOAST NOTIFICATION (MAKSIMAL 2 BERTUMPUK) -->
@@ -601,10 +601,10 @@
   </div>
 
   <!-- STICKY TOP HEADER -->
-  <header class="sticky top-0 z-40 bg-[#07080b]/95 backdrop-blur-md border-b border-slate-800/80 px-3.5 py-2.5">
-    <div class="max-w-lg mx-auto flex items-center justify-between gap-2">
-      <div class="flex items-center gap-2 min-w-0">
-        <img src="./icon-192.png" alt="Logo LiamvTrade" class="w-10 h-10 object-contain shrink-0" style="filter:drop-shadow(0 2px 8px rgba(245,158,11,.40))" />
+  <header id="app-header" class="sticky top-0 z-40 bg-[#07080b]/95 backdrop-blur-md border-b border-slate-800/80 px-3.5 py-2.5">
+    <div class="header-main-row max-w-lg mx-auto flex items-center justify-between gap-2">
+      <div class="header-brand flex items-center gap-2 min-w-0">
+        <img src="./icon-192.png" width="40" height="40" alt="Logo LiamvTrade" class="header-logo w-10 h-10 object-contain shrink-0" style="filter:drop-shadow(0 2px 8px rgba(245,158,11,.40))" />
         <div class="min-w-0">
           <div class="flex items-center gap-1.5">
             <span class="owner-name font-extrabold text-xs tracking-wide text-white truncate">XLIAMVR</span>
@@ -615,13 +615,13 @@
       </div>
 
       <button type="button" onclick="openCalibrationModal()" title="Ketuk untuk Kalibrasi Harga Broker"
-        class="min-h-[38px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 tap-spring shrink-0">
+        class="header-ticker-btn min-h-[38px] flex items-center gap-1.5 px-2.5 py-1.5 rounded-full bg-slate-900/90 border border-slate-700/80 tap-spring shrink-0">
         <span id="header-feed-dot" class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
         <span id="header-ticker-text" class="text-[11px] font-mono tabular-nums font-bold text-emerald-300">XAUUSD --</span>
         <span id="header-feed-status-badge" class="px-1.5 py-0.5 rounded bg-slate-800 text-[9px] font-mono font-bold text-slate-300">INIT</span>
       </button>
 
-      <div class="flex items-center gap-1.5 shrink-0">
+      <div class="header-actions flex items-center gap-1.5 shrink-0">
         <button type="button" onclick="openModal('modal-system-health')" aria-label="Kesehatan Sistem" title="Kesehatan Sistem & Telemetri"
           class="w-9 h-9 rounded-full bg-slate-900 border border-slate-700/80 text-emerald-300 text-xs font-bold flex items-center justify-center tap-spring">
           <svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 12h4l2.5-6 4 12L17 12h3"/></svg>
@@ -1109,7 +1109,7 @@
         <div class="grid grid-cols-4 gap-1.5">
           <button type="button" data-pair="XAUUSD" onclick="selectSignalPair('XAUUSD')"
             class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-blue-600 text-white text-center border border-blue-400/60 transition tap-spring">
-            <div class="text-xs font-extrabold">XAU</div>
+            <div class="text-xs font-extrabold">XAUUSD</div>
             <div id="pair-btn-price-XAUUSD" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-95">--</div>
           </button>
           <button type="button" data-pair="US100" onclick="selectSignalPair('US100')"
@@ -1119,12 +1119,12 @@
           </button>
           <button type="button" data-pair="BTCUSDT" onclick="selectSignalPair('BTCUSDT')"
             class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition tap-spring">
-            <div class="text-xs font-extrabold">₿ BTC</div>
+            <div class="text-xs font-extrabold">₿ BTCUSDT</div>
             <div id="pair-btn-price-BTCUSDT" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-90">--</div>
           </button>
           <button type="button" data-pair="EURUSD" onclick="selectSignalPair('EURUSD')"
             class="pair-select-btn min-h-[48px] rounded-xl p-2 bg-slate-900 text-slate-300 text-center border border-slate-800 transition tap-spring">
-            <div class="text-xs font-extrabold">EUR</div>
+            <div class="text-xs font-extrabold">EURUSD</div>
             <div id="pair-btn-price-EURUSD" class="text-[10px] font-mono tabular-nums mt-0.5 opacity-90">--</div>
           </button>
         </div>
@@ -1485,7 +1485,7 @@
             </div>
             <button type="button" id="btn-run-backtest" onclick="runBacktestUi()" class="w-full min-h-[42px] py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">Jalankan Backtest</button>
             <progress id="backtest-progress" max="100" value="0" class="hidden w-full h-2"></progress>
-            <div id="backtest-result" class="text-xs text-slate-300">BTC riwayatnya paling panjang dan gratis. XAU/EUR/US100 memakai kuota TwelveData seperlunya (cache dihormati).</div>
+            <div id="backtest-result" class="text-xs text-slate-300">BTCUSDT riwayatnya paling panjang dan gratis. XAUUSD/EURUSD/US100 memakai kuota TwelveData seperlunya (cache dihormati).</div>
           </div>
         </details>
       </div>
@@ -1653,8 +1653,6 @@
           </div>
         </div>
 
-        <p class="chart-live-note">Chart visual hanya bergerak saat aplikasi terbuka (tick harga + candle segar berkala, umur data tampil di chart). Saat aplikasi ditutup chart berhenti — yang jalan terus adalah worker scan + push sinyal/news di latar belakang.</p>
-
         <select id="chart-pair-select" onchange="changeChartPair(this.value)"
           class="w-full min-h-[44px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2.5 text-xs font-extrabold text-white focus:outline-none focus:border-sky-500">
           <option value="XAUUSD">XAUUSD (OANDA:XAUUSD)</option>
@@ -1667,55 +1665,6 @@
           <div id="chart-tf-favorites" class="flex flex-nowrap gap-1.5 overflow-x-auto flex-1" style="scrollbar-width:none;-webkit-overflow-scrolling:touch"></div>
           <button type="button" onclick="toggleAllTimeframesPanel()" class="min-h-[34px] px-2.5 rounded-lg bg-slate-800 text-white text-[10px] font-extrabold tap-spring shrink-0 whitespace-nowrap">Semua TF</button>
         </div>
-        <div id="chart-tf-all-panel" class="hidden rounded-xl bg-slate-900/95 border border-slate-700 p-2 space-y-1.5">
-          <p class="text-[10px] text-slate-400 leading-relaxed">Ketuk TF untuk membuka chart. Ketuk bintang untuk favorit. Engine sinyal tetap M5/M15/H1/H4; TF lain untuk chart/analisa. M3/M10/H12/1Y pada emas/EUR/US100 diagregasi jujur dari candle lebih kecil.</p>
-          <div id="chart-tf-all-list" class="grid grid-cols-2 gap-1.5"></div>
-        </div>
-        <div id="mtf-screening-grid" class="grid grid-cols-5 gap-1.5">
-          <button type="button" onclick="focusChartTimeframe('1')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
-            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
-              <span>M1</span>
-              <span id="mtf-dot-M1" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            </div>
-            <div id="mtf-bias-M1" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
-            <div id="mtf-note-M1" class="text-[9px] text-slate-400 truncate">Scalp / Analisa</div>
-          </button>
-          <button type="button" onclick="focusChartTimeframe('5')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
-            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
-              <span>M5</span>
-              <span id="mtf-dot-M5" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            </div>
-            <div id="mtf-bias-M5" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
-            <div id="mtf-note-M5" class="text-[9px] text-slate-400 truncate">Entry Trigger</div>
-          </button>
-          <button type="button" onclick="focusChartTimeframe('15')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
-            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
-              <span>M15</span>
-              <span id="mtf-dot-M15" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            </div>
-            <div id="mtf-bias-M15" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
-            <div id="mtf-note-M15" class="text-[9px] text-slate-400 truncate">Setup POI</div>
-          </button>
-          <button type="button" onclick="focusChartTimeframe('60')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
-            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
-              <span>H1</span>
-              <span id="mtf-dot-H1" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            </div>
-            <div id="mtf-bias-H1" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
-            <div id="mtf-note-H1" class="text-[9px] text-slate-400 truncate">Directional</div>
-          </button>
-          <button type="button" onclick="focusChartTimeframe('240')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
-            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
-              <span>H4</span>
-              <span id="mtf-dot-H4" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
-            </div>
-            <div id="mtf-bias-H4" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
-            <div id="mtf-note-H4" class="text-[9px] text-slate-400 truncate">Major Struct</div>
-          </button>
-        </div>
-
-        <div id="chart-news-event-banner" class="hidden items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/40 px-3 py-2"></div>
-
         <div id="liam-chart-stage" class="relative">
         <div id="fs-chart-bar">
           <strong id="fs-chart-pair-tf">XAUUSD · M15</strong>
@@ -1782,7 +1731,7 @@
             <button type="button" data-chart-ind="ema50" onclick="toggleLiamChartIndicator('ema50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="ema50">[ ]</span> <span data-ind-name="ema50">EMA 50</span></button>
             <button type="button" data-chart-ind="sma50" onclick="toggleLiamChartIndicator('sma50')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="sma50">[ ]</span> <span data-ind-name="sma50">SMA 50</span></button>
             <button type="button" data-chart-ind="bb" onclick="toggleLiamChartIndicator('bb')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="bb">[ ]</span> <span data-ind-name="bb">Bollinger Bands 20/2</span></button>
-            <button type="button" data-chart-ind="vwap" onclick="toggleLiamChartIndicator('vwap')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="vwap">[ ]</span> VWAP</button>
+            <button type="button" data-chart-ind="vwap" onclick="toggleLiamChartIndicator('vwap')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="vwap">[ ]</span> VWAP / Rata-rata sesi (tanpa volume)</button>
             <button type="button" data-chart-ind="rsi" onclick="toggleLiamChartIndicator('rsi')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="rsi">[ ]</span> <span data-ind-name="rsi">RSI 14</span></button>
             <button type="button" data-chart-ind="macd" onclick="toggleLiamChartIndicator('macd')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="macd">[ ]</span> MACD 12/26/9</button>
             <button type="button" data-chart-ind="stoch" onclick="toggleLiamChartIndicator('stoch')" class="w-full text-left px-3 py-2.5 rounded-lg text-[12px] font-bold text-slate-200 hover:bg-slate-700 tap-spring"><span data-ind-check="stoch">[ ]</span> Stochastic 14/3/3</button>
@@ -1831,7 +1780,7 @@
           <button type="button" onclick="exitLiamChartReplay()" class="min-h-[32px] px-2.5 rounded-lg bg-rose-700 text-white text-[10px] font-extrabold tap-spring">Keluar</button>
         </div>
         <div id="tv-chart-wrapper" class="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-[#131722]">
-          <canvas id="liam-chart" class="w-full block" style="height:min(72vh,760px)"></canvas>
+          <canvas id="liam-chart" class="w-full block" style="height:min(64vh,680px)"></canvas>
           <div id="liam-chart-status" class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 px-6 text-center" role="status" aria-live="polite">
             <div id="liam-chart-status-title" class="text-sm font-extrabold text-white">Memuat candle…</div>
             <div class="w-full max-w-[280px] space-y-2" aria-hidden="true">
@@ -1874,6 +1823,56 @@
           <button type="button" onclick="downloadChartPng()" class="min-h-[44px] rounded-xl bg-slate-800 text-white text-xs font-extrabold tap-spring">Unduh Gambar</button>
           <button type="button" onclick="toggleLiamChartFullscreen()" class="min-h-[44px] rounded-xl bg-slate-800 text-white text-xs font-extrabold tap-spring">Layar Penuh</button>
         </div>
+
+        <div id="chart-tf-all-panel" class="hidden rounded-xl bg-slate-900/95 border border-slate-700 p-2 space-y-1.5">
+          <p class="text-[10px] text-slate-400 leading-relaxed">Ketuk TF untuk membuka chart. Ketuk bintang untuk favorit. Engine sinyal tetap M5/M15/H1/H4; TF lain untuk chart/analisa. M3/M10/H12/1Y pada XAUUSD/EURUSD/US100 diagregasi jujur dari candle lebih kecil.</p>
+          <div id="chart-tf-all-list" class="grid grid-cols-2 gap-1.5"></div>
+        </div>
+        <div id="mtf-screening-grid" class="grid grid-cols-5 gap-1.5">
+          <button type="button" onclick="focusChartTimeframe('1')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
+              <span>M1</span>
+              <span id="mtf-dot-M1" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            </div>
+            <div id="mtf-bias-M1" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
+            <div id="mtf-note-M1" class="text-[9px] text-slate-400 truncate">Scalp / Analisa</div>
+          </button>
+          <button type="button" onclick="focusChartTimeframe('5')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
+              <span>M5</span>
+              <span id="mtf-dot-M5" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            </div>
+            <div id="mtf-bias-M5" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
+            <div id="mtf-note-M5" class="text-[9px] text-slate-400 truncate">Entry Trigger</div>
+          </button>
+          <button type="button" onclick="focusChartTimeframe('15')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
+              <span>M15</span>
+              <span id="mtf-dot-M15" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            </div>
+            <div id="mtf-bias-M15" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
+            <div id="mtf-note-M15" class="text-[9px] text-slate-400 truncate">Setup POI</div>
+          </button>
+          <button type="button" onclick="focusChartTimeframe('60')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
+              <span>H1</span>
+              <span id="mtf-dot-H1" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            </div>
+            <div id="mtf-bias-H1" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
+            <div id="mtf-note-H1" class="text-[9px] text-slate-400 truncate">Directional</div>
+          </button>
+          <button type="button" onclick="focusChartTimeframe('240')" class="min-h-[46px] rounded-xl bg-slate-900/90 border border-slate-800 p-2 text-left tap-spring">
+            <div class="flex items-center justify-between text-[10px] font-mono font-extrabold text-slate-400">
+              <span>H4</span>
+              <span id="mtf-dot-H4" class="w-1.5 h-1.5 rounded-full bg-slate-500"></span>
+            </div>
+            <div id="mtf-bias-H4" class="text-[10px] font-bold text-slate-400 mt-0.5">Belum scan</div>
+            <div id="mtf-note-H4" class="text-[9px] text-slate-400 truncate">Major Struct</div>
+          </button>
+        </div>
+
+<p class="chart-live-note">Chart visual hanya bergerak saat aplikasi terbuka (tick harga + candle segar berkala, umur data tampil di chart). Saat aplikasi ditutup chart berhenti — yang jalan terus adalah worker scan + push sinyal/news di latar belakang.</p>
+        <div id="chart-news-event-banner" class="hidden items-center justify-between gap-2 rounded-xl bg-amber-500/10 border border-amber-500/40 px-3 py-2"></div>
 
         <div class="grid grid-cols-3 gap-2 text-center font-mono tabular-nums">
           <div class="rounded-xl bg-slate-900/85 border border-slate-800 p-2.5">
@@ -1957,12 +1956,12 @@
       <!-- BRAND LIAMVTRADE + LOGO KELUARGA -->
       <div class="glass-card motion-card rounded-2xl p-4 border border-amber-400/35 bg-black/60">
         <div class="flex items-center gap-3.5">
-          <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="w-24 h-24 object-contain shrink-0" style="filter:drop-shadow(0 6px 18px rgba(245,158,11,.35))" />
+          <img src="./icon-192.png" srcset="./icon-192.png 192w, ./icon-512.png 512w" sizes="96px" width="96" height="96" loading="lazy" decoding="async" alt="Logo LiamvTrade" class="w-24 h-24 object-contain shrink-0" style="filter:drop-shadow(0 6px 18px rgba(245,158,11,.35))" />
           <div class="min-w-0">
             <div class="text-base font-extrabold tracking-widest uppercase text-amber-300">LiamvTrade</div>
-            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.7.0</span></div>
+            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.8.0</span></div>
             <div class="mt-2.5 flex items-center gap-2">
-              <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-9 h-9 object-contain shrink-0" />
+              <img src="./logo-keluarga-xliamvr.png" width="36" height="36" loading="lazy" decoding="async" alt="Logo keluarga xliamvr" class="w-9 h-9 object-contain shrink-0" />
               <span class="text-[11px] text-slate-300 leading-snug">Bagian dari keluarga <span class="font-semibold text-amber-300">xliamvr</span> / Olympus Forge</span>
             </div>
           </div>
@@ -1997,10 +1996,10 @@
             <label for="sel-motion-tier" class="text-[11px] text-slate-400 block mb-1">Kualitas Animasi:</label>
             <select id="sel-motion-tier" onchange="setMotionQualityTier && setMotionQualityTier(this.value, true)"
               class="w-full min-h-[42px] rounded-xl bg-slate-900 border border-slate-700 px-3 py-2 text-xs font-bold text-white">
-              <option value="ultra">Ultra (3D &amp; Penuh)</option>
-              <option value="normal">Normal (60 FPS)</option>
-              <option value="hemat">Hemat (Anti-Lag)</option>
-              <option value="off">Mati (Statis)</option>
+              <option value="ultra">Ultra (hero 3D ±60 FPS)</option>
+              <option value="normal">Normal (hero 3D ±30 FPS)</option>
+              <option value="hemat">Hemat (hero ±20 FPS, resolusi turun)</option>
+              <option value="off">Mati (animasi diam)</option>
             </select>
           </div>
         </div>
@@ -2009,6 +2008,10 @@
           <label class="flex items-center justify-between text-slate-300 min-h-[34px]">
             <span>Animasi Intro saat Buka Aplikasi (Cold Start)</span>
             <input type="checkbox" id="chk-cold-intro" checked onchange="saveVisualPrefs && saveVisualPrefs()" class="w-4 h-4 accent-amber-400" />
+          </label>
+          <label class="flex items-center justify-between text-slate-300 min-h-[34px]">
+            <span>Eksistensi xliamvr di Latar (30 dtk tiap 2 mnt)</span>
+            <input type="checkbox" id="chk-existence" checked onchange="window.setExistenceEnabled && window.setExistenceEnabled(this.checked)" class="w-4 h-4 accent-amber-400" />
           </label>
           <label class="flex items-center justify-between text-slate-300 min-h-[34px]">
             <span>Overlay Pengukur FPS Developer (Owner)</span>
@@ -2279,7 +2282,7 @@
         <div>
           <span class="text-[10px] font-extrabold tracking-wider uppercase text-sky-400">SPREAD, PENGINGAT &amp; DATA</span>
           <h3 class="gsap-scroll-title text-base font-extrabold text-white">Spread Broker, News Push, Hemat Data</h3>
-          <p class="text-[11px] text-slate-400 mt-0.5">Spread per pair (pip) menggantikan estimasi bawaan di RR net, backtest, dan worker setelah Simpan Cloud. Bawaan: XAU 2.5, US100 2, BTC 15, EUR 1.</p>
+          <p class="text-[11px] text-slate-400 mt-0.5">Spread per pair (pip) menggantikan estimasi bawaan di RR net, backtest, dan worker setelah Simpan Cloud. Bawaan: XAUUSD 2.5, US100 2, BTCUSDT 15, EURUSD 1.</p>
         </div>
         <div class="grid grid-cols-4 gap-1.5 text-xs">
           <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-XAUUSD">XAU</label>
@@ -2288,7 +2291,7 @@
             <input id="spread-US100" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
           <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-BTCUSDT">BTC</label>
             <input id="spread-BTCUSDT" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
-          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-EURUSD">EUR</label>
+          <div><label class="text-[10px] text-slate-400 block mb-1" for="spread-EURUSD">EURUSD</label>
             <input id="spread-EURUSD" type="number" step="any" inputmode="decimal" class="w-full min-h-[40px] rounded-lg bg-slate-950 border border-slate-700 px-2 text-white font-mono" /></div>
         </div>
         <button type="button" onclick="saveSpreadSettings()" class="w-full min-h-[42px] py-2 rounded-xl bg-blue-600 text-white text-xs font-extrabold">Simpan Spread</button>
@@ -2387,9 +2390,9 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.7.0</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.8.0</span></div>
       <div class="flex items-center justify-center gap-1.5 pt-1">
-        <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-5 h-5 object-contain" />
+        <img src="./logo-keluarga-xliamvr.png" width="20" height="20" loading="lazy" decoding="async" alt="Logo keluarga xliamvr" class="w-5 h-5 object-contain" />
         <span>Bagian dari keluarga xliamvr / Olympus Forge</span>
       </div>
       <div>Crafted by <span class="font-semibold text-amber-300">@xliamvr</span> &bull; &copy; 2026 Liamvtrade. All rights reserved.</div>
@@ -2598,7 +2601,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.7.0</span></h3>
+        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.8.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2638,7 +2641,7 @@
         </div>
         <div class="rounded-xl bg-slate-900/90 border border-slate-800 p-2.5 flex justify-between">
           <span>Performa &amp; Animasi:</span>
-          <strong id="health-perf-status" class="text-emerald-300">60 FPS • NORMAL</strong>
+          <strong id="health-perf-status" class="text-emerald-300">-- FPS • NORMAL</strong>
         </div>
       </div>
       <button type="button" onclick="closeModal('modal-system-health')" class="w-full min-h-[44px] py-2.5 rounded-xl bg-blue-600 text-white text-xs font-extrabold">
@@ -2648,27 +2651,27 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=5.7.0"></script>
-  <script src="./candles-adapter.js?v=5.7.0"></script>
-  <script src="./npattern.js?v=5.7.0"></script>
-  <script src="./methods.js?v=5.7.0"></script>
-  <script src="./npattern-bridge.js?v=5.7.0"></script>
-  <script src="./news.js?v=5.7.0"></script>
-  <script src="./price-feed.js?v=5.7.0"></script>
-  <script src="./js/olf-dialog.js?v=5.7.0"></script>
-  <script src="./chart.js?v=5.7.0"></script>
-  <script src="./analytics.js?v=5.7.0"></script>
-  <script src="./app.js?v=5.7.0"></script>
-  <script src="./calibration-fix.js?v=5.7.0"></script>
-  <script src="./ui-picker.js?v=5.7.0"></script>
-  <script src="./cloud-sync.js?v=5.7.0"></script>
-  <script src="./js/redesign.js?v=5.7.0"></script>
+  <script src="./candles.js?v=5.8.0"></script>
+  <script src="./candles-adapter.js?v=5.8.0"></script>
+  <script src="./npattern.js?v=5.8.0"></script>
+  <script src="./methods.js?v=5.8.0"></script>
+  <script src="./npattern-bridge.js?v=5.8.0"></script>
+  <script src="./news.js?v=5.8.0"></script>
+  <script src="./price-feed.js?v=5.8.0"></script>
+  <script src="./js/olf-dialog.js?v=5.8.0"></script>
+  <script src="./chart.js?v=5.8.0"></script>
+  <script src="./analytics.js?v=5.8.0"></script>
+  <script src="./app.js?v=5.8.0"></script>
+  <script src="./calibration-fix.js?v=5.8.0"></script>
+  <script src="./ui-picker.js?v=5.8.0"></script>
+  <script src="./cloud-sync.js?v=5.8.0"></script>
+  <script src="./js/redesign.js?v=5.8.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
     (function () {
       var MOTION_TIERS = ['ultra', 'normal', 'hemat', 'off'];
-      var measuredFps = 60;
+      var measuredFps = null;
 
       window.dismissColdIntro = function () {
         var intro = document.getElementById('app-cold-intro');
@@ -2691,7 +2694,7 @@
         var lbl = document.getElementById('dev-motion-tier-label');
         if (lbl) lbl.textContent = tier.toUpperCase();
         var healthPerf = document.getElementById('health-perf-status');
-        if (healthPerf) healthPerf.textContent = measuredFps + ' FPS • ' + tier.toUpperCase();
+        if (healthPerf) healthPerf.textContent = (measuredFps == null ? '--' : measuredFps) + ' FPS • ' + tier.toUpperCase();
       };
 
       window.applyTerminalTheme = function (themeName) {
@@ -2791,7 +2794,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.7.0', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=5.8.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
