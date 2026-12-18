@@ -7,17 +7,19 @@
   'use strict';
 
   // v2: cache v1 tercemar timestamp karangan (bug parsing datetime) -> abaikan.
-  const CACHE_PREFIX = 'liamvtrade_ohlc_v2_';
-  const LEGACY_CACHE_PREFIX = 'liamvtrade_ohlc_v1_';
+  // v3: kunci cache dipisah per instrumen. Cache v2 lama bisa berisi
+  // futures GC=F / indeks ^NDX di bawah nama pair spot, jadi diabaikan.
+  const CACHE_PREFIX = 'liamvtrade_ohlc_v3_';
+  const LEGACY_CACHE_PREFIX = 'liamvtrade_ohlc_v2_';
   // TTL hemat kuota TwelveData: candle baru hanya terbentuk tiap batas TF,
   // jadi cache lebih lama tidak mengurangi kejujuran data.
   const ALL_TIMEFRAMES = ['M1', 'M3', 'M5', 'M10', 'M15', 'M30', 'H1', 'H2',
     'H4', 'H12', 'D1', 'W1', 'MN1', '1Y'];
   // TTL hemat kuota: hanya TF yang dipilih yang diambil; TF besar cache lama.
   const DEFAULT_TTL_MS = {
-    M1: 45 * 1000, M3: 60 * 1000, M5: 60 * 1000, M10: 90 * 1000,
-    M15: 2 * 60 * 1000, M30: 3 * 60 * 1000, H1: 10 * 60 * 1000,
-    H2: 15 * 60 * 1000, H4: 30 * 60 * 1000, H12: 60 * 60 * 1000,
+    M1: 60 * 1000, M3: 90 * 1000, M5: 2 * 60 * 1000, M10: 3 * 60 * 1000,
+    M15: 5 * 60 * 1000, M30: 10 * 60 * 1000, H1: 15 * 60 * 1000,
+    H2: 30 * 60 * 1000, H4: 60 * 60 * 1000, H12: 2 * 60 * 60 * 1000,
     D1: 2 * 3600 * 1000, W1: 6 * 3600 * 1000,
     MN1: 12 * 3600 * 1000, '1Y': 24 * 3600 * 1000
   };
@@ -50,7 +52,7 @@
   function timeframeSupport(pair, tf) {
     const p = normalizePair(pair);
     const t = normalizeTimeframe(tf);
-    const src = p === 'BTCUSDT' ? 'binance' : 'twelvedata';
+    const src = p === 'BTCUSDT' ? 'binance' : (p === 'US100' ? 'yahoo' : 'twelvedata');
     const direct = src === 'binance' ? TF_TO_BINANCE[t] : TF_TO_TWELVEDATA[t];
     if (direct) return { mode: 'direct', source: src, interval: direct };
     const agg = TF_AGGREGATE[src][t];
@@ -99,6 +101,62 @@
     if (clean === 'EUR' || clean === 'EURUSD') return 'EURUSD';
     return clean;
   }
+
+  // Identitas instrumen per sumber: nama pair saja tidak cukup, karena
+  // GC=F (futures) dan ^NDX (indeks) bukan spot/CFD dengan nama sama.
+  function instrumentForSource(pair, source) {
+    const p = normalizePair(pair);
+    const src = String(source || '').replace(/-agg-.*$/, '');
+    if (src === 'yahoo-gcf-futures') return { instrumentId: 'GC=F', instrumentLabel: 'GC=F · futures emas (bukan spot XAUUSD)', instrumentKind: 'futures', isSpot: false };
+    if (src === 'yahoo-ndx-index') return { instrumentId: '^NDX', instrumentLabel: '^NDX · indeks Nasdaq (bukan CFD US100)', instrumentKind: 'index', isSpot: false };
+    if (src === 'yahoo-eurusd-spot') return { instrumentId: 'EURUSD=X', instrumentLabel: 'EURUSD spot (Yahoo)', instrumentKind: 'spot', isSpot: true };
+    if (src === 'coinbase-btcusd-spot') return { instrumentId: 'BTC-USD', instrumentLabel: 'BTC-USD spot (Coinbase)', instrumentKind: 'spot', isSpot: true };
+    if (src === 'binance') return { instrumentId: 'BTCUSDT', instrumentLabel: 'BTCUSDT spot (Binance)', instrumentKind: 'spot', isSpot: true };
+    if (src === 'twelvedata') {
+      if (p === 'US100') return { instrumentId: 'NDX', instrumentLabel: 'NDX · indeks Nasdaq (TwelveData, bukan CFD US100)', instrumentKind: 'index', isSpot: false };
+      return { instrumentId: p, instrumentLabel: p + ' spot (TwelveData)', instrumentKind: 'spot', isSpot: true };
+    }
+    if (p === 'US100') return { instrumentId: '^NDX', instrumentLabel: '^NDX · indeks Nasdaq (bukan CFD US100)', instrumentKind: 'index', isSpot: false };
+    return { instrumentId: p, instrumentLabel: p + ' spot', instrumentKind: 'spot', isSpot: true };
+  }
+  function instrumentScopeOf(options) {
+    const o = options || {};
+    if (o.instrumentScope === 'chart' || o.allowNonSpot) return 'chart';
+    return 'spot';
+  }
+  function cacheScopeForPair(pair, options) {
+    const p = normalizePair(pair);
+    // US100 kanonisnya indeks ^NDX dan BTC spot: satu ruang cache.
+    if (p === 'US100') return 'index-ndx';
+    if (p === 'BTCUSDT') return 'spot';
+    return instrumentScopeOf(options);
+  }
+  // Penghitung kuota TwelveData menyeluruh sisi aplikasi (harga + candle).
+  // Worker memakai key yang sama tetapi tidak terlihat dari sini, jadi
+  // angka ini dilabeli "tercatat lokal", bukan total pasti.
+  function incrementTdQuota(amount, kind) {
+    try {
+      const bridge = global.__LIAM_TERMINAL_BRIDGE__;
+      if (!bridge || typeof bridge.getState !== 'function') return;
+      const st = bridge.getState();
+      const todayUtc = new Date().toISOString().slice(0, 10);
+      if (st.tdQuotaDate !== todayUtc) {
+        st.tdQuotaDate = todayUtc; st.tdQuotaUsed = 0; st.tdQuotaByKind = {};
+      }
+      st.tdQuotaByKind = st.tdQuotaByKind || {};
+      const k = kind || 'candle';
+      st.tdQuotaByKind[k] = (Number(st.tdQuotaByKind[k]) || 0) + amount;
+      st.tdQuotaUsed = Math.min(800, (Number(st.tdQuotaUsed) || 0) + amount);
+    } catch (_) {}
+  }
+  // Estimasi kredit/jam bila aplikasi terbuka terus: konfirmasi harga
+  // 3 simbol/10 mnt = 18; engine spot XAUUSD+EURUSD M15/H1/H4 dengan TTL
+  // 5/15/60 mnt = 2*(12+4+1)=34; chart gratis normal 0. Worker terpisah
+  // ±10,5/jam. Total gabungan ±62,5/jam (800 kredit ±12,8 jam pasar).
+  const TD_QUOTA_ESTIMATE = Object.freeze({
+    pricePerHour: 18, engineCandlePerHour: 34, chartPerHour: 0,
+    appPerHour: 52, workerPerHour: 10.5, combinedPerHour: 62.5
+  });
 
   function normalizeTimeframe(tf) {
     let clean = String(tf || 'M15').trim().toUpperCase();
@@ -233,8 +291,8 @@
     return deduped;
   }
 
-  function getCacheKey(pair, timeframe) {
-    return `${CACHE_PREFIX}${normalizePair(pair)}_${normalizeTimeframe(timeframe)}`;
+  function getCacheKey(pair, timeframe, options) {
+    return `${CACHE_PREFIX}${cacheScopeForPair(pair, options)}_${normalizePair(pair)}_${normalizeTimeframe(timeframe)}`;
   }
 
   function readStorageCache(cacheKey) {
@@ -247,7 +305,11 @@
       return {
         candles: normalizeCandles(parsed.candles),
         fetchedAt: Number(parsed.fetchedAt) || 0,
-        source: parsed.source || 'cache'
+        source: parsed.source || 'cache',
+        instrumentId: parsed.instrumentId || null,
+        instrumentLabel: parsed.instrumentLabel || null,
+        instrumentKind: parsed.instrumentKind || null,
+        isSpot: parsed.isSpot
       };
     } catch (_) {
       return null;
@@ -265,7 +327,7 @@
     const opts = options || {};
     const p = normalizePair(pair);
     const tf = normalizeTimeframe(timeframe);
-    const key = getCacheKey(p, tf);
+    const key = getCacheKey(p, tf, opts);
     const ttlMs = Number.isFinite(Number(opts.ttlMs))
       ? Number(opts.ttlMs)
       : (DEFAULT_TTL_MS[tf] || 45000);
@@ -281,6 +343,10 @@
       return null;
     }
 
+    // Penjaga terakhir: ruang spot tidak pernah menyajikan non-spot,
+    // walau payload lama/asing somehow masuk ke kunci itu.
+    const inst = instrumentForSource(p, entry.source);
+    if (cacheScopeForPair(p, opts) === 'spot' && (p === 'XAUUSD' || p === 'EURUSD') && !inst.isSpot) return null;
     const ageMs = now - (entry.fetchedAt || 0);
     const isFresh = ageMs >= 0 && ageMs <= ttlMs;
     if (!isFresh && !opts.allowStale) {
@@ -297,14 +363,23 @@
       ageMs,
       isFresh,
       source: entry.source || 'cache',
+      instrumentId: entry.instrumentId || inst.instrumentId,
+      instrumentLabel: entry.instrumentLabel || inst.instrumentLabel,
+      instrumentKind: entry.instrumentKind || inst.instrumentKind,
+      isSpot: entry.isSpot !== undefined ? Boolean(entry.isSpot) : inst.isSpot,
       fromCache: true
     };
   }
 
-  function saveCachedCandles(pair, timeframe, candles, source) {
+  function saveCachedCandles(pair, timeframe, candles, source, options) {
     const p = normalizePair(pair);
     const tf = normalizeTimeframe(timeframe);
-    const key = getCacheKey(p, tf);
+    const inst = instrumentForSource(p, source);
+    // Non-spot selalu masuk ruang chart, spot masuk ruang spot: keduanya
+    // tidak saling menimpa. US100 indeks masuk ruang index-ndx.
+    const scopeOpts = (p === 'XAUUSD' || p === 'EURUSD')
+      ? { instrumentScope: inst.isSpot ? 'spot' : 'chart' } : (options || {});
+    const key = getCacheKey(p, tf, scopeOpts);
     const cleanCandles = normalizeCandles(candles);
     if (cleanCandles.length === 0) return null;
 
@@ -313,7 +388,11 @@
       timeframe: tf,
       candles: cleanCandles.slice(-300),
       fetchedAt: Date.now(),
-      source: source || 'live'
+      source: source || 'live',
+      instrumentId: inst.instrumentId,
+      instrumentLabel: inst.instrumentLabel,
+      instrumentKind: inst.instrumentKind,
+      isSpot: inst.isSpot
     };
 
     memoryCache.set(key, payload);
@@ -329,6 +408,10 @@
       ageMs: 0,
       isFresh: true,
       source: payload.source,
+      instrumentId: inst.instrumentId,
+      instrumentLabel: inst.instrumentLabel,
+      instrumentKind: inst.instrumentKind,
+      isSpot: inst.isSpot,
       fromCache: false
     };
   }
@@ -398,6 +481,7 @@
       throw new Error('TwelveData API key belum diatur');
     }
 
+    incrementTdQuota(1, 'candle');
     const url = `https://api.twelvedata.com/time_series?symbol=${encodeURIComponent(symbol)}&interval=${encodeURIComponent(interval)}&outputsize=${outputsize}&timezone=UTC&apikey=${encodeURIComponent(apiKey)}`;
     const resp = await fetchWithTimeout(url, { cache: 'no-store' }, timeoutMs);
     if (!resp.ok) {
@@ -489,9 +573,9 @@
     return candles;
   }
 
-  // Daftar percobaan sumber berurutan. preferFree (chart): gratis dulu,
-  // TwelveData cadangan. Default (engine): TwelveData dulu agar instrumen
-  // sinyal tidak berubah, gratis hanya fallback berlabel.
+  // Daftar percobaan sumber. preferFree: gratis dulu, TwelveData cadangan.
+  // Engine XAUUSD/EURUSD hanya spot: GC=F futures tidak pernah jadi
+  // fallback engine. US100 selalu Yahoo ^NDX dulu (gratis), TD cadangan.
   function candleSourceAttempts(p, tf, opts) {
     const free = [];
     if (p === 'BTCUSDT') {
@@ -503,6 +587,14 @@
     const td = TF_TO_TWELVEDATA[tf]
       ? [{ source: 'twelvedata', run: () => fetchTwelveDataSeries(p, tf, opts.limit, opts.apiKey, opts.timeoutMs) }]
       : [];
+    const scope = instrumentScopeOf(opts);
+    if (p === 'US100' || p === 'BTCUSDT') return free.concat(td);
+    if (scope === 'spot') {
+      // EURUSD punya fallback spot Yahoo; XAUUSD tidak punya candle spot
+      // gratis yang setara, jadi hanya TwelveData spot.
+      const spotFree = free.filter((a) => instrumentForSource(p, a.source).isSpot);
+      return td.concat(spotFree);
+    }
     return opts.preferFree ? free.concat(td) : td.concat(free);
   }
 
@@ -514,7 +606,7 @@
     const limit = Number(opts.limit) || 150;
 
     if (!force) {
-      const cached = getCachedCandles(p, tf, { ttlMs: opts.ttlMs, allowStale: false });
+      const cached = getCachedCandles(p, tf, { ttlMs: opts.ttlMs, allowStale: false, instrumentScope: opts.instrumentScope, allowNonSpot: opts.allowNonSpot });
       if (cached) return cached;
     }
 
@@ -527,10 +619,10 @@
       const aggregated = aggregateCandles(baseRes.candles || [], tf).slice(-limit);
       if (aggregated.length > 0) {
         const saved = saveCachedCandles(p, tf, aggregated,
-          `${baseRes.source || support.source}-agg-${support.base}`);
+          `${baseRes.source || support.source}-agg-${support.base}`, opts);
         if (saved) return { ...saved, aggregatedFrom: support.base };
       }
-      const staleAgg = getCachedCandles(p, tf, { allowStale: true });
+      const staleAgg = getCachedCandles(p, tf, { allowStale: true, instrumentScope: opts.instrumentScope, allowNonSpot: opts.allowNonSpot });
       if (staleAgg) return { ...staleAgg, staleFallback: true, aggregatedFrom: support.base };
       return {
         pair: p, timeframe: tf, candles: [], lastPrice: null,
@@ -547,7 +639,7 @@
       };
     }
 
-    const reqKey = `${p}_${tf}_${limit}`;
+    const reqKey = `${cacheScopeForPair(p, opts)}_${p}_${tf}_${limit}_${opts.preferFree ? 'free' : 'std'}`;
     if (inFlightRequests.has(reqKey)) {
       return inFlightRequests.get(reqKey);
     }
@@ -569,7 +661,7 @@
               lastErr = new Error(attempts[i].source + ' basi');
               continue;
             }
-            const saved = saveCachedCandles(p, tf, candles, attempts[i].source);
+            const saved = saveCachedCandles(p, tf, candles, attempts[i].source, opts);
             if (saved) return Object.assign({}, saved, {
               sourceAttempts: attempts.slice(0, i + 1).map((a) => a.source)
             });
@@ -577,7 +669,7 @@
         }
         throw lastErr || new Error('Semua sumber candle gagal');
       } catch (err) {
-        const stale = getCachedCandles(p, tf, { allowStale: true });
+        const stale = getCachedCandles(p, tf, { allowStale: true, instrumentScope: opts.instrumentScope, allowNonSpot: opts.allowNonSpot });
         if (stale && stale.candles.length > 0) {
           return Object.assign({}, stale, {
             isFresh: false,
@@ -648,6 +740,10 @@
       lastCandleTs,
       fetchedAt: primaryMeta.fetchedAt || null,
       source: primaryMeta.source || 'unknown',
+      instrumentId: primaryMeta.instrumentId || null,
+      instrumentLabel: primaryMeta.instrumentLabel || null,
+      instrumentKind: primaryMeta.instrumentKind || null,
+      isSpot: primaryMeta.isSpot,
       fromCache: Boolean(primaryMeta.fromCache),
       isVerifiedLive,
       error: primaryMeta.error || null,
@@ -661,11 +757,13 @@
 
   function clearCandleCache(pair, timeframe) {
     if (pair && timeframe) {
-      const key = getCacheKey(pair, timeframe);
-      memoryCache.delete(key);
-      try {
-        if (global.localStorage) global.localStorage.removeItem(key);
-      } catch (_) {}
+      for (const scope of ['spot', 'chart', 'index-ndx']) {
+        const key = getCacheKey(pair, timeframe, { instrumentScope: scope === 'chart' ? 'chart' : 'spot' });
+        memoryCache.delete(key);
+        try {
+          if (global.localStorage) global.localStorage.removeItem(key);
+        } catch (_) {}
+      }
       return;
     }
     memoryCache.clear();
@@ -711,6 +809,9 @@
     fetchWithTimeout,
     FETCH_TIMEOUT_MS,
     fetchMultiTimeframeBundle,
-    clearCandleCache
+    clearCandleCache,
+    instrumentForSource,
+    incrementTdQuota,
+    TD_QUOTA_ESTIMATE
   };
 })(typeof window !== 'undefined' ? window : globalThis);
