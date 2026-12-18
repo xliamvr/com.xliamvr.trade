@@ -425,3 +425,51 @@ html[data-motion-tier="off"] #rd-bg .rd-nebula{animation:none}
 .rd-card .rd-card-head{padding-right:40px}
 @media (prefers-reduced-motion:reduce){.rd-icon-only,.rd-card-toggle,.rd-check{transition:none}}
 html[data-motion-tier="off"] .rd-icon-only,html[data-motion-tier="off"] .rd-card-toggle{transition:none}
+
+/* ===== Perbaikan screenshot Olympus: info penting tampil, Chart full & ringan ===== */
+.rd-still-badge{position:absolute;left:6px;top:2px;z-index:3;max-width:62%;
+  font-size:10px;font-weight:700;line-height:1.35;padding:6px 9px;border-radius:12px;
+  color:var(--lt-text);background:color-mix(in srgb,var(--lt-surface) 78%,transparent);
+  border:1px solid var(--lt-border);backdrop-filter:blur(8px)}
+.rd-still-badge[hidden]{display:none}
+/* Chip ringkasan & ticker tidak boleh jadi ikon saja */
+.rd-chip .k,.rd-chip .v,.rd-chip .s{display:block}
+#header-feed-source,#header-feed-timestamp,#header-ticker-text{display:inline}
+/* Tab Chart: full, tanpa ornamen/background berat */
+html[data-active-tab="chart"] #rd-bg{display:none}
+html[data-active-tab="chart"] body{background:var(--lt-bg)}
+html[data-active-tab="chart"] main{max-width:100%!important;padding-left:6px!important;padding-right:6px!important}
+html[data-active-tab="chart"] #tab-chart .glass-card{
+  backdrop-filter:none!important;-webkit-backdrop-filter:none!important;
+  box-shadow:none!important;padding:10px!important;border-radius:16px}
+html[data-active-tab="chart"] #liam-chart{height:min(78vh,820px)!important;width:100%}
+html[data-active-tab="chart"] #tv-chart-wrapper{border-radius:12px}
+html[data-active-tab="chart"] header{backdrop-filter:none}
+
+/* ===== Batch audit: cincin, label kritis, placeholder chart ===== */
+/* Cincin digerakkan pegas JS per-frame; transisi CSS memicu lag/nyangkut */
+#rd-wheel .rd-ring{transition:none!important;will-change:transform}
+#rd-wheel.rd-dragging .rd-arc{box-shadow:0 -10px 44px -10px var(--lt-accent-glow),inset 0 1px 0 rgba(255,255,255,.22)}
+#rd-wheel.rd-dragging .rd-ring{filter:drop-shadow(0 4px 16px var(--lt-accent-glow))}
+/* Konten bawah tidak tertutup dock */
+body{padding-bottom:calc(124px + env(safe-area-inset-bottom,0px))}
+/* Saklar kritis: ikon + label pendek + status ON/OFF terbaca */
+.rd-toggle-label{font-size:10px;font-weight:800;letter-spacing:.02em;white-space:nowrap}
+.rd-toggle-state{font-size:9px;font-weight:900;letter-spacing:.06em;opacity:.85}
+.rd-card-toggle-labeled{width:auto!important;height:32px;padding:0 10px;border-radius:99px;gap:4px;
+  display:flex;align-items:center;font-size:10px;font-weight:800;color:var(--lt-text)}
+/* Placeholder/skeleton/error chart: tidak ada lagi canvas hitam diam */
+#liam-chart-status{background:color-mix(in srgb,var(--lt-bg) 72%,transparent);
+  backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px)}
+#liam-chart-status.hidden{display:none!important}
+.liam-chart-skeleton{background:linear-gradient(90deg,
+  color-mix(in srgb,var(--lt-text-muted) 18%,transparent),
+  color-mix(in srgb,var(--lt-accent) 38%,transparent),
+  color-mix(in srgb,var(--lt-text-muted) 18%,transparent));
+  background-size:200% 100%;animation:liamChartSkeleton 1.2s ease-in-out infinite}
+@keyframes liamChartSkeleton{from{background-position:180% 0}to{background-position:-20% 0}}
+@media (prefers-reduced-motion:reduce){.liam-chart-skeleton{animation:none}}
+html[data-motion-tier="off"] .liam-chart-skeleton{animation:none}
+/* Panel dropdown toolbar chart: fixed (JS) + tidak terpotong layar */
+[data-chart-panel]{max-height:min(70dvh,560px);overflow-y:auto;overscroll-behavior:contain;
+  max-width:calc(100vw - 16px)}
