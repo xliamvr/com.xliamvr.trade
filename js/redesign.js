@@ -180,7 +180,7 @@
     }
     function frame(ts) {
       raf = requestAnimationFrame(frame);
-      if (document.hidden || motionOff()) return;
+      if (document.hidden || motionOff() || root.getAttribute('data-active-tab') === 'chart') return;
       if (ts - last < 33) return; last = ts;
       bgState.px += (bgState.tx - bgState.px) * .055;
       bgState.py += (bgState.ty - bgState.py) * .055;
@@ -236,6 +236,7 @@
           ' aria-pressed="' + (su.id === saved ? 'true' : 'false') + '">' +
           '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + su.svg + '</svg></button>';
       }).join('') + '</div>' +
+      '<div id="rd-still-badge" class="rd-still-badge" hidden>Animasi diam (tier off/reduced-motion) — ubah di Profil</div>' +
       '<div class="rd-hero-cap"><div><div class="rd-hero-title">LIAMVTRADE</div><div class="rd-hero-sub">OLYMPUS FORGE \u00b7 xliamvr</div></div>' +
       '<div class="rd-hero-sub" id="rd-hero-session"></div></div>';
     beranda.insertBefore(hero, beranda.firstChild);
@@ -269,7 +270,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=5.1.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=5.4.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
@@ -322,9 +323,14 @@
     /* cincin di belakang yang bergerak/berputar mengikuti pilihan aktif */
     var ring = document.querySelector('#rd-wheel .rd-ring');
     if (ring) {
-      var idx = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; }));
-      var y = -Math.round(10 * Math.cos(NAV_X[idx] / 124 * Math.PI / 2));
-      ring.style.transform = 'translate(' + NAV_X[idx] + 'px,' + y + 'px) rotate(' + (wheel.offset * 4) + 'deg)';
+      /* Posisi cincin diinterpolasi dari offset pegas yang sama yang
+         memutarnya; tanpa transisi CSS yang melawan animasi per-frame,
+         jadi cincin tidak tertinggal nyangkut di antara tab. */
+      var frac = Math.max(0, Math.min(NAV.length - 1, wheel.offset / 72));
+      var i0 = Math.floor(frac), i1 = Math.min(NAV.length - 1, i0 + 1), t = frac - i0;
+      var x = NAV_X[i0] + (NAV_X[i1] - NAV_X[i0]) * t;
+      var y = -Math.round(10 * Math.cos(x / 124 * Math.PI / 2));
+      ring.style.transform = 'translate(' + x + 'px,' + y + 'px) rotate(' + (wheel.offset * 4) + 'deg)';
     }
   }
   function springWheel() {
@@ -342,6 +348,7 @@
   function setActiveTab(tab, rotate) {
     var i = NAV.findIndex(function (n) { return n.tab === tab; });
     if (i < 0) return;
+    root.setAttribute('data-active-tab', tab);
     wheel.active = tab;
     if (rotate !== false) { wheel.target = i * 72; springWheel(); } else { wheel.offset = wheel.target = i * 72; layoutWheel(); }
   }
@@ -373,14 +380,22 @@
       var dx = e.clientX - startX;
       wheel.moved = Math.max(wheel.moved, Math.abs(dx));
       wheel.dragDx = dx;
+      /* Umpan balik visual langsung: cincin mengikuti jari saat digeser */
+      el.classList.add('rd-dragging');
+      wheel.offset = Math.max(0, Math.min((NAV.length - 1) * 72, startOffset + dx / 56 * 72));
+      layoutWheel();
     });
     var end = function () {
       if (!wheel.dragging) return; wheel.dragging = false;
+      el.classList.remove('rd-dragging');
       if (wheel.moved > 8) {
         var cur = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; }));
         var best = Math.max(0, Math.min(NAV.length - 1, cur + Math.round((wheel.dragDx || 0) / 56)));
         if (window.switchMainTab) window.switchMainTab(NAV[best].tab);
         setTimeout(function () { wheel.moved = 0; }, 60);
+      } else {
+        wheel.target = Math.max(0, NAV.findIndex(function (n) { return n.tab === wheel.active; })) * 72;
+        springWheel();
       }
     };
     el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
@@ -502,10 +517,12 @@
       '<svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
   }
   /* Tombol sekunder -> ikon saja (aria-label/title = teks asli) */
-  var KEEP_TEXT = /ambil setup|kirim saja|kirim sinyal|hitung lot|jalankan backtest|aktifkan alert|simpan &|simpan semua|hit tp|sl|cut|standar|terapkan|masuk|daftar/i;
+  var KEEP_TEXT = /ambil setup|kirim saja|kirim sinyal|hitung lot|jalankan backtest|aktifkan alert|simpan &|simpan semua|hit tp|sl|cut|standar|terapkan|masuk|daftar|sumber:|sync:|live|delayed|no setup/i;
   function iconifyButtons() {
     document.querySelectorAll('.tab-pane button, header button').forEach(function (b) {
-      if (b.dataset.rdIconified || b.closest('#rd-wheel,#rd-hero-picker,#rd-theme-picker,.olf-chip-track')) return;
+      if (b.dataset.rdIconified || b.closest('#rd-wheel,#rd-hero-picker,#rd-theme-picker,.olf-chip-track,.rd-chip,#rd-summary')) return;
+      /* Data penting tetap tampil: ticker harga, sumber feed, sync/umur data */
+      if (b.querySelector('#header-ticker-text,#header-feed-source,#header-feed-timestamp,#header-feed-status-badge,[id^="pair-btn-price-"]')) return;
       var text = (b.textContent || '').replace(/\s+/g, ' ').trim();
       if (!text || text.length < 3 || KEEP_TEXT.test(text)) return;
       if (/^(M\d+|H\d+|D1|W1|XAU|US100|BTC|EUR|USD|GBP|JPY|ALL|High|Medium|Semua)/.test(text) && text.length <= 14) return;
@@ -527,6 +544,13 @@
     'liam-chart-magnet-btn': 'compass', 'liam-chart-theme-btn': 'moon',
     'liam-chart-alert-btn': 'bell'
   };
+  var TOGGLE_LABELS = {
+    'btn-signal-alert-toggle': 'Alert', 'btn-news-shield': 'News Shield',
+    'btn-news-lock-warning': 'Lock Warn', 'btn-monday-filter': 'Senin',
+    'btn-morning-filter': 'Filter Pagi', 'btn-news-sniper-toggle': 'News Sniper',
+    'liam-chart-magnet-btn': 'Magnet', 'liam-chart-theme-btn': 'Tema Chart',
+    'liam-chart-alert-btn': 'Alert Garis'
+  };
   function renderToggle(b, icon) {
     var text = (b.textContent || '').replace(/\s+/g, ' ').trim();
     if (b.dataset.rdRendering) return;
@@ -538,9 +562,12 @@
     b.setAttribute('aria-pressed', on ? 'true' : 'false');
     b.title = name + ': ' + (on ? 'ON' : 'OFF');
     var count = (text.match(/\((\d+)/) || [])[1];
-    b.innerHTML = iconSvg(icon) + '<span class="olf-dot ' + (on ? 'on' : 'off') + '"></span>' +
-      (count ? '<span class="rd-badge">' + count + '</span>' : '') +
-      '<span class="rd-sr">' + name + '</span>';
+    var shortLabel = TOGGLE_LABELS[b.id] || name;
+    b.innerHTML = iconSvg(icon) +
+      '<span class="rd-toggle-label">' + shortLabel.replace(/</g, '&lt;') + '</span>' +
+      '<span class="olf-dot ' + (on ? 'on' : 'off') + '"></span>' +
+      '<span class="rd-toggle-state">' + (on ? 'ON' : 'OFF') + '</span>' +
+      (count ? '<span class="rd-badge">' + count + '</span>' : '');
     delete b.dataset.rdRendering;
   }
   function iconifyToggles() {
@@ -567,8 +594,8 @@
     });
   }
   /* Kartu sekunder bisa dilipat: kepala = ikon + judul + chevron */
-  var COLLAPSE_DEFAULT = /backtest|statistik|checklist|manajemen saldo|deteksi kondisi|peta struktur|validasi out|modul khusus|tema terminal|bot sinyal otomatis|kendali penuh|notifikasi layar|spread broker|twelve data|integrasi bot/i;
-  var KEEP_OPEN = /liamvtrade chart|kalender ekonomi/i;
+  var COLLAPSE_DEFAULT = /statistik|checklist|deteksi kondisi|peta struktur|validasi out|modul khusus|tema terminal|bot sinyal otomatis|kendali penuh|notifikasi layar|spread broker|twelve data|integrasi bot/i;
+  var KEEP_OPEN = /liamvtrade chart|kalender ekonomi|manajemen saldo|kalkulator/i;
   function slug(t) { return t.toLowerCase().replace(/[^a-z0-9]+/g, '-').slice(0, 40); }
   function collapsibleCards() {
     document.querySelectorAll('.tab-pane .glass-card').forEach(function (card) {
@@ -581,12 +608,17 @@
       var key = 'rd-card-' + slug(title);
       var saved = null;
       try { saved = localStorage.getItem(key); } catch (_) {}
-      var open = saved !== null ? saved === '1' : !COLLAPSE_DEFAULT.test(title);
+      var open = KEEP_OPEN.test(title) ? true
+        : (saved !== null ? saved === '1' : !COLLAPSE_DEFAULT.test(title));
       var btn = document.createElement('button');
       btn.type = 'button'; btn.className = 'rd-card-toggle';
       btn.setAttribute('aria-label', (open ? 'Tutup ' : 'Buka ') + title);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
+      if (card.closest('#tab-profil')) {
+        btn.classList.add('rd-card-toggle-labeled');
+        btn.innerHTML = '<span>' + (open ? 'Tutup' : 'Buka') + '</span>' + btn.innerHTML;
+      }
       card.classList.add('rd-card');
       card.classList.toggle('rd-collapsed', !open);
       /* tandai anak kepala agar tetap terlihat saat dilipat */
@@ -598,6 +630,7 @@
         var nowOpen = card.classList.toggle('rd-collapsed') === false;
         btn.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
         btn.setAttribute('aria-label', (nowOpen ? 'Tutup ' : 'Buka ') + title);
+        var lab = btn.querySelector('span'); if (lab) lab.textContent = nowOpen ? 'Tutup' : 'Buka';
         try { localStorage.setItem(key, nowOpen ? '1' : '0'); } catch (_) {}
         chipTracks.forEach(moveIndicator);
       });
@@ -607,6 +640,8 @@
   function discloseAll() {
     document.querySelectorAll('.tab-pane p').forEach(function (p) {
       var t = (p.textContent || '').trim();
+      /* Analisa news tidak disembunyikan: itu isi utama tab News */
+      if (p.closest('#tab-news')) return;
       if (t.length > 90 && !p.closest('#rd-hero,.olf-dialog')) disclose(p, 'Lihat penjelasan');
     });
   }
@@ -631,6 +666,15 @@
     simplifyUI();
     refreshSummary();
     setInterval(refreshSummary, 2000);
+    var stillBadge = function () {
+      var b = $('rd-still-badge'); if (!b) return;
+      b.hidden = !(reduced || root.getAttribute('data-motion-tier') === 'off');
+    };
+    stillBadge();
+    if (window.MutationObserver) new MutationObserver(stillBadge)
+      .observe(root, { attributes: true, attributeFilter: ['data-motion-tier'] });
+    var activePane0 = document.querySelector('.tab-pane.active');
+    root.setAttribute('data-active-tab', activePane0 ? activePane0.id.replace('tab-', '') : 'beranda');
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
