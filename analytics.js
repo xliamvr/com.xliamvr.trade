@@ -157,8 +157,11 @@
     var m = /^TP([123])(?:\+(BE|EXPIRED))?$/.exec(String(outcome));
     if (m) {
       var maxTp = Number(m[1]), realized = 0, remaining = 1;
+      var sortedTps = [num(item.tp1), num(item.tp2), num(item.tp3)]
+        .filter(function (v) { return v !== null; })
+        .sort(function (a, b) { return Math.abs(a - entry) - Math.abs(b - entry); });
       for (var k = 0; k < maxTp; k++) {
-        var tp = num(item["tp" + (k + 1)]);
+        var tp = sortedTps[k];
         if (tp === null) return null;
         realized += PARTIAL_WEIGHTS[k] * Math.abs(tp - entry) / risk;
         remaining -= PARTIAL_WEIGHTS[k];
@@ -338,7 +341,12 @@
     var future = cleanCandles(futureRaw);
     var isBuy = String(sig && sig.direction || "").toUpperCase() === "BUY";
     var entry = num(sig && sig.entry), sl = num(sig && sig.sl);
-    var tps = [num(sig && sig.tp1), num(sig && sig.tp2), num(sig && sig.tp3)];
+    var tps = [num(sig && sig.tp1), num(sig && sig.tp2), num(sig && sig.tp3)]
+      .sort(function (a, b) {
+        if (a === null) return 1;
+        if (b === null) return -1;
+        return Math.abs(a - entry) - Math.abs(b - entry);
+      });
     var entryExpiryBars = Math.max(1, Math.round(num(o.entryExpiryBars) || 1));
     var tradeMaxBars = Math.max(1, Math.round(num(o.tradeMaxBars) || 96));
     var spreadPrice = Math.max(0, num(o.spreadPrice) || 0);
