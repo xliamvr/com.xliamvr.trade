@@ -13,8 +13,11 @@
  * - Entry limit harus terjemput; TP/SL tersentuh sebelum entry = terlewat.
  * - SL & TP dalam candle yang sama = SL dulu (konservatif).
  * - Manajemen bertahap sesuai guidance engine: 50% di TP1 lalu SL sisa ke
- *   break-even; 25% di TP2; 25% runner ke TP3. Kedaluwarsa = keluar di
- *   close candle terakhir dalam jendela.
+ *   break-even; 25% di TP2; 25% runner ke TP3.
+ * - Horizon TERPISAH: expiry entry (menunggu limit terjemput) tidak sama
+ *   dengan umur trade sesudah terisi. Umur trade maks per TF: M5 48 bar,
+ *   M15 96, H1 48, H4 24, atau sampai TP/SL; lewat itu keluar di close
+ *   candle terakhir umur trade (EXPIRED).
  * - Biaya spread (pengaturan per pair) dikurangkan sekali per trade dalam R.
  * - News lock historis TIDAK disimulasikan (kalender historis tidak ada);
  *   hasil masa lalu bukan jaminan hasil ke depan.
@@ -31,7 +34,8 @@
   var CONTRACT_PER_LOT = { XAUUSD: 100, EURUSD: 100000, US100: 1, BTCUSDT: 1 };
   var UNIT_LABEL = { XAUUSD: "oz", EURUSD: "unit EUR", US100: "kontrak", BTCUSDT: "BTC" };
   var TF_MS = { M5: 300000, M15: 900000, H1: 3600000, H4: 14400000 };
-  var TF_EXPIRY_MIN = { M5: 25, M15: 60, H1: 180, H4: 360 };
+  var TF_EXPIRY_MIN = { M5: 25, M15: 60, H1: 180, H4: 360 }; // expiry ENTRY saja
+  var TF_TRADE_MAX_BARS = { M5: 48, M15: 96, H1: 48, H4: 24 }; // umur trade sesudah terisi
 
   function num(v) { var n = Number(v); return Number.isFinite(n) ? n : null; }
   function round(v, d) { var f = Math.pow(10, d || 2); return Math.round(v * f) / f; }
@@ -122,13 +126,23 @@
     return "Sepi (03-06 WIB)";
   }
 
+  // Label kelompok skor jujur dari uji awal BTC: skor belum terkalibrasi
+  // sebagai keyakinan; 7+ tidak diklaim paling yakin.
+  function scoreGroupLabel(score) {
+    var s = num(score);
+    if (s === null) return "Tanpa skor";
+    if (s < 5) return "Di bawah 5 (belum terbukti)";
+    if (s < 6) return "Sedang";
+    if (s < 7) return "Kuat (terbaik di uji awal)";
+    return "Skor tinggi (belum terbukti di uji awal)";
+  }
   function scoreBand(score) {
     var s = num(score);
     if (s === null) return "Tanpa skor";
-    if (s < 7) return "<7.0";
-    if (s < 7.5) return "7.0-7.4";
-    if (s < 8) return "7.5-7.9";
-    return "8.0+";
+    if (s < 5) return "4,0-4,9 · " + scoreGroupLabel(s);
+    if (s < 6) return "5,0-5,9 · " + scoreGroupLabel(s);
+    if (s < 7) return "6,0-6,9 · " + scoreGroupLabel(s);
+    return "7,0+ · " + scoreGroupLabel(s);
   }
 
   function journalR(item) {
@@ -254,7 +268,7 @@
       .filter(function (c, i, arr) { return i === 0 || c.ts !== arr[i - 1].ts; });
   }
 
-  function simulateTrade(sig, future, expiryBars, spreadPrice) {
+  function simulateTrade(sig, future, entryExpiryBars, spreadPrice, tradeMaxBars) {
     // future: candle sesudah bar sinyal. Mengembalikan hasil + bar keluar.
     var isBuy = sig.direction === "BUY";
     var entry = num(sig.entry), sl = num(sig.sl);
@@ -263,9 +277,9 @@
     var weights = [0.5, 0.25, 0.25];
     var touch = function (c, price) { return isBuy ? c.low <= price : c.high >= price; };
     var touchTp = function (c, price) { return isBuy ? c.high >= price : c.low <= price; };
-    var limit = Math.min(future.length, expiryBars);
+    var entryLimit = Math.min(future.length, entryExpiryBars);
     var filledAt = -1;
-    for (var i = 0; i < limit; i++) {
+    for (var i = 0; i < entryLimit; i++) {
       var c = future[i];
       if (filledAt < 0) {
         var tpBefore = tps[0] !== null && touchTp(c, tps[0]);
@@ -290,11 +304,14 @@
       }
     }
     if (filledAt < 0) {
-      return { filled: false, outcome: "EXPIRED_NO_FILL", r: 0, exitBar: limit - 1, maxTp: 0 };
+      return { filled: false, outcome: "EXPIRED_NO_FILL", r: 0, exitBar: entryLimit - 1, maxTp: 0 };
     }
     return finishAfterTp1(0, filledAt);
 
     function finishAfterTp1(startTp, fromBar) {
+      // Umur trade dihitung dari bar terisi, terpisah dari expiry entry.
+      var tradeLimit = Math.min(future.length,
+        filledAt + Math.max(1, Math.round(tradeMaxBars || 96)));
       var maxTp = startTp;
       var realized = 0;
       var remaining = 1;
@@ -303,7 +320,7 @@
         remaining -= weights[k];
       }
       var be = entry; // SL sisa pindah ke break-even setelah TP1
-      for (var j = fromBar + (startTp > 0 ? 1 : 1); j < limit; j++) {
+      for (var j = fromBar + 1; j < tradeLimit; j++) {
         var bar = future[j];
         var slPrice = maxTp >= 1 ? be : sl;
         var hitSl = touch(bar, slPrice);
@@ -334,14 +351,14 @@
           // TP2 & TP3 dalam candle yang sama tidak diasumsikan.
         }
       }
-      var lastClose = future[limit - 1] ? future[limit - 1].close : entry;
+      var lastClose = future[tradeLimit - 1] ? future[tradeLimit - 1].close : entry;
       var signed = isBuy ? lastClose - entry : entry - lastClose;
       realized += remaining * signed / risk;
       return {
         filled: true,
         outcome: maxTp >= 1 ? "TP" + maxTp + "+EXPIRED" : "EXPIRED",
         r: realized - spreadPrice / risk,
-        exitBar: limit - 1, maxTp: maxTp
+        exitBar: tradeLimit - 1, maxTp: maxTp
       };
     }
   }
@@ -355,13 +372,14 @@
     var h1All = cleanCandles(o.h1Candles);
     var h4All = cleanCandles(o.h4Candles);
     var build = o.buildSignalSetup;
-    var minScore = num(o.minScore) !== null ? num(o.minScore) : 7;
+    var minScore = Math.min(10, Math.max(4, num(o.minScore) !== null ? num(o.minScore) : 5));
     var spreadPips = num(o.spreadPips) !== null && num(o.spreadPips) >= 0
       ? num(o.spreadPips) : DEFAULT_SPREAD_PIPS[pair];
     var spreadPrice = spreadPips * PIP_SIZE[pair];
     var warmup = Math.max(60, num(o.warmup) || 80);
     var windowBars = Math.max(80, num(o.windowBars) || 150);
-    var expiryBars = Math.max(4, Math.round(TF_EXPIRY_MIN[tf] * 60000 / TF_MS[tf]));
+    var entryExpiryBars = Math.max(4, Math.round(TF_EXPIRY_MIN[tf] * 60000 / TF_MS[tf]));
+    var tradeMaxBars = TF_TRADE_MAX_BARS[tf];
     var trades = [];
     var signals = 0, missed = 0, noFill = 0, scanned = 0;
     var lastKey = "";
@@ -410,7 +428,7 @@
       lastKey = key;
       signals += 1;
       var future = candles.slice(i + 1);
-      var sim = simulateTrade(sig, future, expiryBars, spreadPrice);
+      var sim = simulateTrade(sig, future, entryExpiryBars, spreadPrice, tradeMaxBars);
       var exitIndex = i + 1 + Math.max(0, sim.exitBar);
       if (!sim.filled) {
         if (sim.outcome === "MISSED") missed += 1; else noFill += 1;
@@ -448,6 +466,7 @@
       ok: true,
       pair: pair, timeframe: tf, method: o.method || "auto",
       minScore: minScore, spreadPips: spreadPips,
+      entryExpiryBars: entryExpiryBars, tradeMaxBars: tradeMaxBars,
       candleCount: candles.length,
       fromTs: candles[0].ts, toTs: candles[candles.length - 1].ts,
       scannedBars: scanned,
@@ -462,7 +481,10 @@
       trades: trades,
       honestyNote: "Hasil masa lalu bukan jaminan hasil ke depan. News lock historis " +
         "tidak disimulasikan, slippage di luar spread tidak dihitung, dan sampel " +
-        "kecil (<20 trade) belum bisa disimpulkan."
+        "kecil (<20 trade) belum bisa disimpulkan. Kalibrasi skor masih diuji " +
+        "dari jurnal: di uji awal BTC kelompok 6,0-6,9 paling menghasilkan dan " +
+        "7+ belum terbukti paling yakin. Horizon: expiry entry " + entryExpiryBars +
+        " bar, umur trade maks " + tradeMaxBars + " bar sesudah terisi atau sampai TP/SL."
     };
   }
 
@@ -522,6 +544,8 @@
     positionSize: positionSize,
     sessionOf: sessionOf,
     scoreBand: scoreBand,
+    scoreGroupLabel: scoreGroupLabel,
+    TF_TRADE_MAX_BARS: TF_TRADE_MAX_BARS,
     journalR: journalR,
     summarizeTrades: summarizeTrades,
     journalStats: journalStats,
