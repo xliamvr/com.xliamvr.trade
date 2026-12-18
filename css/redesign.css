@@ -48,3 +48,38 @@ body{padding-bottom:calc(8.6rem + env(safe-area-inset-bottom,0px))}
 .rd-disclosed{display:none}
 .rd-disclosed.open{display:block;animation:fadeSlideIn .28s cubic-bezier(.22,1,.36,1)}
 @media (prefers-reduced-motion:reduce){#rd-wheel .rd-item,#rd-theme-picker button{transition:none}}
+/* ===== Sistem 3 font (referensi Liam: Aurora/Ascenders/Seasons/Shadow Realm) =====
+   Display: Pirata One (blackletter ornamental, lisensi bebas Google Fonts).
+   UI: Plus Jakarta Sans. Angka: JetBrains Mono. Fallback rapi bila font gagal. */
+:root{
+  --font-display:'Pirata One','Cinzel Decorative',Georgia,'Times New Roman',serif;
+  --font-ui:'Plus Jakarta Sans','Inter',system-ui,-apple-system,'Segoe UI',sans-serif;
+  --font-num:'JetBrains Mono',ui-monospace,SFMono-Regular,Menlo,monospace;
+}
+html[data-theme="olympus"]{--display-glow:rgba(212,175,55,.55);--display-ink:#7a5a08}
+html[data-theme="asgard"]{--display-glow:rgba(168,85,247,.65);--display-ink:#e9d5ff}
+html[data-theme="tartarus"]{--display-glow:rgba(255,255,255,.6);--display-ink:#ffffff}
+body{font-family:var(--font-ui)}
+.font-display{font-family:var(--font-display);font-weight:400;letter-spacing:.02em}
+/* Brand & judul besar saja — jangan teks kecil/angka */
+.intro-name,.rd-hero-title,.owner-name,h1,h2,.gsap-scroll-title{
+  font-family:var(--font-display);font-weight:400;
+  color:var(--display-ink,var(--lt-text));
+  text-shadow:0 0 10px var(--display-glow),0 0 26px var(--display-glow);
+  overflow-wrap:break-word;hyphens:auto;
+}
+.intro-name{font-size:clamp(28px,8vw,38px);line-height:1.1}
+.rd-hero-title{font-size:clamp(24px,7vw,32px);letter-spacing:.04em;line-height:1.05}
+.owner-name{font-size:17px;letter-spacing:.03em;line-height:1}
+h1{font-size:clamp(26px,7vw,34px);line-height:1.12}
+h2,.gsap-scroll-title{font-size:clamp(21px,5.6vw,26px);line-height:1.18;letter-spacing:.015em}
+h3{font-family:var(--font-ui);font-weight:800}
+/* Angka sejajar & tidak bergeser saat harga bergerak */
+.font-mono,.font-mono-num,.tabular-nums,.rd-chip .v,table td,table th{
+  font-family:var(--font-num);font-variant-numeric:tabular-nums lining-nums;
+}
+.rd-chip .v{font-size:15px}
+@media (max-width:360px){.rd-hero-title{font-size:22px}h2,.gsap-scroll-title{font-size:20px}}
+/* Jarak huruf intro disesuaikan agar blackletter tidak melebar keluar layar */
+@keyframes introNameIn{from{opacity:0;transform:translateY(10px);letter-spacing:.02em}to{opacity:1;transform:translateY(0);letter-spacing:.06em}}
+.rd-hero-sub,.rd-chip .k,.rd-chip .s{font-family:var(--font-ui)}
