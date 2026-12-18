@@ -156,6 +156,21 @@
       stage.add(ring); rings.push(ring);
     });
 
+    /* planet kecil mengorbit di cincin (universe) */
+    var planets = [];
+    [[3.55, 0.30, 'accent2', 0.5], [3.95, 0.20, 'glow', -0.34], [3.55, 0.15, 'accent', 0.5]].forEach(function (cfg, i) {
+      var pg = new THREE.Group();
+      var pm = mat(cfg[2], { roughness: 0.45, metalness: 0.3, emissiveIntensity: 0.5 });
+      var body = new THREE.Mesh(new THREE.SphereGeometry(cfg[1], 18, 13), pm); pg.add(body);
+      if (i === 0) { /* cincin planet ala Saturnus */
+        var pr = new THREE.Mesh(new THREE.TorusGeometry(cfg[1] * 1.75, 0.035, 8, 40), accent);
+        pr.rotation.x = Math.PI / 2.4; pg.add(pr);
+      }
+      var ph2 = glowSprite(cfg[1] * 4.2, 0.4); pg.add(ph2);
+      pg.userData = { r: cfg[0], speed: cfg[3], ph: i * 2.4, tilt: i === 1 ? -0.3 : 0.42 };
+      stage.add(pg); planets.push(pg);
+    });
+
     var candles = [];
     for (var ci = 0; ci < 9; ci++) {
       var cg = new THREE.Group();
@@ -182,6 +197,33 @@
     pMat.userData.role = 'glow'; (M.glow = M.glow || []).push(pMat);
     var particles = new THREE.Points(pGeo, pMat); stage.add(particles);
 
+    /* ---------- Luar angkasa: bintang berkelip + nebula halus ---------- */
+    function makeStars(count, rMin, rMax, size) {
+      var g = new THREE.BufferGeometry();
+      var pos = new Float32Array(count * 3);
+      for (var i = 0; i < count; i++) {
+        var th = Math.random() * Math.PI * 2, ph = Math.acos(2 * Math.random() - 1);
+        var rr = rMin + Math.random() * (rMax - rMin);
+        pos[i * 3] = rr * Math.sin(ph) * Math.cos(th);
+        pos[i * 3 + 1] = rr * Math.cos(ph) * 0.62 + 1.4;
+        pos[i * 3 + 2] = rr * Math.sin(ph) * Math.sin(th) - 3;
+      }
+      g.setAttribute('position', new THREE.BufferAttribute(pos, 3));
+      var m = new THREE.PointsMaterial({ size: size, transparent: true, opacity: 0.9,
+        blending: THREE.AdditiveBlending, depthWrite: false, sizeAttenuation: true });
+      m.userData.role = 'glow'; (M.glow = M.glow || []).push(m);
+      var pts = new THREE.Points(g, m); scene.add(pts);
+      return pts;
+    }
+    var starLayers = [makeStars(260, 13, 22, 0.075), makeStars(150, 10, 16, 0.12)];
+    var nebulas = [];
+    [[-6.5, 3.4, -9, 15, 0.30], [6.8, 0.6, -10, 17, 0.24], [0.5, 5.8, -11, 19, 0.18]].forEach(function (cfg) {
+      var nb = glowSprite(cfg[3], cfg[4]);
+      nb.position.set(cfg[0], cfg[1], cfg[2]);
+      nb.userData.baseO = cfg[4];
+      scene.add(nb); nebulas.push(nb);
+    });
+
     var clouds = [];
     for (var cli = 0; cli < 4; cli++) {
       var cloud = new THREE.Group();
@@ -207,7 +249,7 @@
       almond.position.z = -0.045; eye.add(almond);
       var iris = sph(0.3, glowMat, 0, 0, 0.1, eye, 18, 14); iris.scale.z = 0.55; anim.iris = iris;
       var pupil = sph(0.13, darkMetal, 0, 0, 0.24, eye, 14, 10); pupil.scale.z = 0.5;
-      var halo = glowSprite(2.5, 0.55); halo.position.z = -0.15; eye.add(halo);
+      var halo = glowSprite(2.5, 0.55); halo.position.z = -0.15; eye.add(halo); anim.eyeHalo = halo;
       [[0, 0.72], [0, -0.72]].forEach(function (p) {
         var star = cone(0.09, 0.34, 4, accent, p[0], p[1], 0, eye);
         if (p[1] < 0) star.rotation.x = Math.PI;
@@ -414,29 +456,84 @@
       shadow.material.opacity = theme() === 'olympus' ? 0.3 : 0.45;
     }
 
-    /* ---------- Interaksi: geser memutar + inersia, kembali halus ---------- */
-    var yaw = 0, pitch = 0, vyaw = 0, dragging = false, lastX = 0, lastY = 0;
+    /* ---------- Interaksi: putar 360 + pitch + pinch zoom ----------
+       Gestur horizontal = memutar model; vertikal = scroll halaman
+       (diteruskan manual karena touch-action:none demi pinch);
+       dua jari = pinch zoom ringan pada model, bukan halaman. */
+    var yaw = 0, pitch = 0, vyaw = 0, vpitch = 0;
+    var camDist = 11.5, camDistTarget = 11.5;
+    var pointers = {}, mode = null, startX = 0, startY = 0, lastX = 0, lastY = 0;
+    var pinchStart = 0, pinchDistStart = 0, lastInteract = 0;
+    function pointerCount() { return Object.keys(pointers).length; }
+    function pinchDistance() {
+      var pts = Object.values(pointers);
+      if (pts.length < 2) return 0;
+      var dx = pts[0].x - pts[1].x, dy = pts[0].y - pts[1].y;
+      return Math.sqrt(dx * dx + dy * dy);
+    }
     canvas.addEventListener('pointerdown', function (e) {
-      dragging = true; lastX = e.clientX; lastY = e.clientY;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      lastInteract = performance.now();
+      if (pointerCount() === 2) {
+        mode = 'pinch'; pinchStart = pinchDistance(); pinchDistStart = camDistTarget;
+      } else if (pointerCount() === 1) {
+        mode = null; startX = lastX = e.clientX; startY = lastY = e.clientY; vyaw = 0; vpitch = 0;
+      }
       try { canvas.setPointerCapture(e.pointerId); } catch (_) {}
     });
     canvas.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
-      vyaw = (e.clientX - lastX) * 0.009; yaw += vyaw;
-      pitch = Math.max(-0.45, Math.min(0.45, pitch + (e.clientY - lastY) * 0.005));
+      if (!pointers[e.pointerId]) return;
+      pointers[e.pointerId] = { x: e.clientX, y: e.clientY };
+      lastInteract = performance.now();
+      if (mode === 'pinch' && pointerCount() >= 2) {
+        var d = pinchDistance();
+        if (d > 0 && pinchStart > 0) {
+          camDistTarget = Math.max(8.2, Math.min(15, pinchDistStart * pinchStart / d));
+        }
+        if (stillMode()) { camDist = camDistTarget; renderOnce(performance.now() / 1000); }
+        return;
+      }
+      if (pointerCount() !== 1) return;
+      var dx = e.clientX - lastX, dy = e.clientY - lastY;
+      if (!mode) {
+        var adx = Math.abs(e.clientX - startX), ady = Math.abs(e.clientY - startY);
+        if (adx < 7 && ady < 7) return;
+        mode = adx >= ady * 0.85 ? 'rotate' : 'scroll';
+      }
+      if (mode === 'scroll') {
+        window.scrollBy(0, -dy);
+      } else {
+        vyaw = dx * 0.011; yaw += vyaw;
+        vpitch = dy * 0.006;
+        pitch = Math.max(-0.55, Math.min(0.55, pitch + vpitch));
+        if (stillMode()) renderOnce(performance.now() / 1000);
+      }
       lastX = e.clientX; lastY = e.clientY;
-      if (stillMode()) renderOnce(performance.now() / 1000);
     });
-    ['pointerup', 'pointercancel'].forEach(function (ev) {
-      canvas.addEventListener(ev, function () { dragging = false; });
-    });
+    function endPointer(e) {
+      delete pointers[e.pointerId];
+      lastInteract = performance.now();
+      if (pointerCount() === 0) mode = null;
+      else if (pointerCount() === 1) {
+        var rest = Object.values(pointers)[0];
+        mode = null; startX = lastX = rest.x; startY = lastY = rest.y;
+      }
+    }
+    canvas.addEventListener('pointerup', endPointer);
+    canvas.addEventListener('pointercancel', endPointer);
+    canvas.addEventListener('wheel', function (e) {
+      if (!e.ctrlKey) return;
+      e.preventDefault();
+      camDistTarget = Math.max(8.2, Math.min(15, camDistTarget + e.deltaY * 0.01));
+      if (stillMode()) { camDist = camDistTarget; renderOnce(performance.now() / 1000); }
+    }, { passive: false });
 
     function resize() {
       var w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return false;
       renderer.setSize(w, h, false);
       camera.aspect = w / h;
-      camera.position.z = w < 340 ? 13.2 : 11.5;
+      camera.position.z = camDist * (w < 340 ? 1.14 : 1);
       camera.updateProjectionMatrix();
       return true;
     }
@@ -456,6 +553,14 @@
         c.scale.set(1, s, 1);
         c.rotation.y = -a;
       });
+      planets.forEach(function (pl) {
+        var a = pl.userData.ph + t * pl.userData.speed * 0.42;
+        var rr = pl.userData.r;
+        pl.position.set(Math.cos(a) * rr,
+          1.35 + Math.sin(a) * rr * Math.sin(pl.userData.tilt) * 0.62 + Math.sin(t * 1.1 + pl.userData.ph) * 0.05,
+          Math.sin(a) * rr * Math.cos(pl.userData.tilt));
+        pl.rotation.y = t * 0.8 + pl.userData.ph;
+      });
       miniRocks.forEach(function (r) {
         var a = r.userData.a + t * r.userData.s * 0.35;
         r.position.set(Math.cos(a) * r.userData.r, -0.7 + Math.sin(t * 0.9 + r.userData.ph) * 0.22, Math.sin(a) * r.userData.r * 0.7);
@@ -470,6 +575,22 @@
       eye.rotation.y = Math.sin(t * 0.5) * 0.22 + yaw * 0.35;
       if (anim.iris) anim.iris.position.x = Math.sin(t * 0.7) * 0.07;
       eyeLight.intensity = 13 + Math.sin(t * 1.8) * 3.5;
+      /* kilau berkala: halo mata membesar sesekali, bintang berkelip bergantian */
+      var flare = Math.pow(Math.max(0, Math.sin(t * 0.85)), 6);
+      if (anim.eyeHalo) {
+        var hs = 2.5 + flare * 1.5 + Math.sin(t * 1.8) * 0.18;
+        anim.eyeHalo.scale.set(hs, hs, 1);
+        anim.eyeHalo.material.opacity = 0.5 + flare * 0.4;
+      }
+      starLayers[0].material.opacity = 0.62 + Math.sin(t * 1.7) * 0.3;
+      starLayers[1].material.opacity = 0.95 - Math.sin(t * 1.7) * 0.3;
+      starLayers[0].rotation.y = t * 0.008;
+      starLayers[1].rotation.y = -t * 0.011;
+      nebulas.forEach(function (nb, i) {
+        nb.position.x += Math.sin(t * 0.07 + i * 2.2) * 0.0016;
+        nb.position.y += Math.cos(t * 0.055 + i * 1.7) * 0.0012;
+        nb.material.opacity = nb.userData.baseO * (0.82 + 0.28 * Math.sin(t * 0.4 + i * 2.1));
+      });
       anim.flags.forEach(function (f) {
         f.rotation.y = Math.sin(t * 5.2 + f.userData.ph) * 0.38;
         f.scale.x = 1 + Math.sin(t * 6.4 + f.userData.ph) * 0.1;
@@ -493,7 +614,7 @@
     }
     function renderOnce(t) {
       if (!resize()) return;
-      pose(stillMode() && !dragging ? 1.2 : t);
+      pose(stillMode() && !mode ? 1.2 : t);
       renderer.render(scene, camera);
     }
 
@@ -509,7 +630,14 @@
       if (document.hidden || !inView || !homeActive()) return;
       if (ts - last < 33) return; /* ±30fps cukup, hemat baterai */
       last = ts;
-      if (!dragging) { yaw += vyaw; vyaw *= 0.94; pitch *= 0.985; if (Math.abs(yaw) > 0.001 && Math.abs(vyaw) < 0.0006) yaw *= 0.995; }
+      if (!mode) {
+        yaw += vyaw; vyaw *= 0.95;
+        pitch += vpitch; vpitch *= 0.9;
+        pitch = Math.max(-0.55, Math.min(0.55, pitch));
+        /* diam >4 detik: berputar sendiri sangat pelan, terasa melayang */
+        if (performance.now() - lastInteract > 4000) yaw += 0.0016;
+      }
+      camDist += (camDistTarget - camDist) * 0.14;
       renderOnce(ts / 1000);
     }
     function startStop() {
@@ -537,7 +665,14 @@
       ok: true, setSubject: setSubject,
       getSubject: function () { return subject; },
       subjects: Object.keys(BUILDERS),
-      renderOnce: renderOnce
+      renderOnce: renderOnce,
+      _test: {
+        getYaw: function () { return yaw; },
+        getPitch: function () { return pitch; },
+        getCamDist: function () { return camDistTarget; },
+        getMode: function () { return mode; },
+        stars: starLayers.length, nebulas: nebulas.length
+      }
     };
   }
 })();
