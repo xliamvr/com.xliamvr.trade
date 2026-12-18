@@ -182,7 +182,7 @@
         nextParams.m1Candles = m1Candles;
       }
       if (!nextParams.h1Candles || !nextParams.h1Candles.length) {
-        var h1Cached = lc.getCachedCandles(p, 'H1', { allowStale: true });
+        var h1Cached = lc.getCachedCandles(p, 'H1', { allowStale: true, instrumentScope: 'spot' });
         if (h1Cached && Array.isArray(h1Cached.candles) && h1Cached.candles.length) {
           nextParams.h1Candles = h1Cached.candles;
         }
@@ -284,10 +284,12 @@
       return pushTick(p, 'M1', m1px, Date.now());
     }
 
-    var freshOrStale = lc.getCachedCandles(p, tf, { allowStale: true });
+    var freshOrStale = lc.getCachedCandles(p, tf, { allowStale: true, instrumentScope: 'spot' });
     if (!freshOrStale || !freshOrStale.isFresh) {
       if (!inflight[key] && typeof lc.fetchCandles === 'function') {
-        inflight[key] = lc.fetchCandles(p, tf)
+        // preferFree + ruang spot: US100/BTC gratis dulu, EURUSD fallback
+        // spot Yahoo, XAUUSD tetap TwelveData spot (bukan GC=F futures).
+        inflight[key] = lc.fetchCandles(p, tf, { preferFree: true, instrumentScope: 'spot' })
           .then(function (res) {
             if (res && Array.isArray(res.candles) && res.candles.length >= 20) {
               triggerSignalRefresh();
@@ -331,7 +333,7 @@
   }
 
   hookMethodsEngine();
-  setInterval(syncAllPairs, 15000);
+  setInterval(syncAllPairs, 60000); // TTL candle yang mengatur fetch; 15 dtk hanya membakar kuota
   if (typeof global.addEventListener === 'function') {
     global.addEventListener('load', function () {
       hookMethodsEngine();
