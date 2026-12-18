@@ -188,11 +188,49 @@
 
   function extractNumericActualForecast(val) {
     if (val === undefined || val === null) return null;
-    if (typeof val === 'string' && val.trim() === '') return null;
-    const cleaned = String(val).replace(/[^0-9.\-]/g, '').trim();
-    if (!cleaned || cleaned === '-' || cleaned === '.') return null;
-    const num = Number(cleaned);
-    return Number.isFinite(num) ? num : null;
+    if (typeof val === 'number') return Number.isFinite(val) ? val : null;
+    const text = String(val).trim();
+    if (!text) return null;
+    // Satuan kalender: 256K, 1.25M, $1.2B, 3T; koma ribuan dan persen
+    // dibaca apa adanya. Kurung akuntansi = negatif.
+    const m = /([+-]?\d[\d,]*(?:\.\d+)?)\s*([KMBT])?/i.exec(text.replace(/,/g, ''));
+    if (!m) return null;
+    let num = Number(m[1]);
+    if (!Number.isFinite(num)) return null;
+    const mult = { K: 1e3, M: 1e6, B: 1e9, T: 1e12 }[
+      String(m[2] || '').toUpperCase()] || 1;
+    num *= mult;
+    if (/^\(.*\)$/.test(text)) num = -Math.abs(num);
+    return num;
+  }
+
+  // Skala kejutan khas per indikator (satuan sesudah parse K/M/B):
+  // z = (actual-forecast)/skala. Patokan desain transparan, bukan
+  // simpangan baku statistik dari riwayat panjang.
+  const NEWS_SURPRISE_SCALE = {
+    core_cpi: 0.1, cpi: 0.1, core_pce: 0.1, pce: 0.1, ppi: 0.2,
+    fomc_rate: 0.25, nfp: 50000, unemployment_rate: 0.1,
+    jobless_claims: 10000, adp: 50000, jolts: 500000,
+    avg_earnings: 0.1, employment_change: 20000, gdp: 0.5,
+    retail_sales: 0.3, ism_manufacturing: 1, ism_services: 1, pmi: 1,
+    consumer_confidence: 3, michigan: 2, building_permits: 50000,
+    housing_starts: 50000, home_sales: 200000, durable_goods: 1,
+    industrial_production: 0.3, trade_balance: 2e9,
+    personal_spending: 0.2, factory_orders: 1, eci: 0.2,
+    import_prices: 0.3, inflation_expectations: 0.2,
+    current_account: 5e9, crude_inventories: 2e6
+  };
+  function standardizedSurprise(guide, actual, forecast, previous) {
+    if (actual === null || forecast === null) return null;
+    const surprise = actual - forecast;
+    const scale = NEWS_SURPRISE_SCALE[guide && guide.key] ||
+      Math.max(Math.abs(forecast), Math.abs(previous || 0), 0.0001) * 0.02;
+    const z = surprise / scale;
+    const az = Math.abs(z);
+    const weight = az >= 2 ? 2 : az >= 1 ? 1.2 : az >= 0.5 ? 0.6 : 0.3;
+    const stronger = guide && guide.inverse ? surprise < 0 : surprise > 0;
+    return { surprise, scale, z, weight, stronger,
+      label: az >= 2 ? 'besar' : az >= 1 ? 'sedang' : az >= 0.5 ? 'kecil-sedang' : 'kecil' };
   }
 
   function resolveEffectivePrices(prices) {
@@ -651,10 +689,14 @@
     return parseWibDateTimeMs(e.dateStr, e.timeWib);
   }
   function evtNums(e) {
+    const raw = (v, cached) => {
+      const parsed = extractNumericActualForecast(v);
+      return parsed !== null ? parsed : (cached != null ? cached : null);
+    };
     return {
-      actual: e.actualNum != null ? e.actualNum : extractNumericActualForecast(e.actual),
-      forecast: e.forecastNum != null ? e.forecastNum : extractNumericActualForecast(e.forecast),
-      previous: e.previousNum != null ? e.previousNum : extractNumericActualForecast(e.previous)
+      actual: raw(e.actual, e.actualNum),
+      forecast: raw(e.forecast, e.forecastNum),
+      previous: raw(e.previous, e.previousNum)
     };
   }
   function familyOfKey(key) {
@@ -670,13 +712,11 @@
     const guide = getIndicatorGuide(e.title);
     const { actual, forecast, previous } = evtNums(e);
     if (!guide.known || actual === null || forecast === null || actual === forecast) return null;
-    const surprise = actual - forecast;
-    const stronger = guide.inverse ? surprise < 0 : surprise > 0;
-    const scale = Math.max(Math.abs(forecast), Math.abs(previous || 0), 0.0001);
-    const rel = Math.abs(surprise) / scale;
-    const weight = rel >= 0.1 ? 1.5 : rel >= 0.02 ? 1 : 0.5;
-    return { guide, actual, forecast, previous, surprise, rel, stronger,
-      score: (stronger ? 1 : -1) * weight };
+    const std = standardizedSurprise(guide, actual, forecast, previous);
+    const weight = std.weight >= 2 ? 1.5 : std.weight >= 1.2 ? 1 : 0.5;
+    return { guide, actual, forecast, previous, surprise: std.surprise,
+      rel: Math.abs(std.z), z: std.z, stronger: std.stronger,
+      score: (std.stronger ? 1 : -1) * weight };
   }
 
   function analyzeNewsContext(evt, allEvents) {
@@ -1609,13 +1649,31 @@
     const ctxScore = ctx && ctx.bias ? Number(ctx.bias.totalScore) || 0 : 0;
 
     if (released && nums.forecast !== null && guide.known && nums.actual !== nums.forecast) {
-      const surprise = nums.actual - nums.forecast;
-      const stronger = guide.inverse ? surprise < 0 : surprise > 0;
-      const scale = Math.max(Math.abs(nums.forecast), Math.abs(nums.previous || 0), 0.0001);
-      const rel = Math.abs(surprise) / scale;
-      const w = rel >= 0.1 ? 2 : rel >= 0.02 ? 1.2 : 0.6;
-      ccyScore += (stronger ? 1 : -1) * w;
-      reasons.push(`Aktual ${evt.actual} vs prakiraan ${evt.forecast}: kejutan ${rel >= 0.1 ? 'besar' : rel >= 0.02 ? 'sedang' : 'kecil'} condong ${stronger ? 'menguatkan' : 'melemahkan'} ${ccy}.`);
+      const std = standardizedSurprise(guide, nums.actual, nums.forecast, nums.previous);
+      const stronger = std.stronger;
+      ccyScore += (stronger ? 1 : -1) * std.weight;
+      reasons.push(`Aktual ${evt.actual} vs prakiraan ${evt.forecast}: kejutan terstandardisasi ${std.label} (z ${String(Math.round(std.z * 100) / 100).replace('.', ',')}) condong ${stronger ? 'menguatkan' : 'melemahkan'} ${ccy}.`);
+      // Rilis simultan mata uang & menit yang sama digabung, bukan
+      // dibaca satu-satu (mis. NFP + unemployment rate + earnings).
+      const evtTs = eventTsMs(evt);
+      const simultaneous = (Array.isArray(allEvents) ? allEvents : []).filter((e) =>
+        e && e !== evt && e.id !== evt.id &&
+        String(e.currency || '').toUpperCase() === ccy && evtTs &&
+        Math.abs((eventTsMs(e) || 0) - evtTs) <= 60000);
+      let simScore = 0, simCount = 0;
+      for (const e of simultaneous) {
+        const g = getIndicatorGuide(e.title), n = evtNums(e);
+        if (!g.known || n.actual === null || n.forecast === null ||
+            n.actual === n.forecast) continue;
+        const ss = standardizedSurprise(g, n.actual, n.forecast, n.previous);
+        simScore += (ss.stronger ? 1 : -1) * ss.weight;
+        simCount += 1;
+      }
+      if (simCount > 0) {
+        const capped = Math.max(-1.5, Math.min(1.5, simScore * 0.6));
+        ccyScore += capped;
+        reasons.push(`${simCount} rilis simultan ${ccy} digabung (skor kejutan ${simScore > 0 ? '+' : ''}${String(Math.round(simScore * 100) / 100).replace('.', ',')}, dibatasi agar tidak dobel) condong ${simScore >= 0 ? 'menguatkan' : 'melemahkan'} ${ccy}.`);
+      }
       if (ctxScore) {
         ccyScore += Math.max(-0.7, Math.min(0.7, ctxScore * 0.25));
         reasons.push(`Konteks data sebelumnya (skor ${ctxScore > 0 ? '+' : ''}${String(Math.round(ctxScore * 10) / 10).replace('.', ',')}) ${Math.sign(ctxScore) === (stronger ? 1 : -1) ? 'searah dengan kejutan' : 'berlawanan dengan kejutan — waspadai pembalikan'}.`);
@@ -1634,6 +1692,14 @@
         reasons.push(`Faktor terkait yang sudah rilis: ${ctx.bias.factorCount} faktor, skor gabungan ${ctxScore > 0 ? '+' : ''}${String(Math.round(ctxScore * 10) / 10).replace('.', ',')} condong ${ccy} ${ctxScore > 0 ? 'kuat' : 'lemah'} (termasuk inferensi jalur suku bunga).`);
       } else {
         reasons.push('Faktor terkait yang rilis belum cukup untuk bias konteks yang jujur.');
+      }
+      const evtTsPre = eventTsMs(evt);
+      const simultaneousPre = (Array.isArray(allEvents) ? allEvents : []).filter((e) =>
+        e && e !== evt && e.id !== evt.id &&
+        String(e.currency || '').toUpperCase() === ccy && evtTsPre &&
+        Math.abs((eventTsMs(e) || 0) - evtTsPre) <= 60000);
+      if (simultaneousPre.length > 0) {
+        reasons.push(`${simultaneousPre.length} rilis simultan ${ccy} pada menit yang sama: arah akhir ditentukan gabungan kejutannya, bukan event ini sendirian — alasan lain untuk WAIT sebelum rilis.`);
       }
     } else {
       reasons.push(nums.actual === nums.forecast
@@ -1666,13 +1732,14 @@
       }
     }
 
-    const bias = pairScore >= 0.45 ? 'BUY' : pairScore <= -0.45 ? 'SELL' : 'WAIT';
+    const biasThreshold = released ? 0.45 : 1.0; // pra-rilis diperketat: tren saja tidak cukup
+    const bias = pairScore >= biasThreshold ? 'BUY' : pairScore <= -biasThreshold ? 'SELL' : 'WAIT';
     const confidence = bias === 'WAIT' ? 'rendah'
       : Math.abs(pairScore) >= 1.4 ? 'sedang' : 'rendah';
     return {
       pair, bias, confidence,
       phase: released ? 'pasca-rilis' : 'pra-rilis',
-      score: Math.round(pairScore * 100) / 100,
+      score: Math.round(pairScore * 100) / 100, biasThreshold,
       currencyScore: Math.round(ccyScore * 100) / 100,
       tendencyNote,
       reasons,
@@ -1766,6 +1833,8 @@
     analyzeNewsChain,
     newsCountdownText,
     measureNewsReaction,
-    analyzeNewsDirection
+    analyzeNewsDirection,
+    extractNumericActualForecast,
+    standardizedSurprise
   };
 })(window);
