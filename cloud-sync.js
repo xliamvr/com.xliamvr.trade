@@ -1,9 +1,11 @@
 const WORKER_URL = "https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev";
 
-function getAdminSecret(forcePrompt = false) {
+async function getAdminSecret(forcePrompt = false) {
   let secret = forcePrompt ? null : localStorage.getItem("liam_admin_secret");
   if (!secret) {
-    secret = prompt("Masukkan ADMIN_SECRET Cloudflare:");
+    secret = await olfPrompt("Masukkan ADMIN_SECRET Cloudflare untuk menyinkronkan pengaturan. Kode hanya disimpan di HP ini.", {
+      title: "Kunci Cloud", password: true, placeholder: "ADMIN_SECRET", icon: "key"
+    });
     if (secret && secret.trim()) {
       localStorage.setItem("liam_admin_secret", secret.trim());
       secret = secret.trim();
@@ -12,9 +14,9 @@ function getAdminSecret(forcePrompt = false) {
   return secret;
 }
 
-function resetAdminSecret() {
+async function resetAdminSecret() {
   localStorage.removeItem("liam_admin_secret");
-  const updated = getAdminSecret(true);
+  const updated = await getAdminSecret(true);
   if (updated) {
     setCloudStatusText("ADMIN_SECRET diperbarui. Silakan klik Simpan.", "ok");
   }
@@ -97,7 +99,7 @@ async function loadCloudSettings() {
 
 // Kirim perubahan sakelar ke Cloud KV
 async function saveCloudSettings(silent = false) {
-  const adminSecret = getAdminSecret();
+  const adminSecret = await getAdminSecret();
   if (!adminSecret) return;
 
   const enabledEl = document.getElementById("cloudEnabledToggle");
@@ -141,7 +143,7 @@ async function saveCloudSettings(silent = false) {
     if (res.status === 401) {
       localStorage.removeItem("liam_admin_secret");
       setCloudStatusText("ADMIN_SECRET salah", "error");
-      alert("ADMIN_SECRET salah. Silakan simpan ulang dan masukkan kode yang benar.");
+      await olfAlert("ADMIN_SECRET salah. Silakan simpan ulang dan masukkan kode yang benar.", { title: "Kunci Ditolak", tone: "error", icon: "key" });
       return;
     }
 
@@ -155,11 +157,11 @@ async function saveCloudSettings(silent = false) {
     setCloudStatusText(statusLabel, enabled ? "ok" : "off");
 
     if (!silent) {
-      alert("Cloud Scanner tersinkron! Aplikasi aman ditutup.");
+      await olfAlert("Cloud Scanner tersinkron. Aplikasi aman ditutup.", { title: "Tersinkron", tone: "success", icon: "cloud" });
     }
   } catch (err) {
     setCloudStatusText("Gagal menyimpan ke Cloud", "error");
-    alert(`Gagal menyimpan pengaturan Cloud: ${err.message}`);
+    await olfAlert(`Gagal menyimpan pengaturan Cloud: ${err.message}`, { title: "Gagal Menyimpan", tone: "error", icon: "cloud" });
   }
 }
 
@@ -173,7 +175,7 @@ function toggleAllGroup(attributeName, state = true) {
 
 // Tes scan manual langsung dari tombol UI
 async function triggerCloudScanNow() {
-  const adminSecret = getAdminSecret();
+  const adminSecret = await getAdminSecret();
   if (!adminSecret) return;
   const btn = document.getElementById("btnCloudTestScan");
   if (btn) btn.disabled = true;
@@ -185,7 +187,7 @@ async function triggerCloudScanNow() {
     if (res.status === 401) {
       localStorage.removeItem("liam_admin_secret");
       setCloudStatusText("ADMIN_SECRET salah", "error");
-      alert("ADMIN_SECRET salah. Silakan coba lagi dan masukkan kode yang benar.");
+      await olfAlert("ADMIN_SECRET salah. Silakan coba lagi dan masukkan kode yang benar.", { title: "Kunci Ditolak", tone: "error", icon: "key" });
       return;
     }
     const data = await res.json();
