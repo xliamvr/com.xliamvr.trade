@@ -4,7 +4,7 @@
  * disalin IDENTIK ke worker.js (Cloudflare) di antara penanda
  * ENGINE-CORE-START/END. Jangan ubah salinan di worker secara terpisah.
  *
- * SKOR BOBOT KONFLUENSI 0-10 (ambang valid 7.0):
+ * SKOR BOBOT KONFLUENSI 0-10 (ambang bawaan 5.0, dapat diatur pengguna, lantai 4.0):
  *   Metode & struktur inti ............ 2.5
  *   Sweep likuiditas .................. 1.3
  *   MSS/CHoCH + displacement .......... 1.3  (BOS biasa 0.8)
@@ -44,7 +44,7 @@
   "use strict";
 
   const VERSION = "4.0.0";
-  const MIN_VALID_SCORE = 7.0;
+  const MIN_VALID_SCORE = 5.0; // bawaan; gerbang akhir mengikuti config pengguna (lantai 4)
   const MIN_RR_TP1 = 1.5;
 
   const PAIR_SPECS = {
