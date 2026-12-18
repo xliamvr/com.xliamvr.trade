@@ -219,9 +219,9 @@
 
   /* ---------- Hero 3D sungguhan (Three.js lokal, dimuat malas di Home) ---------- */
   var SUBJECTS = [
-    { id: 'istana', label: 'Istana Olympus', svg: '<path d="M4 21V10l3-2V5h3v2h4V5h3v3l3 2v11z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>' },
-    { id: 'orang', label: 'Penjaga Olympus', svg: '<circle cx="12" cy="5" r="2.6"/><path d="M12 8v6M7 21l3-6M17 21l-3-6M6 11l6-1 6 1"/>' },
-    { id: 'mobil', label: 'Mobil Olympus', svg: '<path d="M4 16l2-6a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 6"/><path d="M3 16h18v3h-2M3 19h2"/><circle cx="7.5" cy="19" r="1.8"/><circle cx="16.5" cy="19" r="1.8"/>' }
+    { id: 'istana', label: 'Istana Olympus', short: 'Istana', svg: '<path d="M4 21V10l3-2V5h3v2h4V5h3v3l3 2v11z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>' },
+    { id: 'orang', label: 'Penjaga Olympus', short: 'Penjaga', svg: '<circle cx="12" cy="5" r="2.6"/><path d="M12 8v6M7 21l3-6M17 21l-3-6M6 11l6-1 6 1"/>' },
+    { id: 'mobil', label: 'Mobil Olympus', short: 'Mobil', svg: '<path d="M4 16l2-6a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 6"/><path d="M3 16h18v3h-2M3 19h2"/><circle cx="7.5" cy="19" r="1.8"/><circle cx="16.5" cy="19" r="1.8"/>' }
   ];
   function buildHero() {
     var beranda = $('tab-beranda');
@@ -234,7 +234,8 @@
       SUBJECTS.map(function (su) {
         return '<button type="button" data-rd-subject="' + su.id + '" aria-label="' + su.label + '" title="' + su.label + '"' +
           ' aria-pressed="' + (su.id === saved ? 'true' : 'false') + '">' +
-          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + su.svg + '</svg></button>';
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + su.svg + '</svg>' +
+          '<span>' + su.short + '</span></button>';
       }).join('') + '</div>' +
       '<div id="rd-still-badge" class="rd-still-badge" hidden>Animasi diam (tier off/reduced-motion) — ubah di Profil</div>' +
       '<div class="rd-hero-cap"><div><div class="rd-hero-title">LIAMVTRADE</div><div class="rd-hero-sub">OLYMPUS FORGE \u00b7 xliamvr</div></div>' +
@@ -270,7 +271,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=5.4.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=5.5.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
@@ -419,7 +420,8 @@
     var btn = document.createElement('button');
     btn.type = 'button'; btn.className = 'rd-info-btn';
     btn.setAttribute('aria-label', label || 'Lihat detail'); btn.setAttribute('aria-expanded', 'false');
-    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>';
+    btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8h.01"/></svg>' +
+      '<span>' + (label || 'Penjelasan').replace(/^Lihat /, '').replace(/</g, '&lt;') + '</span>';
     btn.addEventListener('click', function () {
       var open = el.classList.toggle('open');
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
@@ -500,40 +502,67 @@
      Permukaan utama = ikon + angka/status penting. Penjelasan & pengaturan
      sekunder muncul setelah ikon/kepala kartu diketuk. Fitur tidak ada yang
      hilang; label kritis trading (entry/SL/TP/harga/CTA utama) tetap teks. */
-  var RD_ICONS = {
-    copy: 'copy', export: 'download', reset: 'refresh', sinkron: 'refresh', scan: 'search',
-    map: 'map', filter: 'sliders', lot: 'scale', tes: 'flask', simpan: 'save', backup: 'folder',
-    buka: 'folder', buat: 'key', ganti: 'key', siarkan: 'mega', cek: 'health', aktifkan: 'bell',
-    kirim: 'send', hitung: 'scale', jalankan: 'bolt', tambah: 'bolt', lewati: 'x',
-    all: 'check', off: 'x', weekend: 'moon', mode: 'eye'
-  };
-  function iconFor(text) {
-    var t = (text || '').toLowerCase();
-    for (var k in RD_ICONS) if (t.indexOf(k) >= 0) return RD_ICONS[k];
+  /* Hanya aksi baku yang ikonnya jelas yang diberi ikon, dan label teksnya
+     TETAP terlihat (ikon + label kecil). Semua tombol lain tidak disentuh:
+     pair, timeframe, kartu MTF, navigasi, pilihan, status, dan tombol
+     berstruktur (berisi div/id) tetap teks persis seperti aslinya.
+     Tidak ada lagi kaca pembesar generik / i dilingkari tanpa konteks. */
+  var CLEAR_ACTIONS = [
+    [/^(copy|salin)\b/i, 'copy'],
+    [/^(export|unduh)\b/i, 'download'],
+    [/^reset\b/i, 'refresh'],
+    [/^(sinkronkan|sync)\b/i, 'refresh'],
+    [/^simpan\b/i, 'save'],
+    [/^backup\b/i, 'folder'],
+    [/^hapus\b/i, 'x'],
+    [/^tutup\b/i, 'x'],
+    [/^cari\b/i, 'search'],
+    [/^tes\b/i, 'flask'],
+    [/^cek kesehatan\b/i, 'health'],
+    [/^(ganti secret|buat kode)\b/i, 'key'],
+    [/^kirim\b/i, 'send'],
+    [/^hitung lot\b/i, 'scale'],
+    [/^jalankan backtest\b/i, 'bolt'],
+    [/^aktifkan alert\b/i, 'bell']
+  ];
+  function clearActionIcon(text) {
+    var t = (text || '').replace(/\s+/g, ' ').trim();
+    if (!t || t.length > 44) return null;
+    for (var i = 0; i < CLEAR_ACTIONS.length; i++) {
+      if (CLEAR_ACTIONS[i][0].test(t)) return CLEAR_ACTIONS[i][1];
+    }
     return null;
   }
   function iconSvg(name) {
     return window.olfIcon ? window.olfIcon(name) :
       '<svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="9"/></svg>';
   }
-  /* Tombol sekunder -> ikon saja (aria-label/title = teks asli) */
-  var KEEP_TEXT = /ambil setup|kirim saja|kirim sinyal|hitung lot|jalankan backtest|aktifkan alert|simpan &|simpan semua|hit tp|sl|cut|standar|terapkan|masuk|daftar|sumber:|sync:|live|delayed|no setup/i;
+  var NEVER_ICONIFY_ONCLICK = /focusChartTimeframe|selectChartTf|selectSignal|changeChartPair|setNews|setLog|setRecap|switchLog|switchMainTab|toggle|openModal|openGuide|openCalibration|setLiam|drawSignal|scanChart|generateTechnical|forceRescan|openMapping/;
   function iconifyButtons() {
     document.querySelectorAll('.tab-pane button, header button').forEach(function (b) {
-      if (b.dataset.rdIconified || b.closest('#rd-wheel,#rd-hero-picker,#rd-theme-picker,.olf-chip-track,.rd-chip,#rd-summary')) return;
-      /* Data penting tetap tampil: ticker harga, sumber feed, sync/umur data */
-      if (b.querySelector('#header-ticker-text,#header-feed-source,#header-feed-timestamp,#header-feed-status-badge,[id^="pair-btn-price-"]')) return;
+      if (b.dataset.rdIconified) return;
+      if (b.closest('#rd-wheel,#rd-hero-picker,#rd-theme-picker,.olf-chip-track,.rd-chip,#rd-summary,' +
+          '#liam-chart-toolbar,[data-chart-panel],.olf-select-trigger,.rd-card-toggle,.rd-info-btn,.rd-toggle')) return;
+      /* Tombol berstruktur / berisi data penting: teksnya jangan disentuh */
+      if (b.querySelector('div,[id]')) return;
+      if (b.hasAttribute('data-pair') || b.hasAttribute('data-news-pair') ||
+          b.hasAttribute('data-log-pair') || b.hasAttribute('data-chart-tool') ||
+          b.hasAttribute('data-chart-ind') || b.hasAttribute('data-chart-type')) return;
+      var onclick = b.getAttribute('onclick') || '';
+      if (NEVER_ICONIFY_ONCLICK.test(onclick)) return;
       var text = (b.textContent || '').replace(/\s+/g, ' ').trim();
-      if (!text || text.length < 3 || KEEP_TEXT.test(text)) return;
-      if (/^(M\d+|H\d+|D1|W1|XAU|US100|BTC|EUR|USD|GBP|JPY|ALL|High|Medium|Semua)/.test(text) && text.length <= 14) return;
-      var icon = iconFor(text);
-      if (!icon && text.length <= 12) return; /* tombol pendek biar tetap terbaca */
-      if (!icon) icon = 'info';
+      /* Pair, timeframe, angka, status ON/OFF: selalu teks */
+      if (/^(XAUUSD|US100|EURUSD|BTCUSDT|M\d+|H\d+|D1|W1|MN1|1Y|ALL|USD|EUR|GBP|JPY)\b/.test(text)) return;
+      if (/\b(ON|OFF|AKTIF|Belum scan|LIVE|DELAYED)\b/.test(text)) return;
+      var icon = clearActionIcon(text);
+      if (!icon) return; /* bukan aksi baku: biarkan teks apa adanya */
       b.dataset.rdIconified = '1';
       if (!b.getAttribute('aria-label')) b.setAttribute('aria-label', text);
       if (!b.title) b.title = text;
-      b.classList.add('rd-icon-only');
-      b.innerHTML = iconSvg(icon) + '<span class="rd-sr">' + text.replace(/</g, '&lt;') + '</span>';
+      if (!b.querySelector('svg')) {
+        b.classList.add('rd-icon-label');
+        b.insertAdjacentHTML('afterbegin', iconSvg(icon));
+      }
     });
   }
   /* Saklar ON/OFF dinamis -> ikon + titik status (observer melawan render ulang app) */
@@ -615,10 +644,8 @@
       btn.setAttribute('aria-label', (open ? 'Tutup ' : 'Buka ') + title);
       btn.setAttribute('aria-expanded', open ? 'true' : 'false');
       btn.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M6 9l6 6 6-6"/></svg>';
-      if (card.closest('#tab-profil')) {
-        btn.classList.add('rd-card-toggle-labeled');
-        btn.innerHTML = '<span>' + (open ? 'Tutup' : 'Buka') + '</span>' + btn.innerHTML;
-      }
+      btn.classList.add('rd-card-toggle-labeled');
+      btn.innerHTML = '<span>' + (open ? 'Tutup' : 'Buka') + '</span>' + btn.innerHTML;
       card.classList.add('rd-card');
       card.classList.toggle('rd-collapsed', !open);
       /* tandai anak kepala agar tetap terlihat saat dilipat */
@@ -626,6 +653,14 @@
       while (headChild && headChild.parentNode !== card) headChild = headChild.parentNode;
       if (headChild) headChild.classList.add('rd-card-head');
       card.appendChild(btn);
+      if (headChild) {
+        headChild.style.cursor = 'pointer';
+        headChild.title = 'Ketuk untuk buka/tutup kartu';
+        headChild.addEventListener('click', function (e) {
+          if (e.target.closest('button,a,input,select,textarea,label')) return;
+          btn.click();
+        });
+      }
       btn.addEventListener('click', function () {
         var nowOpen = card.classList.toggle('rd-collapsed') === false;
         btn.setAttribute('aria-expanded', nowOpen ? 'true' : 'false');
@@ -678,5 +713,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-  window.LiamRedesign = { applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack };
+  window.LiamRedesign = { applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack, clearActionIcon: clearActionIcon, iconifyButtons: iconifyButtons };
 })();
