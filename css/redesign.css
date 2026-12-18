@@ -319,3 +319,17 @@ html[data-theme="olympus"] #rd-hero .rd-hero-title{color:#fff8e1}
 #rd-wheel .rd-orb{display:none} /* orb tengah digantikan cincin indikator */
 @media (prefers-reduced-motion:reduce){#rd-wheel .rd-ring,#rd-wheel .rd-item{transition:none}}
 html[data-motion-tier="off"] #rd-wheel .rd-ring,html[data-motion-tier="off"] #rd-wheel .rd-item{transition:none}
+
+/* ===== Hero 3D sungguhan (Three.js): ringkas, pemilih 3 karakter ===== */
+#rd-hero canvas{height:224px}
+#rd-hero .rd-hero-fallback{height:224px}
+#rd-hero-picker{position:absolute;top:10px;right:10px;z-index:3;display:flex;gap:6px}
+#rd-hero-picker button{width:36px;height:36px;border-radius:50%;display:flex;align-items:center;justify-content:center;
+  border:1px solid var(--lt-border);background:var(--lt-surface);color:var(--lt-text-muted);
+  backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+  transition:transform .25s cubic-bezier(.22,1.4,.36,1),color .2s,box-shadow .25s}
+#rd-hero-picker button svg{width:19px;height:19px}
+#rd-hero-picker button[aria-pressed="true"]{color:var(--lt-accent);transform:scale(1.14);
+  box-shadow:0 0 0 1.5px var(--lt-accent),0 6px 20px var(--lt-accent-glow)}
+#rd-hero-picker button:active{transform:scale(.94)}
+@media (prefers-reduced-motion:reduce){#rd-hero-picker button{transition:none}}
