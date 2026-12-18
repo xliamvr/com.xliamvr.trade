@@ -1,0 +1,50 @@
+/* LiamvTrade redesign: Olympus / Asgard / Tartarus, glass, living background, wheel nav */
+html[data-theme="olympus"]{--lt-bg:#f6f1e3;--lt-surface:rgba(255,252,244,.72);--lt-surface-2:rgba(255,255,255,.82);--lt-border:rgba(180,130,20,.35);--lt-border-subtle:rgba(180,130,20,.18);--lt-text:#2a2008;--lt-text-muted:#7a6a45;--lt-accent:#b8860b;--lt-accent-2:#d4af37;--lt-accent-glow:rgba(212,175,55,.35);--rd-orb1:rgba(245,197,66,.55);--rd-orb2:rgba(255,240,200,.8);--rd-orb3:rgba(212,175,55,.35)}
+html[data-theme="asgard"]{--lt-bg:#0d0718;--lt-surface:rgba(32,20,56,.62);--lt-surface-2:rgba(44,28,76,.68);--lt-border:rgba(168,85,247,.38);--lt-border-subtle:rgba(168,85,247,.18);--lt-text:#f5f0ff;--lt-text-muted:#b7a6d9;--lt-accent:#c084fc;--lt-accent-2:#f59e0b;--lt-accent-glow:rgba(168,85,247,.4);--rd-orb1:rgba(147,51,234,.5);--rd-orb2:rgba(245,158,11,.28);--rd-orb3:rgba(99,102,241,.45)}
+html[data-theme="tartarus"]{--lt-bg:#000;--lt-surface:rgba(12,12,12,.78);--lt-surface-2:rgba(20,20,20,.85);--lt-border:rgba(255,255,255,.32);--lt-border-subtle:rgba(255,255,255,.14);--lt-text:#fff;--lt-text-muted:#a3a3a3;--lt-accent:#fff;--lt-accent-2:#d4d4d4;--lt-accent-glow:rgba(255,255,255,.28);--rd-orb1:rgba(255,255,255,.14);--rd-orb2:rgba(255,255,255,.07);--rd-orb3:rgba(255,255,255,.1)}
+body{background:var(--lt-bg);color:var(--lt-text)}
+#rd-bg{position:fixed;inset:0;z-index:-1;overflow:hidden;pointer-events:none;background:var(--lt-bg)}
+#rd-bg .rd-orb{position:absolute;border-radius:50%;filter:blur(60px);will-change:transform}
+#rd-bg .o1{width:70vw;height:70vw;left:-25vw;top:-20vw;background:radial-gradient(circle,var(--rd-orb1),transparent 70%)}
+#rd-bg .o2{width:60vw;height:60vw;right:-20vw;top:25vh;background:radial-gradient(circle,var(--rd-orb2),transparent 70%)}
+#rd-bg .o3{width:65vw;height:65vw;left:-15vw;bottom:-25vw;background:radial-gradient(circle,var(--rd-orb3),transparent 70%)}
+#rd-bg canvas{position:absolute;inset:0;width:100%;height:100%}
+.glass-card{background:var(--lt-surface)!important;border:1px solid var(--lt-border)!important;backdrop-filter:blur(14px) saturate(1.3);-webkit-backdrop-filter:blur(14px) saturate(1.3);box-shadow:0 14px 36px -14px rgba(0,0,0,.45)}
+html[data-motion-tier="hemat"] .glass-card,html[data-motion-tier="off"] .glass-card{backdrop-filter:none;-webkit-backdrop-filter:none}
+header{background:color-mix(in srgb,var(--lt-bg) 82%,transparent)!important;backdrop-filter:blur(16px)}
+/* Tartarus: hitam-putih saja pada permukaan redesign */
+html[data-theme="tartarus"] .glass-card{box-shadow:0 14px 36px -14px rgba(255,255,255,.08)}
+/* Hero */
+#rd-hero{position:relative;border-radius:26px;overflow:hidden;border:1px solid var(--lt-border);background:var(--lt-surface);backdrop-filter:blur(14px)}
+#rd-hero canvas{display:block;width:100%;height:240px;touch-action:pan-y;cursor:grab}
+#rd-hero .rd-hero-fallback{width:100%;height:240px;object-fit:contain;padding:18px}
+#rd-hero .rd-hero-cap{position:absolute;left:14px;bottom:10px;right:14px;display:flex;justify-content:space-between;align-items:flex-end;pointer-events:none}
+#rd-hero .rd-hero-title{font-weight:800;letter-spacing:.28em;font-size:13px;color:var(--lt-text);text-shadow:0 2px 12px rgba(0,0,0,.25)}
+#rd-hero .rd-hero-sub{font-size:10px;letter-spacing:.14em;color:var(--lt-text-muted)}
+.rd-summary{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.rd-chip{border-radius:18px;padding:12px;border:1px solid var(--lt-border);background:var(--lt-surface);backdrop-filter:blur(14px);text-align:left;width:100%;color:var(--lt-text)}
+.rd-chip .k{font-size:9px;font-weight:800;letter-spacing:.16em;color:var(--lt-text-muted);text-transform:uppercase}
+.rd-chip .v{font-family:ui-monospace,monospace;font-weight:800;font-size:16px;margin-top:2px}
+.rd-chip .s{font-size:10px;color:var(--lt-text-muted);margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* Theme picker icons */
+#rd-theme-picker{display:flex;gap:4px;align-items:center}
+#rd-theme-picker button{width:34px;height:34px;border-radius:50%;border:1px solid var(--lt-border-subtle);background:var(--lt-surface);display:flex;align-items:center;justify-content:center;color:var(--lt-text-muted);transition:transform .18s,box-shadow .18s,color .18s}
+#rd-theme-picker button[aria-pressed="true"]{color:var(--lt-accent);box-shadow:0 0 0 1.5px var(--lt-accent),0 4px 16px var(--lt-accent-glow);transform:scale(1.1)}
+#rd-theme-picker svg{width:17px;height:17px}
+/* Wheel nav */
+nav.rd-wheel-nav{background:transparent!important;border:none!important;backdrop-filter:none;padding:0!important;pointer-events:none}
+#rd-wheel{position:relative;height:124px;max-width:430px;margin:0 auto;pointer-events:auto;touch-action:pan-y}
+#rd-wheel .rd-arc{position:absolute;left:50%;bottom:-118px;width:330px;height:330px;margin-left:-165px;border-radius:50%;border:1px solid var(--lt-border);background:var(--lt-surface);backdrop-filter:blur(18px) saturate(1.4);box-shadow:0 -10px 40px -12px rgba(0,0,0,.5),inset 0 1px 0 rgba(255,255,255,.18)}
+#rd-wheel .rd-orb{position:absolute;left:50%;bottom:8px;width:54px;height:54px;margin-left:-27px;border-radius:50%;border:1.5px solid var(--lt-accent);background:var(--lt-surface-2);display:flex;align-items:center;justify-content:center;box-shadow:0 6px 24px var(--lt-accent-glow);z-index:3}
+#rd-wheel .rd-orb img{width:40px;height:40px;object-fit:contain}
+#rd-wheel .rd-item{position:absolute;left:50%;bottom:14px;width:52px;height:52px;margin-left:-26px;border-radius:50%;border:1px solid var(--lt-border-subtle);background:var(--lt-surface-2);color:var(--lt-text-muted);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;z-index:2;will-change:transform;transition:color .2s,box-shadow .2s}
+#rd-wheel .rd-item svg{width:20px;height:20px}
+#rd-wheel .rd-item span{font-size:8px;font-weight:800;letter-spacing:.04em}
+#rd-wheel .rd-item.active{color:var(--lt-accent);box-shadow:0 0 0 1.5px var(--lt-accent),0 8px 26px var(--lt-accent-glow)}
+body{padding-bottom:calc(8.6rem + env(safe-area-inset-bottom,0px))}
+/* Progressive disclosure */
+.rd-info-btn{width:26px;height:26px;border-radius:50%;border:1px solid var(--lt-border-subtle);color:var(--lt-text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none;background:transparent}
+.rd-info-btn svg{width:14px;height:14px}
+.rd-disclosed{display:none}
+.rd-disclosed.open{display:block;animation:fadeSlideIn .28s cubic-bezier(.22,1,.36,1)}
+@media (prefers-reduced-motion:reduce){#rd-wheel .rd-item,#rd-theme-picker button{transition:none}}
