@@ -1646,6 +1646,332 @@
       .sort((a, b) => Number(b.foundAtMs || 0) - Number(a.foundAtMs || 0));
   }
 
+  // ===== Menu Riwayat Sinyal: worker + lokal, persisten =====
+  const SIGNAL_HISTORY_KEY = 'liamvtrade_signal_history_v1';
+  let signalHistoryPairFilter = 'ALL';
+  let signalHistoryStatusFilter = 'ALL';
+  let signalHistoryRendered = [];
+  let signalHistoryCache = { signature: '', list: [] };
+
+  function formatWibDateTimeMs(ms) {
+    const n = Number(ms);
+    if (!Number.isFinite(n) || n <= 0) return '--';
+    const d = new Date(n + 7 * 3600000);
+    const pad = (v) => String(v).padStart(2, '0');
+    return `${pad(d.getUTCDate())}/${pad(d.getUTCMonth() + 1)}/${d.getUTCFullYear()} ` +
+      `${pad(d.getUTCHours())}:${pad(d.getUTCMinutes())} WIB`;
+  }
+
+  function signalHistoryStatus(raw, source, nowMs) {
+    const now = nowMs || Date.now();
+    const outcome = String((raw && raw.outcome) || '').toUpperCase();
+    const workerStatus = String((raw && (raw.workerStatus || raw.status)) || '').toUpperCase();
+    let code = '';
+    if (/^TP[123]/.test(outcome)) code = outcome.slice(0, 3);
+    else if (outcome === 'SL' || outcome === 'CUT_SL') code = 'SL';
+    else if (outcome === 'MISSED' || outcome === 'EXPIRED_NO_FILL' || outcome === 'CANCEL') code = 'MISSED';
+    else if (outcome === 'EXPIRED' || outcome === 'UNKNOWN') code = 'EXPIRED';
+    else if (workerStatus === 'ACTIVE' || workerStatus === 'AKTIF') code = 'ACTIVE';
+    else if (workerStatus === 'RUNNING') code = 'RUNNING';
+    else if (/^TP[123]$/.test(workerStatus)) code = workerStatus;
+    else if (workerStatus === 'SL') code = 'SL';
+    else if (workerStatus === 'MISSED') code = 'MISSED';
+    else if (workerStatus === 'EXPIRED') code = 'EXPIRED';
+    else if (raw && raw.status === 'cancel') code = 'MISSED';
+    else if (raw && (raw.triggeredAt || raw.triggeredAtMs || raw.entered)) code = 'RUNNING';
+    else code = 'ACTIVE';
+    const expiresAt = Number(raw && (raw.expiresAtMs || raw.expiresAt)) || 0;
+    if (code === 'ACTIVE' && expiresAt > 0 && expiresAt <= now) code = 'EXPIRED';
+    const label = code === 'ACTIVE' ? 'AKTIF'
+      : code === 'RUNNING' ? 'RUNNING'
+      : code === 'EXPIRED' ? 'KEDALUWARSA'
+      : code === 'MISSED' ? 'TERLEWAT'
+      : code === 'SL' ? 'SL KENA'
+      : /^TP[123]$/.test(code) ? code + ' KENA' : code;
+    const group = /^TP/.test(code) ? 'TP'
+      : code === 'SL' ? 'SL'
+      : code === 'EXPIRED' ? 'KEDALUWARSA'
+      : code === 'MISSED' ? 'TERLEWAT' : label;
+    return { code, label, group,
+      isTerminal: ['TP1', 'TP2', 'TP3', 'SL', 'EXPIRED', 'MISSED'].includes(code) };
+  }
+
+  function normalizeSignalHistoryItem(raw, source) {
+    if (!raw || !raw.pair) return null;
+    const entryFmt = raw.entryFmt != null ? String(raw.entryFmt)
+      : raw.entry != null ? String(raw.entry) : '';
+    const slFmt = raw.slFmt != null ? String(raw.slFmt)
+      : raw.sl != null ? String(raw.sl) : '';
+    if (!entryFmt || !slFmt) return null;
+    const timestamp = Number(raw.foundAtMs || raw.timestamp || raw.createdAtMs ||
+      raw.savedAtMs) || 0;
+    const direction = String(raw.direction || '').toUpperCase() ||
+      (String(raw.orderType || '').toUpperCase().includes('SELL') ? 'SELL' : 'BUY');
+    const methodKey = raw.methodKey || 'auto';
+    const key = String(raw.key || raw.signalKey || [raw.pair, raw.timeframe,
+      direction, entryFmt, slFmt, methodKey].join('|'));
+    const st = signalHistoryStatus(raw, source);
+    const outcome = raw.outcome ? String(raw.outcome).toUpperCase() : null;
+    let rMultiple = Number.isFinite(Number(raw.rMultiple)) && raw.rMultiple != null
+      ? Number(raw.rMultiple) : null;
+    if (rMultiple === null && outcome && outcome !== 'UNKNOWN' &&
+        typeof journalRMultiple === 'function') {
+      const derived = journalRMultiple({
+        direction, entry: entryFmt, sl: slFmt,
+        tp1: raw.tp1Fmt != null ? raw.tp1Fmt : raw.tp1,
+        tp2: raw.tp2Fmt != null ? raw.tp2Fmt : raw.tp2,
+        tp3: raw.tp3Fmt != null ? raw.tp3Fmt : raw.tp3,
+        exitPrice: raw.exitPrice
+      }, outcome);
+      rMultiple = Number.isFinite(Number(derived)) ? Number(derived) : null;
+    }
+    return {
+      key, signalKey: key,
+      pair: raw.pair,
+      timeframe: raw.timeframe || '',
+      direction,
+      orderType: raw.orderType || (direction === 'SELL' ? 'SELL LIMIT' : 'BUY LIMIT'),
+      methodKey,
+      methodLabel: raw.methodLabel || methodKey || 'AUTO',
+      score: Number.isFinite(Number(raw.score)) && raw.score != null ? Number(raw.score) : null,
+      entryFmt, slFmt,
+      tp1Fmt: raw.tp1Fmt != null ? String(raw.tp1Fmt) : raw.tp1 != null ? String(raw.tp1) : '',
+      tp2Fmt: raw.tp2Fmt != null ? String(raw.tp2Fmt) : raw.tp2 != null ? String(raw.tp2) : '',
+      tp3Fmt: raw.tp3Fmt != null ? String(raw.tp3Fmt) : raw.tp3 != null ? String(raw.tp3) : '',
+      timestamp, foundAtMs: timestamp,
+      expiresAtMs: Number(raw.expiresAtMs || raw.expiresAt) || null,
+      triggeredAtMs: Number(raw.triggeredAtMs || raw.triggeredAt) || null,
+      closedAtMs: Number(raw.closedAtMs || raw.closedAt) || null,
+      maxTpReached: Number(raw.maxTpReached) || 0,
+      outcome,
+      status: st.code, statusLabel: st.label, statusGroup: st.group,
+      isTerminal: st.isTerminal,
+      rMultiple,
+      pipsResult: Number.isFinite(Number(raw.pipsResult)) ? Number(raw.pipsResult) : null,
+      rrTp1: Number(raw.rrTp1) || null,
+      taken: raw.taken,
+      source: source || raw.source || 'lokal',
+      updatedAtMs: Number(raw.updatedAtMs || raw.lastSeenAtMs || raw.closedAtMs ||
+        raw.closedAt) || timestamp
+    };
+  }
+
+  function mergeSignalHistoryLists(lists) {
+    const byKey = new Map();
+    for (const list of lists || []) {
+      for (const raw of list || []) {
+        const item = raw && raw.statusGroup && raw.entryFmt
+          ? normalizeSignalHistoryItem(raw, raw.source)
+          : raw;
+        if (!item || !item.key) continue;
+        const existing = byKey.get(item.key);
+        if (!existing) { byKey.set(item.key, item); continue; }
+        const itemTime = Number(item.updatedAtMs || item.timestamp || 0);
+        const existTime = Number(existing.updatedAtMs || existing.timestamp || 0);
+        // Hasil terminal tidak ditimpa status aktif yang lebih lama;
+        // selain itu data terbaru menang, R yang diketahui dipertahankan.
+        const preferItem = (item.isTerminal && !existing.isTerminal) ||
+          (item.isTerminal === existing.isTerminal && itemTime >= existTime);
+        const winner = preferItem ? item : existing;
+        const loser = preferItem ? existing : item;
+        byKey.set(item.key, {
+          ...loser, ...winner,
+          rMultiple: winner.rMultiple != null ? winner.rMultiple : loser.rMultiple,
+          taken: winner.taken !== undefined ? winner.taken : loser.taken,
+          source: winner.source === loser.source ? winner.source
+            : [winner.source, loser.source].filter(Boolean).join('+')
+        });
+      }
+    }
+    return Array.from(byKey.values())
+      .sort((a, b) => Number(b.timestamp || 0) - Number(a.timestamp || 0))
+      .slice(0, 200);
+  }
+
+  function loadPersistedSignalHistory() {
+    try {
+      const arr = JSON.parse(localStorage.getItem(SIGNAL_HISTORY_KEY) || '[]');
+      return Array.isArray(arr)
+        ? arr.map((x) => normalizeSignalHistoryItem(x, x && x.source)).filter(Boolean)
+        : [];
+    } catch (_) { return []; }
+  }
+
+  function collectSignalHistory() {
+    const workerRaw = workerSignalHistory();
+    const signature = [
+      workerRaw.map((x) => x.key + ':' + (x.status || '') + ':' + (x.outcome || '')).join(','),
+      (state.tradeLogs || []).map((x) =>
+        (x.signalKey || x.id || '') + ':' + (x.outcome || '') + ':' + (x.status || '')
+      ).join(','),
+      Math.floor(Date.now() / 60000)
+    ].join('|');
+    if (signature === signalHistoryCache.signature) return signalHistoryCache.list;
+    const worker = workerRaw
+      .map((x) => normalizeSignalHistoryItem(x, 'worker')).filter(Boolean);
+    const local = (state.tradeLogs || [])
+      .map((x) => normalizeSignalHistoryItem(x,
+        String(x.source || '').startsWith('worker') ? 'worker' : 'lokal'))
+      .filter(Boolean);
+    const merged = mergeSignalHistoryLists(
+      [loadPersistedSignalHistory(), worker, local]);
+    try {
+      localStorage.setItem(SIGNAL_HISTORY_KEY, JSON.stringify(merged));
+    } catch (_) {}
+    signalHistoryCache = { signature, list: merged };
+    return merged;
+  }
+
+  function filteredSignalHistory(list) {
+    return (list || collectSignalHistory()).filter((item) =>
+      (signalHistoryPairFilter === 'ALL' || item.pair === signalHistoryPairFilter) &&
+      (signalHistoryStatusFilter === 'ALL' ||
+        item.statusGroup === signalHistoryStatusFilter));
+  }
+
+  function setSignalHistoryPairFilter(pair) {
+    signalHistoryPairFilter = pair || 'ALL';
+    renderSignalHistory();
+  }
+
+  function setSignalHistoryStatusFilter(status) {
+    signalHistoryStatusFilter = status || 'ALL';
+    renderSignalHistory();
+  }
+
+  function renderSignalHistory() {
+    const listEl = document.getElementById('signal-history-list');
+    if (!listEl) return;
+    document.querySelectorAll('.history-pair-btn').forEach((btn) => {
+      const active = btn.getAttribute('data-history-pair') === signalHistoryPairFilter;
+      btn.className = 'history-pair-btn min-h-[36px] py-1.5 rounded-xl text-[11px] font-bold ' +
+        (active ? 'bg-blue-600 text-white'
+          : 'bg-slate-900 border border-slate-800 text-slate-400');
+    });
+    document.querySelectorAll('.history-status-btn').forEach((btn) => {
+      const active = btn.getAttribute('data-history-status') === signalHistoryStatusFilter;
+      btn.className = 'history-status-btn min-h-[34px] px-2.5 py-1.5 rounded-full text-[11px] font-bold ' +
+        (active ? 'bg-cyan-500 text-slate-950'
+          : 'bg-slate-900 border border-slate-800 text-slate-300');
+    });
+    const all = collectSignalHistory();
+    const list = filteredSignalHistory(all);
+    signalHistoryRendered = list;
+    const countEl = document.getElementById('signal-history-count');
+    if (countEl) countEl.textContent = `${list.length}/${all.length} sinyal`;
+    if (!list.length) {
+      listEl.innerHTML = '<div class="rounded-xl bg-slate-900/90 border border-slate-800 p-3 text-xs text-slate-400">' +
+        'Belum ada riwayat sinyal pada filter ini. Sinyal worker dan lokal akan tersimpan di sini.</div>';
+      return;
+    }
+    listEl.innerHTML = list.map((item, idx) => {
+      const isBuy = item.direction === 'BUY';
+      const statusClass = item.statusGroup === 'TP'
+        ? 'bg-emerald-500/20 text-emerald-300'
+        : item.statusGroup === 'SL' ? 'bg-rose-500/20 text-rose-300'
+        : item.statusGroup === 'AKTIF' || item.statusGroup === 'RUNNING'
+          ? 'bg-cyan-500/20 text-cyan-300' : 'bg-slate-700 text-slate-200';
+      const rText = item.rMultiple != null
+        ? ` · Hasil ${item.rMultiple >= 0 ? '+' : ''}${Number(item.rMultiple).toFixed(2)}R` : '';
+      return '<button type="button" onclick="openSignalHistoryOnChart(' + idx + ')" ' +
+        'class="w-full text-left rounded-xl bg-slate-900/90 border ' +
+        (isBuy ? 'border-emerald-500/40' : 'border-rose-500/40') +
+        ' p-3 space-y-2 tap-spring' + (item.isTerminal ? ' opacity-80' : '') + '">' +
+        '<span class="flex items-center justify-between gap-2 flex-wrap">' +
+          '<strong class="text-sm font-extrabold text-white">' + escapeHtml(item.pair) +
+            ' · ' + escapeHtml(item.timeframe || '-') + '</strong>' +
+          '<span class="px-2.5 py-1 rounded-full text-[11px] font-extrabold ' +
+            (isBuy ? 'bg-emerald-500/20 text-emerald-300' : 'bg-rose-500/20 text-rose-300') +
+            '">' + escapeHtml(item.orderType) + '</span>' +
+          '<span class="px-2 py-0.5 rounded text-[10px] font-mono font-bold ' +
+            statusClass + '">' + escapeHtml(item.statusLabel) + '</span>' +
+        '</span>' +
+        '<span class="block text-[11px] text-slate-300">' +
+          escapeHtml(item.methodLabel) +
+          ' · Skor ' + (item.score != null ? item.score.toFixed(1) : '--') +
+          ' · ' + escapeHtml(formatWibDateTimeMs(item.timestamp)) +
+          ' · ' + escapeHtml(item.source || 'lokal') + escapeHtml(rText) +
+        '</span>' +
+        '<span class="grid grid-cols-3 gap-1.5 text-center font-mono tabular-nums text-[11px]">' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">ENTRY</span><strong class="text-sky-400">' + escapeHtml(item.entryFmt) + '</strong></span>' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">SL</span><strong class="text-rose-400">' + escapeHtml(item.slFmt) + '</strong></span>' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP1</span><strong class="text-emerald-400">' + escapeHtml(item.tp1Fmt || '--') + '</strong></span>' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP2</span><strong class="text-emerald-400">' + escapeHtml(item.tp2Fmt || '--') + '</strong></span>' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">TP3</span><strong class="text-emerald-400">' + escapeHtml(item.tp3Fmt || '--') + '</strong></span>' +
+          '<span class="rounded-lg bg-slate-950/80 p-1.5 border border-slate-800"><span class="text-[9px] text-slate-400 block">CHART</span><strong class="text-violet-300">BUKA</strong></span>' +
+        '</span>' +
+      '</button>';
+    }).join('');
+  }
+
+  function openSignalHistoryOnChart(idx) {
+    const item = signalHistoryRendered[Number(idx) || 0];
+    if (!item) {
+      showToast('Riwayat sinyal tidak ditemukan lagi.', 'warn');
+      return;
+    }
+    rememberSignalForChart({
+      ...item,
+      entry: item.entryFmt, sl: item.slFmt,
+      tp1: item.tp1Fmt, tp2: item.tp2Fmt, tp3: item.tp3Fmt,
+      createdAtMs: Number(item.timestamp) || Date.now(),
+      savedAtMs: Number(item.timestamp) || Date.now(),
+      foundAtMs: Number(item.timestamp) || null,
+      expiresAt: Number(item.expiresAtMs) || null,
+      selectedAtMs: Date.now(),
+      source: 'signal-history'
+    }, true);
+    state.chart.pair = item.pair;
+    state.chart.interval = CHART_TF_TO_INTERVAL[item.timeframe] || '15';
+    saveState();
+    if (state.activeTab !== 'chart') switchMainTab('chart');
+    const sel = document.getElementById('chart-pair-select');
+    if (sel) sel.value = item.pair;
+    renderLiamChart(item.pair, state.chart.interval).then(() => {
+      const canvas = document.getElementById('liam-chart');
+      const entry = Number(item.entryFmt);
+      if (canvas && global.LiamChart && global.LiamChart.centerOnPrice && entry > 0) {
+        const levels = [Number(item.slFmt), Number(item.tp2Fmt), entry]
+          .filter((v) => v > 0);
+        const span = levels.length > 1
+          ? Math.max(...levels) - Math.min(...levels) : null;
+        global.LiamChart.centerOnPrice(canvas, entry, span);
+      }
+    });
+  }
+
+  function buildSignalHistoryCsv(list) {
+    const headers = ['WaktuWIB', 'Pair', 'Timeframe', 'Arah', 'OrderType',
+      'Metode', 'Skor', 'Entry', 'SL', 'TP1', 'TP2', 'TP3', 'Status',
+      'Hasil', 'R', 'Sumber', 'SignalKey'];
+    const quote = (v) => '"' + String(v == null ? '' : v).replace(/"/g, '""') + '"';
+    const rows = (list || []).map((r) => [
+      formatWibDateTimeMs(r.timestamp), r.pair, r.timeframe, r.direction,
+      r.orderType, r.methodLabel, r.score == null ? '' : r.score,
+      r.entryFmt, r.slFmt, r.tp1Fmt, r.tp2Fmt, r.tp3Fmt, r.statusLabel,
+      r.outcome || '', r.rMultiple == null ? '' : r.rMultiple,
+      r.source || '', r.key
+    ].map(quote).join(','));
+    return [headers.join(','), ...rows].join('\n');
+  }
+
+  function exportSignalHistoryCsv() {
+    const list = filteredSignalHistory();
+    if (!list.length) {
+      showToast('Belum ada riwayat sinyal pada filter ini untuk di-export.', 'warn');
+      return;
+    }
+    const blob = new Blob([buildSignalHistoryCsv(list)],
+      { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `liamvtrade-riwayat-sinyal-${getWibDateKey()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    showToast('Riwayat sinyal (.CSV) berhasil diunduh!', 'success');
+  }
+
   // Kartu khusus di tab Sinyal: sinyal push worker TIDAK bergantung pada
   // scan lokal (currentSignalObj) maupun filter jurnal, jadi selalu
   // terlihat begitu snapshot termuat.
@@ -1907,6 +2233,7 @@
     renderPriceDisplays();
     renderBackgroundSnapshotStrip();
     renderWorkerActiveSignals();
+    renderSignalHistory();
     renderPerformanceAndLogs();
     if (state.activeTab === 'chart') {
       renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
@@ -4811,6 +5138,7 @@
     const profitFactor = minusPips > 0 ? (plusPips / minusPips).toFixed(2) : plusPips > 0 ? '9.99' : '0.00';
     const expectancyR = totalClosed > 0 ? (totalR / totalClosed).toFixed(2) : '0.00';
 
+    renderSignalHistory();
     setText('journal-count-pill', `${state.tradeLogs.length} JURNAL`);
     setText('journal-tab-count', `${state.tradeLogs.length}`);
     setText('stat-tp-hit', tpHit);
@@ -5139,6 +5467,7 @@
     const scoreGate = scoreGateValue();
     const sigScore = Number(sig.score);
     const fromWorker = String(sig.source || '').startsWith('worker-') ||
+      sig.source === 'signal-history' ||
       Boolean(sig.key && sig.foundAtMs);
     if (!fromWorker && (!Number.isFinite(sigScore) || sigScore < scoreGate)) return null;
     const entry = parseSignalPrice(sig.entryFmt != null ? sig.entryFmt : sig.entry);
@@ -5158,6 +5487,7 @@
       createdAtMs: Number(sig.createdAtMs) || Number(sig.foundAtMs) ||
         Number(sig.savedAtMs) || Date.now(),
       foundAtMs: Number(sig.foundAtMs) || null,
+      selectedAtMs: Number(sig.selectedAtMs) || null,
       expiresAt: Number(sig.expiresAt) || Number(sig.expiresAtMs) || null,
       source: sig.source || null,
       methodKey: sig.methodKey || null,
@@ -5296,6 +5626,7 @@
   function signalOverlayVisible(sig, nowMs) {
     if (!sig) return null;
     const now = nowMs || Date.now();
+    if (sig.source === 'signal-history') return sig;
     if (String(sig.source || '').startsWith('worker-')) {
       const foundAt = Number(sig.foundAtMs || sig.createdAtMs || sig.savedAtMs) || 0;
       // Sinyal worker terakhir pair/TF tetap tergambar pudar sesudah
@@ -5310,7 +5641,7 @@
     }
     return sig;
   }
-  function rememberSignalForChart(sig) {
+  function rememberSignalForChart(sig, force) {
     const overlay = signalToChartOverlay(sig);
     if (!overlay) return;
     try {
@@ -5322,7 +5653,11 @@
       const overlayAt = Number(overlay.createdAtMs || overlay.savedAtMs) || 0;
       // Overlay yang lebih baru tidak ditimpa sinyal lama; yang sama
       // selalu ditulis ulang agar urutan TP lama ikut ternormalisasi.
-      if (same || overlayAt >= prevAt) {
+      // Pilihan eksplisit dari menu Riwayat tidak ditimpa snapshot berkala.
+      const selectedRecent = prev && prev.source === 'signal-history' &&
+        Number(prev.selectedAtMs) > 0 &&
+        Date.now() - Number(prev.selectedAtMs) < 30 * 60000;
+      if (force || (!selectedRecent && (same || overlayAt >= prevAt))) {
         localStorage.setItem(LAST_SIGNAL_CHART_KEY, JSON.stringify(overlay));
       }
     } catch (_) {}
@@ -5365,6 +5700,12 @@
       if (saved && saved.entry) addCandidate(saved);
     } catch (_) {}
 
+    const selected = candidates.find((c) => c.source === 'signal-history' &&
+      Number(c.selectedAtMs) > 0);
+    if (selected) {
+      signalLifecycleUpdate(selected, getCalibratedPrice(selected.pair), now);
+      return signalOverlayVisible(selected, now);
+    }
     candidates.sort((a, b) =>
       Number(b.createdAtMs || b.savedAtMs || 0) -
       Number(a.createdAtMs || a.savedAtMs || 0));
@@ -7337,6 +7678,12 @@
     workerDisplayedSignals,
     openWorkerSignalOnChart,
     openWorkerSignalByKey,
+    renderSignalHistory,
+    collectSignalHistory,
+    setSignalHistoryPairFilter,
+    setSignalHistoryStatusFilter,
+    openSignalHistoryOnChart,
+    exportSignalHistoryCsv,
     formatSnapshotAge
   });
 
