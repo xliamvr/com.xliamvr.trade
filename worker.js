@@ -357,6 +357,19 @@ function snapshotActiveTtlMs(tf) {
 }
 
 function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
+  // Defensif untuk sinyal dari engine versi lama: TP selalu urut jarak.
+  const entryNum = Number(sig.entry);
+  const slNum = Number(sig.sl);
+  const tpLevels = [1, 2, 3].map((n) => ({
+    price: Number(sig["tp" + n]), fmt: sig["tp" + n + "Fmt"],
+    pips: sig["tp" + n + "Pips"], label: sig["tp" + n + "Label"] || null
+  })).filter((t) => Number.isFinite(t.price) && t.price > 0 &&
+    (sig.direction === "SELL" ? t.price < entryNum : t.price > entryNum))
+    .sort((a, b) => Math.abs(a.price - entryNum) - Math.abs(b.price - entryNum));
+  while (tpLevels.length && tpLevels.length < 3) tpLevels.push(tpLevels[tpLevels.length - 1]);
+  const riskDist = Math.abs(entryNum - slNum);
+  const rrTp1 = tpLevels.length && riskDist > 0
+    ? Number((Math.abs(tpLevels[0].price - entryNum) / riskDist).toFixed(2)) : null;
   return {
     key: [pair, tf, sig.direction, sig.entryFmt, sig.slFmt,
       sig.selectedMethodKey || sig.methodKey].join("|"),
@@ -372,10 +385,19 @@ function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
     scoreGroup: scoreGroupLabel(sig.score),
     entry: sig.entry, entryFmt: sig.entryFmt,
     sl: sig.sl, slFmt: sig.slFmt, slPips: sig.slPips,
-    tp1: sig.tp1, tp1Fmt: sig.tp1Fmt, tp1Pips: sig.tp1Pips,
-    tp2: sig.tp2, tp2Fmt: sig.tp2Fmt, tp2Pips: sig.tp2Pips,
-    tp3: sig.tp3, tp3Fmt: sig.tp3Fmt, tp3Pips: sig.tp3Pips,
-    rrTp1: sig.rrTp1 != null ? sig.rrTp1 : null,
+    tp1: tpLevels[0] ? tpLevels[0].price : sig.tp1,
+    tp1Fmt: tpLevels[0] ? tpLevels[0].fmt : sig.tp1Fmt,
+    tp1Pips: tpLevels[0] ? tpLevels[0].pips : sig.tp1Pips,
+    tp1Label: tpLevels[0] ? tpLevels[0].label : null,
+    tp2: tpLevels[1] ? tpLevels[1].price : sig.tp2,
+    tp2Fmt: tpLevels[1] ? tpLevels[1].fmt : sig.tp2Fmt,
+    tp2Pips: tpLevels[1] ? tpLevels[1].pips : sig.tp2Pips,
+    tp2Label: tpLevels[1] ? tpLevels[1].label : null,
+    tp3: tpLevels[2] ? tpLevels[2].price : sig.tp3,
+    tp3Fmt: tpLevels[2] ? tpLevels[2].fmt : sig.tp3Fmt,
+    tp3Pips: tpLevels[2] ? tpLevels[2].pips : sig.tp3Pips,
+    tp3Label: tpLevels[2] ? tpLevels[2].label : null,
+    rrTp1,
     foundAtMs,
     expiresAtMs: foundAtMs + snapshotActiveTtlMs(tf)
   };
@@ -2121,6 +2143,10 @@ async function fetchHighImpactEvents(env) {
     if (uniqueTargets.length === 0) {
       return { targets: [], isSingleTp: false, singleTpReason: "", partialTarget: null };
     }
+    // Preferred/DOL hanya memengaruhi target mana yang DIPILIH. Label
+    // TP1/TP2/TP3 selalu urut jarak dari entry (BUY naik, SELL turun),
+    // agar TP terdekat tidak pernah tampil sebagai TP3.
+    uniqueTargets.sort((a, b) => Math.abs(a.price - entry) - Math.abs(b.price - entry));
     // Hanya level nyata. Bila <3 level, TP berikutnya = TP terakhir dengan
     // label jujur (bukan ekstensi karangan, bukan duplikat tanpa tanda).
     const realCount = uniqueTargets.length;
