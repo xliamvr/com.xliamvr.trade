@@ -637,3 +637,14 @@ html[data-active-tab="chart"] #rd-existence .rd-ex-glow,
 html[data-active-tab="chart"] #rd-existence .rd-ex-blink{opacity:0!important}
 html[data-active-tab="chart"] #rd-existence .rd-ex-scrim{background:linear-gradient(180deg,color-mix(in srgb,var(--lt-bg) 72%,transparent),color-mix(in srgb,var(--lt-bg) 88%,transparent))}
 html[data-existence="off"] #rd-existence{display:none!important}
+
+/* Kontras lolos 4.5: aksen Olympus digelapkan, kartu brand berpasangan bg/teks */
+html[data-theme="olympus"]{--lt-accent:#8a5c00;--lt-text-muted:#65552f}
+html[data-theme="olympus"] .brand-card{background:rgba(255,250,235,.92)!important}
+html[data-theme="olympus"] .brand-card .text-amber-300{color:#7a4d00!important}
+html[data-theme="olympus"] .brand-card .text-slate-300{color:#3d2f0d!important}
+html[data-theme="olympus"] .brand-card .text-slate-400{color:#5c470f!important}
+html:not([data-theme="olympus"]) .brand-card{background:rgba(0,0,0,.72)!important}
+html:not([data-theme="olympus"]) .brand-card .text-amber-300{color:#fcd34d!important}
+html:not([data-theme="olympus"]) .brand-card .text-slate-300{color:#e2e8f0!important}
+html:not([data-theme="olympus"]) .brand-card .text-slate-400{color:#cbd5e1!important}
