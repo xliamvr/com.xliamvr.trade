@@ -271,7 +271,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=5.5.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=5.6.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
@@ -690,10 +690,67 @@
     setInterval(function () { iconifyButtons(); discloseAll(); }, 4000);
   }
 
+
+  /* ---------- Eksistensi xliamvr (gambar asli Liam) ----------
+     Besar menutupi latar di belakang konten, semua tab termasuk Chart.
+     Muncul 30 detik tiap siklus 2 menit, fade halus, bergerak:
+     napas/goyang, zoom perlahan, parallax, glow mata ketiga, kedip cahaya. */
+  var EXISTENCE = { cycle: 120, visible: 30, fade: 5, blinkEvery: 3.6 };
+  function existenceEnvelope(tSec) {
+    var local = ((tSec % EXISTENCE.cycle) + EXISTENCE.cycle) % EXISTENCE.cycle;
+    if (local >= EXISTENCE.visible) return 0;
+    var env = Math.min(1, local / EXISTENCE.fade, (EXISTENCE.visible - local) / EXISTENCE.fade);
+    env = Math.max(0, env);
+    return env * env * (3 - 2 * env);
+  }
+  function buildExistence() {
+    if ($('rd-existence')) return;
+    var wrap = document.createElement('div');
+    wrap.id = 'rd-existence'; wrap.setAttribute('aria-hidden', 'true');
+    wrap.innerHTML =
+      '<img class="rd-ex-img rd-ex-full" src="./assets/eksistensi-xliamvr.jpg" alt="" decoding="async">' +
+      '<img class="rd-ex-img rd-ex-close" src="./assets/eksistensi-xliamvr-closeup.jpg" alt="" decoding="async">' +
+      '<div class="rd-ex-glow"></div><div class="rd-ex-blink"></div><div class="rd-ex-scrim"></div>';
+    document.body.insertBefore(wrap, document.body.firstChild);
+    var full = wrap.querySelector('.rd-ex-full'), close = wrap.querySelector('.rd-ex-close');
+    var glow = wrap.querySelector('.rd-ex-glow'), blink = wrap.querySelector('.rd-ex-blink');
+    var t0 = performance.now();
+    function tick() {
+      var t = (performance.now() - t0) / 1000;
+      var env = existenceEnvelope(t);
+      wrap.style.opacity = env.toFixed(3);
+      wrap.style.visibility = env > 0.004 ? 'visible' : 'hidden';
+      if (env <= 0.004) return;
+      var local = t % EXISTENCE.cycle;
+      if (motionOff()) { /* off/reduced: diam, tanpa gerak/glow berdenyut */
+        full.style.transform = 'scale(1.08)'; close.style.opacity = '0';
+        glow.style.opacity = '0.35'; blink.style.opacity = '0';
+        return;
+      }
+      var hemat = motionHemat();
+      var amp = hemat ? 0.4 : 1;
+      var zoom = 1.07 + (local / EXISTENCE.visible) * 0.09 + Math.sin(t * 0.5) * 0.008 * amp;
+      var swayX = Math.sin(t * 0.22) * 1.4 * amp + bgState.px * 1.2;
+      var swayY = Math.sin(t * 0.34) * 0.9 * amp + bgState.py * 0.8 - Math.min(1.5, bgState.scroll * 0.002);
+      var rot = Math.sin(t * 0.16) * 0.35 * amp;
+      full.style.transform = 'translate(' + swayX.toFixed(2) + '%,' + swayY.toFixed(2) + '%) scale(' + zoom.toFixed(4) + ') rotate(' + rot.toFixed(3) + 'deg)';
+      /* close-up menyusul di tengah kemunculan, rasa mendekat */
+      var closeEnv = Math.max(0, Math.min(1, (local - 12) / 6, (EXISTENCE.visible - local) / 5));
+      close.style.opacity = (closeEnv * 0.55).toFixed(3);
+      close.style.transform = 'translate(' + (swayX * 0.6).toFixed(2) + '%,' + (swayY * 0.6 - 2).toFixed(2) + '%) scale(' + (1.12 + Math.sin(t * 0.4) * 0.01 * amp).toFixed(4) + ')';
+      glow.style.opacity = (0.55 + Math.sin(t * 2.1) * 0.3).toFixed(3);
+      var bp = (t % EXISTENCE.blinkEvery) / EXISTENCE.blinkEvery;
+      blink.style.opacity = bp > 0.94 ? (0.5 * (1 - Math.abs(bp - 0.97) / 0.03)).toFixed(3) : '0';
+    }
+    tick();
+    setInterval(tick, 120);
+  }
+
   function init() {
     buildThemePicker();
     applyTheme(currentTheme(), false);
     buildBackground();
+    buildExistence();
     buildHero();
     buildWheel();
     buildDisclosure();
@@ -713,5 +770,5 @@
   }
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
   else init();
-  window.LiamRedesign = { applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack, clearActionIcon: clearActionIcon, iconifyButtons: iconifyButtons };
+  window.LiamRedesign = { existence: { params: EXISTENCE, envelopeAt: existenceEnvelope }, applyTheme: applyTheme, currentTheme: currentTheme, setActiveTab: setActiveTab, wheel: wheel, THEMES: THEMES, chipTracks: chipTracks, syncTrack: syncTrack, clearActionIcon: clearActionIcon, iconifyButtons: iconifyButtons };
 })();
