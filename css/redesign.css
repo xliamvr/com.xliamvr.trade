@@ -43,7 +43,7 @@ nav.rd-wheel-nav{background:transparent!important;border:none!important;backdrop
 #rd-wheel .rd-item.active{color:var(--lt-accent);box-shadow:0 0 0 1.5px var(--lt-accent),0 8px 26px var(--lt-accent-glow)}
 body{padding-bottom:calc(8.6rem + env(safe-area-inset-bottom,0px))}
 /* Progressive disclosure */
-.rd-info-btn{width:26px;height:26px;border-radius:50%;border:1px solid var(--lt-border-subtle);color:var(--lt-text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none;background:transparent}
+.rd-info-btn{width:auto;height:28px;padding:0 10px;gap:5px;border-radius:99px;border:1px solid var(--lt-border-subtle);color:var(--lt-text-muted);display:inline-flex;align-items:center;justify-content:center;flex:none;background:transparent;font-size:10px;font-weight:800;white-space:nowrap}
 .rd-info-btn svg{width:14px;height:14px}
 .rd-disclosed{display:none}
 .rd-disclosed.open{display:block;animation:fadeSlideIn .28s cubic-bezier(.22,1,.36,1)}
@@ -422,7 +422,7 @@ html[data-motion-tier="off"] #rd-bg .rd-nebula{animation:none}
 .rd-card:not(.rd-collapsed) .rd-card-toggle{transform:rotate(180deg);color:var(--lt-accent)}
 .rd-card.rd-collapsed>*:not(.rd-card-head):not(.rd-card-toggle){display:none!important}
 .rd-card.rd-collapsed{padding-bottom:12px!important}
-.rd-card .rd-card-head{padding-right:40px}
+.rd-card .rd-card-head{padding-right:82px}
 @media (prefers-reduced-motion:reduce){.rd-icon-only,.rd-card-toggle,.rd-check{transition:none}}
 html[data-motion-tier="off"] .rd-icon-only,html[data-motion-tier="off"] .rd-card-toggle{transition:none}
 
@@ -473,3 +473,126 @@ html[data-motion-tier="off"] .liam-chart-skeleton{animation:none}
 /* Panel dropdown toolbar chart: fixed (JS) + tidak terpotong layar */
 [data-chart-panel]{max-height:min(70dvh,560px);overflow-y:auto;overscroll-behavior:contain;
   max-width:calc(100vw - 16px)}
+
+/* Ikon aksi baku + label teks tetap terlihat (bukan ikon saja) */
+.rd-icon-label{display:inline-flex!important;align-items:center;justify-content:center;gap:6px}
+.rd-icon-label .olf-ic{width:16px;height:16px;flex:none}
+
+/* ===== Kontras kartu 3 tema + panel arah news + catatan chart =====
+   Kartu lama memakai kelas Tailwind gelap (slate-900/putih) yang tenggelam
+   di Olympus terang. Petakan ke variabel tema agar terbaca di ketiganya. */
+html[data-theme="olympus"] .glass-card .text-white,
+html[data-theme="olympus"] .glass-card .text-slate-100,
+html[data-theme="olympus"] .glass-card .text-slate-200{color:#241a02!important}
+html[data-theme="olympus"] .glass-card .text-slate-300{color:#3d2f0d!important}
+html[data-theme="olympus"] .glass-card .text-slate-400,
+html[data-theme="olympus"] .glass-card .text-slate-500{color:#6b5518!important}
+html[data-theme="olympus"] .glass-card .bg-slate-950\/75,
+html[data-theme="olympus"] .glass-card .bg-slate-950\/80,
+html[data-theme="olympus"] .glass-card .bg-slate-900\/85,
+html[data-theme="olympus"] .glass-card .bg-slate-900\/90,
+html[data-theme="olympus"] .glass-card .bg-slate-900{background:rgba(255,250,235,.88)!important}
+html[data-theme="olympus"] .glass-card .bg-slate-800{background:rgba(240,226,188,.92)!important}
+html[data-theme="olympus"] .glass-card .border-slate-800,
+html[data-theme="olympus"] .glass-card .border-slate-700,
+html[data-theme="olympus"] .glass-card .border-slate-800\/60,
+html[data-theme="olympus"] .glass-card .border-slate-800\/80{border-color:rgba(133,88,0,.38)!important}
+html[data-theme="olympus"] .text-amber-200,html[data-theme="olympus"] .text-amber-300{color:#8a5c00!important}
+html[data-theme="olympus"] .text-sky-300,html[data-theme="olympus"] .text-sky-400,
+html[data-theme="olympus"] .text-cyan-300{color:#075985!important}
+html[data-theme="olympus"] .text-emerald-300{color:#047857!important}
+html[data-theme="olympus"] .text-rose-300{color:#be123c!important}
+html[data-theme="olympus"] .text-violet-200,html[data-theme="olympus"] .text-violet-300{color:#6d28d9!important}
+html[data-theme="olympus"] .text-orange-200,html[data-theme="olympus"] .text-orange-300{color:#9a3412!important}
+html[data-theme="olympus"] .text-teal-300{color:#0f766e!important}
+/* Asgard/Tartarus: teks redup dinaikkan agar tidak tenggelam */
+html[data-theme="asgard"] .glass-card .text-slate-400{color:#c9b8ec!important}
+html[data-theme="asgard"] .glass-card .text-slate-500{color:#a892d4!important}
+html[data-theme="asgard"] .glass-card .bg-slate-900,
+html[data-theme="asgard"] .glass-card .bg-slate-900\/85,
+html[data-theme="asgard"] .glass-card .bg-slate-950\/75,
+html[data-theme="asgard"] .glass-card .bg-slate-950\/80{background:rgba(24,14,44,.78)!important}
+html[data-theme="tartarus"] .glass-card .text-slate-300{color:#e5e5e5!important}
+html[data-theme="tartarus"] .glass-card .text-slate-400{color:#c4c4c4!important}
+html[data-theme="tartarus"] .glass-card .text-slate-500{color:#a3a3a3!important}
+html[data-theme="tartarus"] .glass-card .bg-slate-900,
+html[data-theme="tartarus"] .glass-card .bg-slate-900\/85,
+html[data-theme="tartarus"] .glass-card .bg-slate-950\/75,
+html[data-theme="tartarus"] .glass-card .bg-slate-950\/80{background:rgba(10,10,10,.88)!important}
+html[data-theme="tartarus"] .glass-card .bg-slate-800{background:rgba(28,28,28,.92)!important}
+/* Panel arah spekulasi news */
+.news-direction-panel{border-radius:16px;padding:12px;border:1px solid var(--lt-border);
+  background:color-mix(in srgb,var(--lt-surface) 82%,transparent);color:var(--lt-text)}
+.news-direction-panel .news-dir-badge{padding:3px 10px;border-radius:99px;font-family:var(--font-num);
+  font-size:11px;font-weight:900;letter-spacing:.03em;border:1px solid currentColor}
+.news-dir-buy{border-color:rgba(52,211,153,.65);box-shadow:inset 0 0 0 1px rgba(52,211,153,.25),0 10px 26px -14px rgba(52,211,153,.7)}
+.news-dir-buy .news-dir-badge{color:#047857;background:rgba(52,211,153,.18)}
+.news-dir-sell{border-color:rgba(251,113,133,.65);box-shadow:inset 0 0 0 1px rgba(251,113,133,.25),0 10px 26px -14px rgba(251,113,133,.7)}
+.news-dir-sell .news-dir-badge{color:#be123c;background:rgba(251,113,133,.18)}
+.news-dir-wait{border-color:rgba(245,158,11,.6)}
+.news-dir-wait .news-dir-badge{color:#92400e;background:rgba(245,158,11,.2)}
+html[data-theme="asgard"] .news-dir-buy .news-dir-badge,
+html[data-theme="tartarus"] .news-dir-buy .news-dir-badge{color:#6ee7b7}
+html[data-theme="asgard"] .news-dir-sell .news-dir-badge,
+html[data-theme="tartarus"] .news-dir-sell .news-dir-badge{color:#fda4af}
+html[data-theme="asgard"] .news-dir-wait .news-dir-badge,
+html[data-theme="tartarus"] .news-dir-wait .news-dir-badge{color:#fcd34d}
+.chart-live-note{font-size:10.5px;line-height:1.5;color:var(--lt-text-muted);
+  border:1px dashed var(--lt-border-subtle);border-radius:12px;padding:8px 10px}
+
+/* ===== Audit navigasi & halaman: target sentuh, keterbacaan, safe-area =====
+   Fungsi/tampilan yang Liam suka dipertahankan (dock cincin, hero universe,
+   navigasi chart); blok ini hanya memperbesar area ketuk, menaikkan teks
+   terkecil, dan mencegah konten terpotong dock/modal. */
+html{scroll-padding-top:118px}
+body{overscroll-behavior-y:contain}
+/* Label dock 8px terlalu kecil di HP */
+#rd-wheel .rd-item span{font-size:9.5px}
+#rd-wheel .rd-item{width:52px;height:52px;margin-left:-26px}
+/* Header: tombol kesehatan/panduan + pemilih tema mudah diketuk,
+   ticker harga tidak boleh terpotong */
+header button[aria-label="Kesehatan Sistem"],header button[aria-label="Panduan"]{min-width:38px;height:38px}
+#rd-theme-picker button{width:36px;height:36px}
+#header-ticker-text{white-space:nowrap}
+/* Pemilih karakter hero: ikon + label teks jelas, area ketuk 40px */
+#rd-hero-picker button{width:auto;height:40px;padding:0 10px;border-radius:99px;gap:5px;display:flex;align-items:center}
+#rd-hero-picker button svg{width:17px;height:17px;flex:none}
+#rd-hero-picker button span{font-size:9.5px;font-weight:800;letter-spacing:.02em}
+/* Kartu lipat + tombol penjelasan: target jempol lebih besar */
+.rd-card-toggle-labeled{height:38px;padding:0 12px;font-size:10.5px}
+.rd-info-btn{height:36px;padding:0 12px;font-size:11px}
+.rd-card-head{padding-right:86px}
+/* Tombol isi tab minimal 40px, kecuali toolbar/panel chart padat yang
+   memang dirancang ringkas dan disukai Liam */
+.tab-pane button:not(#liam-chart-toolbar button):not([data-chart-panel] button):not(.olf-chip-track>button){min-height:40px}
+.olf-chip-track>button{min-height:38px}
+#liam-chart-toolbar>button{min-height:38px}
+/* Teks terkecil dinaikkan sedikit agar terbaca tanpa mengubah tata letak */
+[class*="text-[9px]"]{font-size:10px!important}
+[class*="text-[10px]"]{font-size:10.5px!important}
+/* Input: tinggi + ukuran font nyaman, cegah zoom otomatis saat fokus */
+.tab-pane input:not([type="checkbox"]):not([type="radio"]):not([type="file"]):not([type="hidden"]),
+.tab-pane select,.tab-pane textarea,
+[id^="modal-"] input:not([type="checkbox"]):not([type="hidden"]){min-height:44px;font-size:14px!important}
+input[type="checkbox"],input[type="radio"]{width:20px;height:20px;flex:none}
+/* Strip geser horizontal: petunjuk visual masih ada isi di kanan */
+#chart-tf-favorites,#liam-chart-toolbar{scrollbar-width:none;-webkit-overflow-scrolling:touch;overscroll-behavior-x:contain;
+  -webkit-mask-image:linear-gradient(90deg,#000 92%,transparent);mask-image:linear-gradient(90deg,#000 92%,transparent)}
+#liam-chart-stage:fullscreen #liam-chart-toolbar{-webkit-mask-image:none;mask-image:none}
+/* Modal/sheet: tidak melebihi layar, aman dari notch & dock */
+[id^="modal-"]:not(.hidden)>div{max-height:calc(100dvh - 24px);overflow-y:auto;overscroll-behavior:contain;
+  padding-bottom:calc(16px + env(safe-area-inset-bottom,0px))}
+#news-detail-modal>div:last-child{padding-bottom:calc(24px + env(safe-area-inset-bottom,0px))}
+/* Toast di bawah header, tidak menutupi ticker */
+#toast-container{top:calc(104px + env(safe-area-inset-top,0px))}
+/* Konten terakhir tidak terpotong dock melengkung */
+main{padding-bottom:8px}
+footer{padding-bottom:calc(18px + env(safe-area-inset-bottom,0px))!important}
+/* Keadaan kosong/loading terbaca di semua tema */
+.olf-empty{padding:22px 16px;text-align:center;color:var(--lt-text-muted)}
+.olf-empty-title{color:var(--lt-text);font-weight:800}
+@media (max-width:360px){
+  #rd-hero-picker button span{display:none}
+  #rd-hero-picker button{width:40px;padding:0;justify-content:center}
+  .rd-card-head{padding-right:78px}
+}
