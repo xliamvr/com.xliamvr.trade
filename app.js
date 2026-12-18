@@ -480,7 +480,14 @@
       error: 'bg-rose-950/95 border-rose-400/50 text-rose-200'
     };
 
+    // Batasi tumpukan toast agar tidak menutupi header/konten; yang tertua
+    // dibuang, toast bisa diketuk untuk ditutup, error tampil lebih lama.
+    while (container.children.length >= 3) container.firstElementChild.remove();
     const el = document.createElement('div');
+    el.setAttribute('role', tone === 'error' ? 'alert' : 'status');
+    el.title = 'Ketuk untuk menutup';
+    el.style.pointerEvents = 'auto';
+    el.style.cursor = 'pointer';
     el.className = `px-3.5 py-2.5 rounded-xl border text-xs font-semibold shadow-xl backdrop-blur-md transition-all flex items-center gap-2 ${palette[tone] || palette.info}`;
     const cleanMsg = String(message).replace(/^[\s\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]+/u, '');
     const toneIcon = { success: 'check', warn: 'warn', error: 'stop', info: 'info' }[tone] || 'info';
@@ -488,22 +495,55 @@
     el.querySelector('span').textContent = cleanMsg;
     container.appendChild(el);
 
-    setTimeout(() => {
+    let dismissed = false;
+    const dismiss = () => {
+      if (dismissed) return; dismissed = true;
       el.style.opacity = '0';
       el.style.transform = 'translateY(-6px)';
       setTimeout(() => el.remove(), 220);
-    }, 2800);
+    };
+    el.addEventListener('click', dismiss);
+    setTimeout(dismiss, tone === 'error' ? 5200 : 3000);
   }
 
+  let modalReturnFocus = null;
+  function syncModalScrollLock() {
+    const anyOpen = document.querySelector('[id^="modal-"]:not(.hidden), #news-detail-modal:not(.hidden), #custom-option-sheet:not(.hidden)');
+    document.documentElement.style.overflow = anyOpen ? 'hidden' : '';
+    document.body.style.overflow = anyOpen ? 'hidden' : '';
+  }
   function openModal(id) {
     const m = document.getElementById(id);
-    if (m) m.classList.remove('hidden');
+    if (!m) return;
+    modalReturnFocus = document.activeElement;
+    m.classList.remove('hidden');
+    m.setAttribute('role', 'dialog');
+    m.setAttribute('aria-modal', 'true');
+    syncModalScrollLock();
+    const first = m.querySelector('button'); // fokus tombol tutup, bukan input (hindari keyboard langsung naik)
+    if (first) setTimeout(() => { try { first.focus({ preventScroll: true }); } catch (_) {} }, 60);
   }
 
   function closeModal(id) {
     const m = document.getElementById(id);
     if (m) m.classList.add('hidden');
+    syncModalScrollLock();
+    if (modalReturnFocus && modalReturnFocus.focus) {
+      try { modalReturnFocus.focus({ preventScroll: true }); } catch (_) {}
+      modalReturnFocus = null;
+    }
   }
+  // Ketuk latar / Escape menutup modal teratas; halaman di belakang terkunci.
+  document.addEventListener('click', (e) => {
+    const m = e.target && e.target.id && /^modal-/.test(e.target.id) ? e.target : null;
+    if (m && !m.classList.contains('hidden')) closeModal(m.id);
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    const open = document.querySelectorAll('[id^="modal-"]:not(.hidden)');
+    if (open.length) closeModal(open[open.length - 1].id);
+    else if (typeof closeNewsEventDetail === 'function') closeNewsEventDetail();
+  });
 
   function fallbackCopy(text, label) {
     try {
@@ -568,9 +608,13 @@
     showToast(`Mode tampilan diubah ke ${state.theme === 'dark' ? 'Dark Mode' : 'Light Mode'}`, 'info');
   }
 
+  const tabScrollMemory = {};
   function switchMainTab(tabName) {
+    const prevTab = state.activeTab;
+    if (prevTab && prevTab !== tabName) tabScrollMemory[prevTab] = window.scrollY || 0;
     state.activeTab = tabName;
     saveState();
+    loadBackgroundSnapshot(false);
 
     document.querySelectorAll('.tab-pane').forEach((pane) => {
       pane.classList.toggle('active', pane.id === `tab-${tabName}`);
@@ -610,7 +654,21 @@
     if (global.LiamIntelligence && typeof global.LiamIntelligence.animateActiveTab === 'function') {
       global.LiamIntelligence.animateActiveTab(tabName);
     }
+    // Kembali ke posisi terakhir tab itu; tab yang belum pernah dibuka
+    // mulai dari atas (bukan sisa scroll tab sebelumnya di tengah halaman).
+    if (prevTab !== tabName) {
+      const y = tabScrollMemory[tabName] || 0;
+      requestAnimationFrame(() => window.scrollTo({ top: y, behavior: 'auto' }));
+    }
   }
+  // Ketuk tab yang sedang aktif = kembali ke atas halaman tab itu.
+  document.addEventListener('click', (e) => {
+    const b = e.target && e.target.closest ? e.target.closest('[data-rd-nav]') : null;
+    if (b && b.getAttribute('data-rd-nav') === state.activeTab) {
+      tabScrollMemory[state.activeTab] = 0;
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    }
+  });
 
   function getWibContextSafe() {
     if (global.LiamMethods && typeof global.LiamMethods.getWibContext === 'function') {
@@ -912,6 +970,8 @@
       }
     }
 
+    renderBackgroundSnapshotStrip();
+
     if (badgeEl) {
       if (isFresh) {
         badgeEl.textContent = 'LIVE';
@@ -1028,7 +1088,22 @@
 
     try {
       if (global.LiamPriceFeed && typeof global.LiamPriceFeed.fetchAccuratePrices === 'function') {
-        const live = await global.LiamPriceFeed.fetchAccuratePrices(state.config.tdApiKey);
+        const live = await global.LiamPriceFeed.fetchAccuratePrices(state.config.tdApiKey, (tick) => {
+          // Tick tercepat langsung tampil, tidak menunggu semua sumber selesai.
+          if (!tick || !(Number(tick.price) > 0) || !state.prices.hasOwnProperty(tick.pair)) return;
+          state.prices[tick.pair] = Number(tick.price);
+          state.pairFresh = state.pairFresh || {};
+          state.pairUpdatedAtMs = state.pairUpdatedAtMs || {};
+          state.pairFresh[tick.pair] = true;
+          state.pairUpdatedAtMs[tick.pair] = Number(tick.fetchedAtMs) || Date.now();
+          if (tick.pair === state.signal.pair) {
+            state.feedVerifiedLive = true;
+            state.lastPriceSyncMs = state.pairUpdatedAtMs[tick.pair];
+            state.priceSourceLabel = `${tick.source || 'Live'} Live`;
+          }
+          renderPriceDisplays();
+          pushLivePriceToChart();
+        });
         if (live && typeof live === 'object') {
           let anyPriceInPayload = false;
           if (Number(live.XAUUSD) > 0) { state.prices.XAUUSD = Number(live.XAUUSD); anyPriceInPayload = true; }
@@ -1367,6 +1442,182 @@
     state.tradeLogs.unshift(item);
     saveState();
     return item;
+  }
+
+  // ===== Snapshot latar belakang worker =====
+  // Worker scan terus saat aplikasi ditutup dan menyimpan snapshot KV.
+  // Saat aplikasi dibuka, snapshot dimuat dulu dan ditampilkan segera
+  // (dengan label umur data jujur), lalu sumber live menyusul di belakang.
+  // Gagal snapshot = aplikasi jalan seperti biasa.
+  let backgroundSnapshot = null;
+  let lastSnapshotFetchMs = 0;
+  let snapshotFetchInFlight = false;
+
+  function snapshotWorkerBaseUrl() {
+    const fromNews = global.LiamNews && global.LiamNews.workerBaseUrl;
+    return String(fromNews ||
+      'https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev').replace(/\/$/, '');
+  }
+
+  function formatSnapshotAge(updatedAtMs, nowMs) {
+    const ageMs = Math.max(0, (nowMs || Date.now()) - Number(updatedAtMs || 0));
+    const ageMin = Math.floor(ageMs / 60000);
+    if (ageMin < 1) return 'baru saja';
+    if (ageMin < 60) return `${ageMin} menit lalu`;
+    const ageHour = Math.floor(ageMin / 60);
+    if (ageHour < 24) return `${ageHour} jam ${ageMin % 60} menit lalu`;
+    return `${Math.floor(ageHour / 24)} hari lalu`;
+  }
+
+  function formatWibClockMs(ms) {
+    const d = new Date(Number(ms) + (new Date().getTimezoneOffset() + 420) * 60000);
+    return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')} WIB`;
+  }
+
+  function renderBackgroundSnapshotStrip() {
+    const el = document.getElementById('background-snapshot-strip');
+    if (!el) return;
+    if (!backgroundSnapshot || !Number(backgroundSnapshot.updatedAtMs)) {
+      el.textContent = 'Data latar belakang: menunggu snapshot worker…';
+      return;
+    }
+    const snap = backgroundSnapshot;
+    const activeCount = Array.isArray(snap.activeSignals) ? snap.activeSignals.length : 0;
+    const nearest = Array.isArray(snap.newsNearest) && snap.newsNearest[0]
+      ? ` · News terdekat: ${snap.newsNearest[0].currency} ${snap.newsNearest[0].title} ${formatWibClockMs(snap.newsNearest[0].timestampMs)}`
+      : '';
+    el.textContent =
+      `Data latar belakang · ${formatSnapshotAge(snap.updatedAtMs)}` +
+      ` · Worker scan terakhir ${formatWibClockMs(snap.updatedAtMs)}` +
+      ` · ${activeCount} sinyal aktif${nearest}`;
+  }
+
+  // Gabung sinyal aktif snapshot ke jurnal lokal tanpa duplikat:
+  // kunci sama dengan sinyal lokal (status apa pun) tidak ditambah lagi.
+  function mergeBackgroundSnapshotSignals(snap) {
+    const list = snap && Array.isArray(snap.activeSignals) ? snap.activeSignals : [];
+    let added = 0;
+    for (const sig of list) {
+      if (!sig || !sig.pair || !sig.entryFmt || !sig.slFmt) continue;
+      const key = sig.key || [sig.pair, sig.timeframe, sig.direction,
+        sig.entryFmt, sig.slFmt, sig.methodKey].join('|');
+      if (state.tradeLogs.some((t) => t.signalKey === key)) continue;
+      const foundAt = Number(sig.foundAtMs) || Number(snap.updatedAtMs) || Date.now();
+      const acc = getActiveAccount();
+      state.tradeLogs.unshift({
+        id: 'log-worker-' + foundAt + '-' + Math.floor(Math.random() * 1e6),
+        signalKey: key,
+        signalId: `worker-${sig.pair}-${sig.timeframe}-${foundAt}`,
+        methodKey: sig.methodKey || 'auto',
+        timestamp: foundAt,
+        timeLabel: formatWibClockMs(foundAt),
+        accountId: acc ? acc.id : '',
+        accountName: acc ? acc.name : 'Default',
+        pair: sig.pair,
+        timeframe: sig.timeframe,
+        methodLabel: sig.methodLabel || sig.methodKey || 'AUTO',
+        direction: sig.direction,
+        orderType: sig.orderType || (sig.direction === 'BUY' ? 'BUY LIMIT' : 'SELL LIMIT'),
+        entry: sig.entryFmt,
+        sl: sig.slFmt,
+        tp1: sig.tp1Fmt,
+        tp2: sig.tp2Fmt,
+        tp3: sig.tp3Fmt,
+        slPips: sig.slPips,
+        tp1Pips: sig.tp1Pips,
+        tp2Pips: sig.tp2Pips,
+        tp3Pips: sig.tp3Pips,
+        lot: 0.01,
+        score: Number(sig.score) || null,
+        scoreGroup: sig.scoreGroup || scoreGroupLabel(sig.score),
+        checklist: ['Sinyal dari scan latar belakang worker saat aplikasi ditutup'],
+        taken: false,
+        status: 'tracking',
+        outcome: null,
+        pipsResult: 0,
+        rMultiple: null,
+        maxTpReached: 0,
+        expiresAt: Number(sig.expiresAtMs) || (foundAt + 4 * 3600000),
+        lastObservedAt: foundAt,
+        source: 'worker-snapshot'
+      });
+      added += 1;
+    }
+    if (added > 0) saveState();
+    return added;
+  }
+
+  function applyBackgroundSnapshot(snap) {
+    if (!snap || !Number(snap.updatedAtMs)) return false;
+    backgroundSnapshot = snap;
+    try { localStorage.setItem('liamvtrade_bg_snapshot_v1', JSON.stringify(snap)); } catch (_) {}
+    // Harga snapshot hanya mengisi bila data lokal lebih tua, agar tidak
+    // menimpa harga live yang sudah segar. Umur data tetap jujur.
+    if (Number(state.lastPriceSyncMs || 0) < Number(snap.updatedAtMs)) {
+      let filled = false;
+      for (const pair of ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD']) {
+        const px = snap.prices && snap.prices[pair] && Number(snap.prices[pair].price);
+        if (Number.isFinite(px) && px > 0) {
+          state.prices[pair] = px;
+          filled = true;
+        }
+      }
+      if (filled) {
+        state.feedVerifiedLive = false;
+        state.lastPriceSyncMs = Number(snap.updatedAtMs);
+        state.priceSourceLabel = 'Data latar belakang worker';
+      }
+    }
+    const added = mergeBackgroundSnapshotSignals(snap);
+    renderPriceDisplays();
+    renderBackgroundSnapshotStrip();
+    if (added > 0) renderPerformanceAndLogs();
+    return true;
+  }
+
+  // Snapshot terakhir dari kunjungan sebelumnya tampil SEKETIKA (umur jujur),
+  // fetch snapshot segar + tick live menyusul paralel di belakang.
+  function applyCachedBackgroundSnapshot() {
+    try {
+      const raw = localStorage.getItem('liamvtrade_bg_snapshot_v1');
+      if (raw) applyBackgroundSnapshot(JSON.parse(raw));
+    } catch (_) {}
+    // Cache harga terakhir juga langsung tampil bila lebih baru dari state.
+    try {
+      const c = global.LiamPriceFeed && global.LiamPriceFeed.loadCache
+        ? global.LiamPriceFeed.loadCache() : null;
+      if (c && Number(c.fetchedAtMs) > Number(state.lastPriceSyncMs || 0)) {
+        for (const pair of ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD']) {
+          if (Number(c[pair]) > 0) state.prices[pair] = Number(c[pair]);
+        }
+        state.feedVerifiedLive = false;
+        state.lastPriceSyncMs = Number(c.fetchedAtMs);
+        state.priceSourceLabel = `${c.source || 'Cache'} (cache, memuat live…)`;
+        renderPriceDisplays();
+      }
+    } catch (_) {}
+  }
+
+  async function loadBackgroundSnapshot(force) {
+    const now = Date.now();
+    if (snapshotFetchInFlight) return false;
+    if (!force && now - lastSnapshotFetchMs < 60000) return false;
+    snapshotFetchInFlight = true;
+    lastSnapshotFetchMs = now;
+    try {
+      const ctrl = typeof AbortController !== 'undefined' ? new AbortController() : null;
+      const tid = ctrl ? setTimeout(() => ctrl.abort(), 6000) : null;
+      const res = await fetch(`${snapshotWorkerBaseUrl()}/snapshot`,
+        ctrl ? { signal: ctrl.signal } : undefined);
+      if (tid) clearTimeout(tid);
+      if (!res.ok) return false;
+      const data = await res.json();
+      return applyBackgroundSnapshot(data && data.snapshot);
+    } catch (_) {
+      return false; // snapshot gagal: jalan seperti sekarang
+    } finally {
+      snapshotFetchInFlight = false;
+    }
   }
 
   function journalRMultiple(item, outcome) {
@@ -2483,6 +2734,37 @@
       </div>` : ''}`;
   }
 
+
+  // Panel arah spekulasi BUY/SELL/WAIT dari data berjalan (news.js).
+  function newsDirectionHtml(evt, allEvents) {
+    if (!evt || !global.LiamNews || !global.LiamNews.analyzeNewsDirection) return '';
+    let reaction = null;
+    if (global.LiamNews.measureNewsReaction) {
+      try {
+        const bundle = getCandlesForEngine(evt.primaryPair || 'XAUUSD', 'M15');
+        reaction = global.LiamNews.measureNewsReaction(evt, bundle.candles || []);
+      } catch (_) { reaction = null; }
+    }
+    const d = global.LiamNews.analyzeNewsDirection(
+      evt, allEvents || global.LiamNews.buildDynamicEconomicEvents(state.prices),
+      { pair: evt.primaryPair || evt.verdictPair || 'XAUUSD', reaction });
+    if (!d) return '';
+    const cls = d.bias === 'BUY' ? 'news-dir-buy' : d.bias === 'SELL' ? 'news-dir-sell' : 'news-dir-wait';
+    return `
+      <div class="news-direction-panel ${cls}">
+        <div class="flex items-center justify-between gap-2 flex-wrap">
+          <span class="text-[10px] font-extrabold uppercase tracking-wider">Arah Spekulasi ${escapeHtml(d.pair)} · ${escapeHtml(d.phase)}</span>
+          <span class="news-dir-badge">BIAS ${escapeHtml(d.bias)} · keyakinan ${escapeHtml(d.confidence)}</span>
+        </div>
+        <ul class="mt-1.5 space-y-1 list-disc pl-4">
+          ${d.reasons.map((r) => `<li class="text-[11px] leading-relaxed">${escapeHtml(r)}</li>`).join('')}
+        </ul>
+        <p class="text-[11px] leading-relaxed mt-1.5"><strong>Konfirmasi:</strong> ${escapeHtml(d.confirmation.replace(/^Konfirmasi: /, ''))}</p>
+        <p class="text-[11px] leading-relaxed"><strong>Invalidasi:</strong> ${escapeHtml(d.invalidation.replace(/^Invalidasi[^:]*: /, ''))}</p>
+        <p class="text-[10px] leading-relaxed opacity-80">${escapeHtml(d.disclaimer)}</p>
+      </div>`;
+  }
+
   function renderNewsSection() {
     document.querySelectorAll('.news-period-btn').forEach((btn) => {
       const active = btn.getAttribute('data-news-period') === state.news.period;
@@ -2571,6 +2853,7 @@
           </div>
         </div>
         <p class="text-slate-300 mt-1">${escapeHtml(bestEvt.verdictSummary)}</p>
+        ${newsDirectionHtml(bestEvt, allEvents)}
         <div class="mt-2 pt-2 border-t border-slate-800/80 flex items-center justify-between gap-2 flex-wrap">
           <span class="text-[11px] font-mono text-amber-300">${escapeHtml(bestEvt.verdictConfidence)}</span>
           <span class="flex items-center gap-1.5 flex-wrap">
@@ -2768,6 +3051,7 @@
         <div class="text-[11px] text-slate-400">Pair terdampak: <span class="font-mono text-slate-200">${(evt.affectedPairs || []).map(escapeHtml).join(', ')}</span></div>
       </div>
 
+      ${newsDirectionHtml(evt)}
       ${newsSpikeChainHtml(evt)}
       ${newsContextHtml(evt)}
       ${scenarioHtml}
@@ -2786,13 +3070,13 @@
           class="min-h-[42px] py-2.5 rounded-xl bg-slate-800 border border-slate-700 text-slate-100 text-xs font-bold active:scale-95 inline-flex items-center justify-center gap-1.5">${NEWS_SVG.copy} Copy Info</button>
       </div>`;
     modal.classList.remove('hidden');
-    document.body.style.overflow = 'hidden';
+    syncModalScrollLock();
   }
 
   function closeNewsEventDetail() {
     const modal = document.getElementById('news-detail-modal');
     if (modal) modal.classList.add('hidden');
-    document.body.style.overflow = '';
+    syncModalScrollLock();
   }
 
   function updateChartNewsEventBanner() {
@@ -2874,6 +3158,9 @@
       `Pair: ${evt.verdictPair} | Arah dari aktual vs prakiraan: ${evt.verdictDirection}`,
       `Aktual: ${evt.actual} | Prakiraan: ${evt.forecast} | Sebelumnya: ${evt.previous}`,
       analysis && analysis.post ? `Analisa hasil: ${analysis.post.surpriseText} ${analysis.post.currencyEffect}.` : '',
+      (() => { const d = global.LiamNews && global.LiamNews.analyzeNewsDirection
+        ? global.LiamNews.analyzeNewsDirection(evt, global.LiamNews.buildDynamicEconomicEvents(state.prices)) : null;
+        return d ? `Arah spekulasi ${d.pair}: BIAS ${d.bias} (keyakinan ${d.confidence}, ${d.phase}) — ${d.reasons.join(' ')} ${d.confirmation} ${d.invalidation} ${d.disclaimer}` : ''; })(),
       ctxBadge ? `Konteks data sebelumnya: ${ctxBadge.text} (keyakinan ${ctxBadge.confidence}) — analisa latar, bukan sinyal. News lock ±30 menit, tunggu konfirmasi candle.` : '',
       (() => { const sp = global.LiamNews && global.LiamNews.estimateSpikePotential
         ? global.LiamNews.estimateSpikePotential(evt, global.LiamNews.buildDynamicEconomicEvents(state.prices)) : null;
@@ -4649,11 +4936,17 @@
   }
   function chartDataSourceLabel(pair, bundle) {
     const src = bundle && bundle.source ? String(bundle.source) : '';
-    if (pair === 'US100') return (src === 'twelvedata' ? 'TwelveData' : src || 'Cache') + ' · indeks Nasdaq, bukan CFD broker';
-    if (pair === 'BTCUSDT') return 'Binance live';
-    if (src === 'twelvedata') return bundle.staleFallback ? 'TwelveData (cache)' : 'TwelveData';
-    if (src === 'binance') return 'Binance live';
-    return (src || 'Candle cache') + (bundle && bundle.aggregatedFrom ? ` · agregasi ${bundle.aggregatedFrom}` : '');
+    const stale = bundle && bundle.staleFallback ? ' (cache basi)' : '';
+    // Label jujur per instrumen: futures/indeks tidak disamarkan jadi spot.
+    if (src === 'yahoo-gcf-futures') return 'Yahoo GC=F · futures emas, bukan spot XAUUSD' + stale;
+    if (src === 'yahoo-eurusd-spot') return 'Yahoo EURUSD spot' + stale;
+    if (src === 'yahoo-ndx-index') return 'Yahoo ^NDX · indeks Nasdaq, bukan CFD broker' + stale;
+    if (src === 'coinbase-btcusd-spot') return 'Coinbase BTC-USD spot' + stale;
+    if (src === 'binance') return 'Binance BTCUSDT live' + stale;
+    if (src === 'twelvedata') return 'TwelveData' + (bundle.staleFallback ? ' (cache basi)' : ' · konfirmasi/cadangan');
+    if (pair === 'US100') return (src || 'Cache') + ' · indeks Nasdaq, bukan CFD broker';
+    return (src || 'Candle cache') + stale +
+      (bundle && bundle.aggregatedFrom ? ` · agregasi ${bundle.aggregatedFrom}` : '');
   }
   // Dorong harga live aplikasi ke chart tanpa fetch candle ulang.
   function pushLivePriceToChart() {
@@ -4666,15 +4959,30 @@
       signal: sig && sig.pair === pair ? sig : null
     });
   }
-  // Refresh candle berkala hanya saat tab Chart terbuka; fetchCandles sendiri
-  // menghormati cache TTL + throttle TwelveData di candles.js.
+  // Refresh candle adaptif hanya saat tab Chart terbuka.
+  // Batas kuota TwelveData gratis: 8 kredit/menit, 800/hari (berbagi worker).
+  // Candle chart = 1 kredit/fetch, jadi TTL terpendek 25-30 dtk (2/menit)
+  // untuk TF kecil; candle berjalan digerakkan tick harga live di antaranya.
+  // BTC dari Binance gratis: TTL 4 dtk + WebSocket tick.
+  function chartCandleTtlMs(pair, tf) {
+    if (pair === 'BTCUSDT') return 4000;
+    const map = { M1: 25000, M3: 30000, M5: 30000, M10: 40000, M15: 45000,
+      M30: 60000, H1: 120000, H2: 180000, H4: 300000 };
+    return map[tf] || undefined;
+  }
+  let liamChartLastFetchMs = 0;
   function ensureLiamChartRefreshLoop() {
     if (liamChartRefreshTimer) return;
     liamChartRefreshTimer = setInterval(() => {
       if (state.activeTab !== 'chart' || document.hidden) return;
-      if (state.config.dataSaver && (++dataSaverTick % 2 === 1)) return;
-      renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
-    }, 20000);
+      const pair = state.chart.pair || 'XAUUSD';
+      const tf = CHART_INTERVAL_TO_TF[String(state.chart.interval || '15')] || 'M15';
+      const ttl = chartCandleTtlMs(pair, tf) || 120000;
+      const cadence = state.config.dataSaver ? ttl * 2 : ttl;
+      if (Date.now() - liamChartLastFetchMs < cadence) return;
+      liamChartLastFetchMs = Date.now();
+      renderLiamChart(pair, state.chart.interval || '15');
+    }, 5000);
   }
 
 
@@ -4704,10 +5012,22 @@
     return document.documentElement.getAttribute('data-theme') || state.theme;
   }
 
+  function syncFsChartBar() {
+    const label = document.getElementById('fs-chart-pair-tf');
+    const tf = currentChartTf();
+    if (label) label.textContent = (state.chart.pair || 'XAUUSD') + ' \u00b7 ' + tf;
+    document.querySelectorAll('[data-fs-tf]').forEach((b) => {
+      const on = b.getAttribute('data-fs-tf') === tf;
+      b.classList.toggle('fs-tf-active', on);
+      b.setAttribute('aria-pressed', on ? 'true' : 'false');
+    });
+  }
+
   async function renderLiamChart(pair, interval = '15', forceFetch) {
     const canvas = document.getElementById('liam-chart');
     if (!canvas || !global.LiamChart) return;
     const tf = CHART_INTERVAL_TO_TF[String(interval)] || 'M15';
+    syncFsChartBar();
     const seq = ++liamChartSeq;
     const spec = getPairSpecSafe(pair);
     let candles = [];
@@ -4729,7 +5049,9 @@
     } catch (_) {}
     try {
       if (global.LiamCandles && typeof global.LiamCandles.fetchCandles === 'function') {
+        liamChartLastFetchMs = Date.now();
         bundle = await global.LiamCandles.fetchCandles(pair, tf, {
+          ttlMs: chartCandleTtlMs(pair, tf), preferFree: true,
           apiKey: state.config.tdApiKey || undefined,
           limit: 150, timeoutMs: 8000, force: Boolean(forceFetch)
         });
@@ -4740,12 +5062,26 @@
       bundle = { error: err && err.message ? err.message : String(err) };
     }
     if (seq !== liamChartSeq) return;
+    if (candles.length < 20) {
+      try {
+        const cached2 = global.LiamCandles && global.LiamCandles.getCachedCandles
+          ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true }) : null;
+        if (cached2 && Array.isArray(cached2.candles) && cached2.candles.length >= 20) {
+          candles = cached2.candles;
+          bundle = { ...(bundle || {}), source: 'cache', fetchedAt: cached2.fetchedAt || null,
+            error: ((bundle && bundle.error) || 'Fetch segar gagal') + ' — menampilkan cache candle terakhir.' };
+        }
+      } catch (_) {}
+    }
     if (candles.length >= 20) {
       setLiamChartStatus(pair, tf, 'hide');
     } else {
       setLiamChartStatus(pair, tf, 'error',
         (bundle && bundle.error ? bundle.error + ' ' : '') +
         'Candle yang diterima: ' + candles.length + '. Chart tidak diisi data karangan.');
+    }
+    if (candles.length >= 20 && bundle && bundle.source === 'cache' && bundle.error) {
+      setLiamChartStatus(pair, tf, 'error', bundle.error);
     }
     // Overlay sinyal: sinyal aktif, atau sinyal valid terakhir tersimpan
     // (tetap tergambar setelah ganti tab/pair lalu kembali).
@@ -5174,12 +5510,17 @@
       const willShow = isTarget && el.classList.contains('hidden');
       el.classList.toggle('hidden', !willShow);
       if (willShow && toolbar) {
-        // Toolbar kini satu baris scroll-x; panel diposisikan fixed agar
-        // tidak terpotong overflow toolbar.
+        // Panel fixed agar tidak terpotong overflow toolbar. Di layar penuh
+        // toolbar vertikal di kiri, jadi panel dibuka di kanan toolbar.
         const r = toolbar.getBoundingClientRect();
         el.style.position = 'fixed';
-        el.style.top = (r.bottom + 4) + 'px';
-        el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 240)) + 'px';
+        if (document.fullscreenElement) {
+          el.style.top = Math.max(56, Math.min(r.top, window.innerHeight - 320)) + 'px';
+          el.style.left = Math.max(8, Math.min(r.right + 8, window.innerWidth - 240)) + 'px';
+        } else {
+          el.style.top = (r.bottom + 4) + 'px';
+          el.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 240)) + 'px';
+        }
         el.style.zIndex = '60';
       }
     });
@@ -5334,13 +5675,16 @@
         const c = document.getElementById('liam-chart');
         if (!c) return;
         // Keluar lewat tombol Back/Esc juga harus mengembalikan tinggi chart.
-        c.style.height = document.fullscreenElement ? '100vh' : 'min(72vh,760px)';
+        c.style.height = document.fullscreenElement ? '100dvh' : '';
         if (!document.fullscreenElement) {
           const tb = document.getElementById('liam-chart-toolbar');
           if (tb) tb.classList.remove('fs-hidden');
           document.querySelectorAll('[data-chart-panel]').forEach((el) => el.classList.add('hidden'));
         }
-        renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+        syncFsChartBar();
+        // Render setelah ukuran layar penuh stabil agar canvas tidak gepeng.
+        requestAnimationFrame(() => setTimeout(() =>
+          renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15'), 60));
       });
     }
     if (document.fullscreenElement) {
@@ -6445,34 +6789,54 @@
     dismissJournalReminder,
     requestNativePushPermission,
     sendTestPushNotification,
-    testTelegramVipBot
+    testTelegramVipBot,
+    loadBackgroundSnapshot,
+    applyBackgroundSnapshot,
+    mergeBackgroundSnapshotSignals,
+    formatSnapshotAge
   });
 
   document.addEventListener('DOMContentLoaded', () => {
     applyTheme();
-    renderBroadcastBanner();
-    syncFilterButtonsUI();
+    // Langsung live tanpa menunggu: cache/snapshot tampil seketika, semua
+    // fetch (snapshot, tick tercepat, news, WebSocket BTC) mulai paralel
+    // SEBELUM render berat, yang menyusul di frame berikutnya.
     renderPriceDisplays();
-    renderHomeSection();
-    recalculateAndRenderSignal(true);
-    renderPerformanceAndLogs();
-    renderNewsSection();
-    populateProfileInputs();
-    renderAnalyticsSettings();
-    checkLocalNewsReminders();
-    updateClockAndSessions();
-    flushNotificationQueue(false);
-
+    applyCachedBackgroundSnapshot();
+    loadBackgroundSnapshot(true);
     syncLiveMarketPrices(false);
     syncNewsEngine(false);
-
-    setInterval(updateClockAndSessions, 1000);
-    setInterval(() => {
-      if (state.config.dataSaver && document.hidden) return;
-      syncLiveMarketPrices(false);
-    }, 15000);
-    setInterval(checkLocalNewsReminders, 60000);
     startBtcWebSocket();
+    const renderAll = () => {
+      renderBroadcastBanner();
+      syncFilterButtonsUI();
+      renderHomeSection();
+      recalculateAndRenderSignal(true);
+      renderPerformanceAndLogs();
+      renderNewsSection();
+      populateProfileInputs();
+      renderAnalyticsSettings();
+      checkLocalNewsReminders();
+      updateClockAndSessions();
+      flushNotificationQueue(false);
+      renderPriceDisplays();
+      renderBackgroundSnapshotStrip();
+    };
+    if (typeof requestAnimationFrame === 'function') {
+      requestAnimationFrame(() => setTimeout(renderAll, 0));
+    } else setTimeout(renderAll, 0);
+
+    setInterval(() => { updateClockAndSessions(); updateFeedIntegrityStrip(); }, 1000);
+    (function schedulePriceSync() {
+      const delay = document.hidden ? 30000
+        : state.config.dataSaver ? 20000
+        : state.activeTab === 'chart' ? 5000 : 15000;
+      setTimeout(() => {
+        if (!(state.config.dataSaver && document.hidden)) syncLiveMarketPrices(false);
+        schedulePriceSync();
+      }, delay);
+    })();
+    setInterval(checkLocalNewsReminders, 60000);
     setInterval(() => flushNotificationQueue(false), 30000);
   });
 
@@ -6482,6 +6846,6 @@
   });
 
   document.addEventListener('visibilitychange', () => {
-    if (!document.hidden) syncLiveMarketPrices(false);
+    if (!document.hidden) { loadBackgroundSnapshot(false); syncLiveMarketPrices(false); }
   });
 })(window);
