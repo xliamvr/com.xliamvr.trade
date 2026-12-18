@@ -36,7 +36,7 @@
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = './js/vendor/three.min.js?v=5.6.0';
+      s.src = './js/vendor/three.min.js?v=5.8.0';
       s.async = true;
       s.onload = function () { window.THREE ? resolve(window.THREE) : reject(new Error('THREE kosong')); };
       s.onerror = reject;
@@ -58,7 +58,17 @@
       renderer = new THREE.WebGLRenderer({ canvas: canvas, antialias: true, alpha: true, powerPreference: 'low-power' });
     } catch (_) { fallback(); return; }
     if (!renderer || !renderer.getContext()) { fallback(); return; }
-    renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, stillMode() ? 1 : hematMode() ? 1.25 : 1.75));
+    var lastSizeW = 0, lastSizeH = 0, lastDpr = 0;
+    function tierDpr() {
+      var cap = stillMode() ? 1 : hematMode() ? 1.25 : (tier() === 'ultra' ? 2 : 1.75);
+      return Math.min(window.devicePixelRatio || 1, cap);
+    }
+    /* DPR mengikuti tier seketika (hemat langsung turun tanpa reload). */
+    function applyPixelRatio() {
+      var d = tierDpr();
+      if (d !== lastDpr) { lastDpr = d; renderer.setPixelRatio(d); lastSizeW = 0; }
+    }
+    applyPixelRatio();
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
     renderer.toneMappingExposure = 1.12;
 
@@ -772,10 +782,15 @@
     function resize() {
       var w = canvas.clientWidth, h = canvas.clientHeight;
       if (!w || !h) return false;
-      renderer.setSize(w, h, false);
-      camera.aspect = w / h;
+      applyPixelRatio();
+      /* setSize hanya bila ukuran/DPR benar-benar berubah, bukan tiap frame. */
+      if (w !== lastSizeW || h !== lastSizeH) {
+        lastSizeW = w; lastSizeH = h;
+        renderer.setSize(w, h, false);
+        camera.aspect = w / h;
+        camera.updateProjectionMatrix();
+      }
       camera.position.z = camDist * (w < 340 ? 1.14 : 1);
-      camera.updateProjectionMatrix();
       return true;
     }
 
@@ -923,7 +938,7 @@
       if (!running) return;
       raf = requestAnimationFrame(frame);
       if (document.hidden || !inView || !homeActive()) return;
-      if (ts - last < (hematMode() ? 50 : 33)) return; /* normal ±30fps, hemat ±20fps tetap bergerak */
+      if (ts - last < (hematMode() ? 50 : tier() === 'ultra' ? 16 : 33)) return; /* ultra ±60fps, normal ±30fps, hemat ±20fps tetap bergerak */
       last = ts;
       if (!mode) {
         yaw += vyaw; vyaw *= 0.95;
@@ -936,6 +951,7 @@
       renderOnce(ts / 1000);
     }
     function startStop() {
+      applyPixelRatio(); /* tier berubah: DPR langsung menyesuaikan */
       var should = !stillMode() && !document.hidden;
       if (should && !running) { running = true; last = 0; raf = requestAnimationFrame(frame); }
       if (!should && running) { running = false; cancelAnimationFrame(raf); }
