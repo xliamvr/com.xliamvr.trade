@@ -8,8 +8,8 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="apple-mobile-web-app-title" content="LiamvTrade" />
-  <title>Liamvtrade Quant Terminal <span data-app-version>v5.3.1</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
-  <link rel="manifest" href="./manifest.json?v=5.3.1" />
+  <title>Liamvtrade Quant Terminal <span data-app-version>v5.4.0</span> — Institutional ICT/SMC &amp; Pola N Intelligence</title>
+  <link rel="manifest" href="./manifest.json?v=5.4.0" />
   <link rel="icon" type="image/png" sizes="32x32" href="./favicon-32.png" />
   <link rel="icon" type="image/png" sizes="16x16" href="./favicon-16.png" />
   <link rel="shortcut icon" href="./favicon.ico" />
@@ -32,8 +32,8 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Pirata+One&family=Plus+Jakarta+Sans:wght@400;500;600;700;800&family=JetBrains+Mono:wght@500;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./style.css?v=5.3.1" />
-  <link rel="stylesheet" href="./css/redesign.css?v=5.3.1" />
+  <link rel="stylesheet" href="./style.css?v=5.4.0" />
+  <link rel="stylesheet" href="./css/redesign.css?v=5.4.0" />
 
   <!-- SATU MESIN ANIMASI: GSAP + ScrollTrigger (Lenis khusus desktop/pointer halus) -->
   <script src="https://cdn.jsdelivr.net/npm/gsap@3.12.5/dist/gsap.min.js" defer></script>
@@ -62,9 +62,9 @@
           root.setAttribute('data-motion-tier', savedTier);
         } else if (reduced) {
           root.setAttribute('data-motion-tier', 'off');
-        } else if (saveData || lowMem || lowCpu) {
-          root.setAttribute('data-motion-tier', 'hemat');
         } else {
+          /* Tier hemat hanya bila Liam memilihnya sendiri di Profil.
+             Deteksi perangkat/saveData tidak lagi mematikan/menghemat gerak otomatis. */
           root.setAttribute('data-motion-tier', 'normal');
         }
       } catch (_) {}
@@ -504,7 +504,7 @@
     </div>
     <div class="mt-3 text-center space-y-1.5">
       <div class="intro-name text-lg font-extrabold uppercase text-amber-300">LIAMVTRADE</div>
-      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.3.1</span> &bull; Ketuk untuk masuk</div>
+      <div class="intro-sub text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.4.0</span> &bull; Ketuk untuk masuk</div>
     </div>
   </div>
   <script>
@@ -1771,6 +1771,16 @@
         </div>
         <div id="tv-chart-wrapper" class="relative w-full rounded-2xl overflow-hidden border border-slate-800 bg-[#131722]">
           <canvas id="liam-chart" class="w-full block" style="height:min(72vh,760px)"></canvas>
+          <div id="liam-chart-status" class="absolute inset-0 z-20 flex flex-col items-center justify-center gap-3 px-6 text-center" role="status" aria-live="polite">
+            <div id="liam-chart-status-title" class="text-sm font-extrabold text-white">Memuat candle…</div>
+            <div class="w-full max-w-[280px] space-y-2" aria-hidden="true">
+              <div class="liam-chart-skeleton h-3 rounded-full"></div>
+              <div class="liam-chart-skeleton h-3 rounded-full" style="width:78%"></div>
+              <div class="liam-chart-skeleton h-3 rounded-full" style="width:58%"></div>
+            </div>
+            <p id="liam-chart-status-text" class="text-[11px] leading-relaxed text-slate-400">Mengambil candle asli dari sumber data.</p>
+            <button type="button" id="liam-chart-retry" class="hidden min-h-[38px] px-4 rounded-lg bg-sky-600 text-white text-[12px] font-extrabold tap-spring">Coba Lagi</button>
+          </div>
           <div class="absolute bottom-8 left-1/2 -translate-x-1/2 flex gap-1.5">
             <button type="button" onclick="zoomLiamChart(1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">+</button>
             <button type="button" onclick="zoomLiamChart(-1)" class="w-10 h-10 rounded-lg bg-slate-900/80 text-white text-lg font-extrabold tap-spring">−</button>
@@ -1889,7 +1899,7 @@
           <img src="./logo-liamvtrade.png" alt="Logo LiamvTrade" class="w-24 h-24 object-contain shrink-0" style="filter:drop-shadow(0 6px 18px rgba(245,158,11,.35))" />
           <div class="min-w-0">
             <div class="text-base font-extrabold tracking-widest uppercase text-amber-300">LiamvTrade</div>
-            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.3.1</span></div>
+            <div class="text-[11px] font-mono text-slate-400">Quant Terminal <span data-app-version>v5.4.0</span></div>
             <div class="mt-2.5 flex items-center gap-2">
               <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-9 h-9 object-contain shrink-0" />
               <span class="text-[11px] text-slate-300 leading-snug">Bagian dari keluarga <span class="font-semibold text-amber-300">xliamvr</span> / Olympus Forge</span>
@@ -2316,7 +2326,7 @@
     </section>
 
     <footer class="max-w-lg mx-auto pt-2 pb-4 text-center text-[11px] text-slate-400 space-y-0.5">
-      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.3.1</span></div>
+      <div class="font-mono font-semibold text-slate-300">Liamvtrade Quant Terminal <span data-app-version>v5.4.0</span></div>
       <div class="flex items-center justify-center gap-1.5 pt-1">
         <img src="./logo-keluarga-xliamvr.png" alt="Logo keluarga xliamvr" class="w-5 h-5 object-contain" />
         <span>Bagian dari keluarga xliamvr / Olympus Forge</span>
@@ -2527,7 +2537,7 @@
   <div id="modal-guide" data-lenis-prevent class="hidden fixed inset-0 z-50 bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
     <div class="glass-card w-full max-w-md rounded-2xl p-4 space-y-3 border border-slate-700">
       <div class="flex items-center justify-between">
-        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.3.1</span></h3>
+        <h3 class="text-base font-extrabold text-white"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h13a1 1 0 0 1 1 1v15H6a1 1 0 0 1-1-1z"/><path d="M5 19a1 1 0 0 1 1-1h13"/></svg> Panduan Cepat Liamvtrade <span data-app-version>v5.4.0</span></h3>
         <button type="button" onclick="closeModal('modal-guide')" class="w-9 h-9 rounded-full bg-slate-800 text-slate-300 font-bold"><svg class="olf-ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>
       </div>
       <ul class="space-y-2 text-xs text-slate-300 leading-relaxed">
@@ -2577,22 +2587,21 @@
   </div>
 
   <!-- CORE SCRIPTS (URUTAN WAJIB + CACHE BUSTING v3.2.0) -->
-  <script src="./candles.js?v=5.3.1"></script>
-  <script src="./candles-adapter.js?v=5.3.1"></script>
-  <script src="./npattern.js?v=5.3.1"></script>
-  <script src="./methods.js?v=5.3.1"></script>
-  <script src="./npattern-bridge.js?v=5.3.1"></script>
-  <script src="./news.js?v=5.3.1"></script>
-  <script src="./price-feed.js?v=5.3.1"></script>
-  <script src="./js/olf-dialog.js?v=5.3.1"></script>
-  <script src="./chart.js?v=5.3.1"></script>
-  <script src="./analytics.js?v=5.3.1"></script>
-  <script src="./app.js?v=5.3.1"></script>
-  <script src="./intelligence-upgrade.js?v=5.3.1"></script>
-  <script src="./calibration-fix.js?v=5.3.1"></script>
-  <script src="./ui-picker.js?v=5.3.1"></script>
-  <script src="./cloud-sync.js?v=5.3.1"></script>
-  <script src="./js/redesign.js?v=5.3.1"></script>
+  <script src="./candles.js?v=5.4.0"></script>
+  <script src="./candles-adapter.js?v=5.4.0"></script>
+  <script src="./npattern.js?v=5.4.0"></script>
+  <script src="./methods.js?v=5.4.0"></script>
+  <script src="./npattern-bridge.js?v=5.4.0"></script>
+  <script src="./news.js?v=5.4.0"></script>
+  <script src="./price-feed.js?v=5.4.0"></script>
+  <script src="./js/olf-dialog.js?v=5.4.0"></script>
+  <script src="./chart.js?v=5.4.0"></script>
+  <script src="./analytics.js?v=5.4.0"></script>
+  <script src="./app.js?v=5.4.0"></script>
+  <script src="./calibration-fix.js?v=5.4.0"></script>
+  <script src="./ui-picker.js?v=5.4.0"></script>
+  <script src="./cloud-sync.js?v=5.4.0"></script>
+  <script src="./js/redesign.js?v=5.4.0"></script>
 
   <!-- KERANGKA KUALITAS ANIMASI, PENGUKUR FPS, HEALTH CHECK STARTUP & SW -->
   <script>
@@ -2677,15 +2686,8 @@
             if (badgeEl) badgeEl.textContent = 'FPS: ' + measuredFps;
             if (healthPerf) healthPerf.textContent = measuredFps + ' FPS • ' + tier.toUpperCase();
 
-            var manualTier = null;
-            try { manualTier = localStorage.getItem('liamvtrade_motion_tier'); } catch (_) {}
-            if (!manualTier && measuredFps < 50) {
-              var nextTier = measuredFps < 30 ? 'hemat' : (tier === 'ultra' ? 'normal' : 'hemat');
-              window.setMotionQualityTier(nextTier, false);
-              if (typeof showToast === 'function') {
-                showToast('Animasi dihemat agar lancar (' + measuredFps + ' FPS)', 'info');
-              }
-            }
+            /* Benchmark hanya melaporkan FPS; tidak menurunkan tier otomatis.
+               Liam yang memutuskan hemat/off lewat Profil. */
           }
         }
         requestAnimationFrame(step);
@@ -2728,7 +2730,7 @@
 
       if ('serviceWorker' in navigator) {
         window.addEventListener('load', function () {
-          navigator.serviceWorker.register('./sw.js?v=5.3.1', { updateViaCache: 'none' }).then(function (reg) {
+          navigator.serviceWorker.register('./sw.js?v=5.4.0', { updateViaCache: 'none' }).then(function (reg) {
             reg.update().catch(function () {});
           }).catch(function () {});
         });
