@@ -183,6 +183,7 @@
         tgAutoNews: true,
         tgAutoResult: true,
         spreadPips: {},
+        minScore: 5,
         newsPushVeryHigh: false,
         newsPushLeadMin: 15,
         dataSaver: false
@@ -252,6 +253,24 @@
   let isFlushingNotifQueue = false;
   const AUTO_TELEGRAM_COOLDOWN_MS = 10 * 60000;
 
+  // Gerbang skor mengikuti config pengguna, lantai 4, bawaan 5.
+  // Label kelompok jujur dari uji awal BTC: skor belum terkalibrasi
+  // sebagai keyakinan; 7+ tidak diklaim paling yakin.
+  const SCORE_CALIBRATION_NOTE =
+    'Kalibrasi skor masih diuji dari jurnal; skor tinggi belum tentu paling yakin.';
+  function scoreGateValue() {
+    const v = Number(typeof state !== 'undefined' && state && state.config && state.config.minScore);
+    return Math.min(10, Math.max(4, Number.isFinite(v) ? v : 5));
+  }
+  function scoreGroupLabel(score) {
+    const s = Number(score);
+    if (!Number.isFinite(s)) return 'Tanpa skor';
+    if (s < 5) return 'Di bawah 5 (belum terbukti)';
+    if (s < 6) return 'Sedang';
+    if (s < 7) return 'Kuat (terbaik di uji awal)';
+    return 'Skor tinggi (belum terbukti di uji awal)';
+  }
+
   function loadState() {
     try {
       const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem('liamvtrade_quant_v29_state');
@@ -285,7 +304,9 @@
       const mergedConfig = {
         ...base.config,
         ...parsedConfig,
-        engineMasterActive: masterActive
+        engineMasterActive: masterActive,
+        minScore: Math.min(10, Math.max(4,
+          Number.isFinite(Number(parsedConfig.minScore)) ? Number(parsedConfig.minScore) : 5))
       };
 
       return {
@@ -1279,7 +1300,8 @@
 
 
   // ===== Jurnal sinyal: DIAMBIL vs TIDAK DIAMBIL =====
-  // Setiap sinyal valid (skor >=7) tercatat. Tombol Ambil menandai taken=true;
+  // Setiap sinyal valid (skor >= ambang pengguna, bawaan 5) tercatat.
+  // Tombol Ambil menandai taken=true;
   // yang tidak diambil tetap dilacak hasilnya dari candle/harga sesudahnya.
   // Hasil tidak dikarang: celah data -> outcome UNKNOWN (tidak diketahui),
   // dikeluarkan dari win rate & total R.
@@ -1289,7 +1311,7 @@
   }
 
   function recordValidSignalToJournal(sig) {
-    if (!sig || sig.isNoSetup || !(Number(sig.score) >= 7)) return null;
+    if (!sig || sig.isNoSetup || !(Number(sig.score) >= scoreGateValue())) return null;
     const key = signalJournalKey(sig);
     const existing = state.tradeLogs.find((t) => t.signalKey === key &&
       (t.status === 'tracking' || t.status === 'active'));
@@ -1318,8 +1340,9 @@
       tp1Pips: sig.tp1Pips,
       tp2Pips: sig.tp2Pips,
       tp3Pips: sig.tp3Pips,
-      lot: sig.pos ? sig.pos.lot : 0.02,
+      lot: sig.pos ? sig.pos.lot : 0.01,
       score: Number(sig.score) || null,
+      scoreGroup: scoreGroupLabel(sig.score),
       checklist: Array.isArray(sig.checklist) ? sig.checklist.slice() : [],
       taken: false,
       status: 'tracking',
@@ -3093,6 +3116,15 @@
     if (drawer) drawer.classList.toggle('hidden');
   }
 
+  function syncMinScoreFromInput() {
+    const el = document.getElementById('minScoreInput');
+    const v = el ? Number(el.value) : NaN;
+    state.config.minScore = Math.min(10, Math.max(4, Number.isFinite(v) ? v : 5));
+    if (el) el.value = state.config.minScore;
+    saveState();
+    recalculateAndRenderSignal(false);
+  }
+
   function saveTerminalGuardPrefs() {
     const chkSop = document.getElementById('chk-require-sop');
     const chkCd = document.getElementById('chk-require-cooldown');
@@ -3550,7 +3582,8 @@
     const isMondayBlocked = state.flags.mondayFilter && ctx.day === 1 && ctx.hour < 14;
     const isMorningBlocked = state.flags.morningFilter && ctx.hour >= 5 && ctx.hour < 12;
     const scoreNum = Number(sig.score || 0);
-    const isLowScore = sig.engineStatus === 'SIGNAL' && scoreNum < 7.0;
+    const scoreGate = scoreGateValue();
+    const isLowScore = sig.engineStatus === 'SIGNAL' && scoreNum < scoreGate;
 
     let isNoSetup = sig.engineStatus !== 'SIGNAL';
     let gateReason = sig.reasonText || `Konfluensi ${sig.methodShortTag} terverifikasi pada ${pair} (${tf}). Bias terkunci 1 arah: ${sig.orderType}.`;
@@ -3591,9 +3624,9 @@
     } else if (isLowScore) {
       isNoSetup = true;
       sig.engineStatus = 'NO_TRADE';
-      sig.reasonCode = 'SCORE_BELOW_7_0';
-      gateReason = `Skor konfluensi (${scoreNum.toFixed(1)}/10) di bawah ambang 7.0. Tunggu konfirmasi struktur lebih kuat (sweep/MSS/zona segar/HTF searah).`;
-      gateBadgeText = 'NO SETUP • SKOR < 7.0';
+      sig.reasonCode = 'SCORE_BELOW_GATE';
+      gateReason = `Skor konfluensi (${scoreNum.toFixed(1)}/10 · ${scoreGroupLabel(scoreNum)}) di bawah ambang ${scoreGate.toFixed(1)}. Sinyal di bawah ambang tidak dikirim push/Telegram. ${SCORE_CALIBRATION_NOTE}`;
+      gateBadgeText = `NO SETUP • SKOR < ${scoreGate.toFixed(1)}`;
       gateBadgeClass = 'px-2 py-0.5 rounded bg-rose-500/25 border border-rose-400/50 text-[10px] font-mono font-extrabold text-rose-300';
     }
 
@@ -3619,7 +3652,7 @@
 
     setText('sig-pair-tf', `${sig.pair} • ${sig.timeframe}`);
     setText('sig-method-label', sig.methodLabel);
-    setText('sig-score-label', isNoSetup ? `Score ${scoreNum.toFixed(1)}/10 (${sig.engineStatus})` : `Score ${scoreNum.toFixed(1)}/10`);
+    setText('sig-score-label', isNoSetup ? `Score ${scoreNum.toFixed(1)}/10 · ${scoreGroupLabel(scoreNum)} (${sig.engineStatus})` : `Score ${scoreNum.toFixed(1)}/10 · ${scoreGroupLabel(scoreNum)}`);
 
     const gateBadgeEl = document.getElementById('sig-gate-verdict-badge');
     if (gateBadgeEl) {
@@ -3715,7 +3748,7 @@
           dedupeKey: `auto-sig-${sigKey}`,
           cooldownMs: AUTO_TELEGRAM_COOLDOWN_MS,
           pushTitle: `🎯 Setup ${sig.orderType} — ${sig.pair} (${sig.timeframe})`,
-          pushBody: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} • Lot ${sig.pos.lot.toFixed(2)}`,
+          pushBody: `Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${sig.tp2Fmt} • Skor ${Number(sig.score).toFixed(1)} (${scoreGroupLabel(sig.score)}) • Lot ${sig.pos.lot.toFixed(2)}`,
           tgHtml: state.config.tgAutoSignal ? htmlMsg : ''
         });
       }
@@ -3781,14 +3814,15 @@
     }
     return [
       `📊 ${s.pair} (${s.timeframe}) — ${s.orderType}`,
-      `Metode: ${s.methodLabel} | Score: ${s.score}/10`,
+      `Metode: ${s.methodLabel} | Score: ${s.score}/10 (${scoreGroupLabel(s.score)})`,
+      SCORE_CALIBRATION_NOTE,
       `Zona POI: ${s.zoneRangeFormatted}`,
       `Entry: ${s.entryFmt}`,
       `SL: ${s.slFmt} (-${s.slPips} pips)`,
       `TP1: ${s.tp1Fmt} (+${s.tp1Pips})`,
       `TP2: ${s.tp2Fmt} (+${s.tp2Pips})`,
       `TP3: ${s.tp3Fmt} (+${s.tp3Pips})`,
-      `Lot: ${s.pos ? s.pos.lot.toFixed(2) : '0.02'}`
+      `Lot: ${s.pos ? s.pos.lot.toFixed(2) : '0.01'}`
     ].join('\n');
   }
 
@@ -3818,14 +3852,15 @@
     return [
       `🎯 <b>XLIAMVR SNIPER SIGNAL</b>`,
       `📈 Pair: <b>${escapeHtml(s.pair)}</b> • Timeframe: <b>${escapeHtml(s.timeframe)}</b>`,
-      `🧭 Arah: <b>${escapeHtml(s.orderType)}</b> (${escapeHtml(s.methodShortTag)}) • Score: <code>${escapeHtml(Number(s.score || 8.2).toFixed(1))}/10</code>`,
+      `🧭 Arah: <b>${escapeHtml(s.orderType)}</b> (${escapeHtml(s.methodShortTag)}) • Score: <code>${escapeHtml(Number(s.score).toFixed(1))}/10</code> (${escapeHtml(scoreGroupLabel(s.score))})`,
+      `ℹ️ ${escapeHtml(SCORE_CALIBRATION_NOTE)}`,
       `📐 Zona POI: <code>${escapeHtml(s.zoneRangeFormatted)}</code>`,
       `📍 Entry: <code>${escapeHtml(s.entryFmt)}</code>`,
       `🛑 SL: <code>${escapeHtml(s.slFmt)}</code> (-${escapeHtml(s.slPips)} pips)`,
       `✅ TP1: <code>${escapeHtml(s.tp1Fmt)}</code> (+${escapeHtml(s.tp1Pips)})`,
       `✅ TP2: <code>${escapeHtml(s.tp2Fmt)}</code> (+${escapeHtml(s.tp2Pips)})`,
       `✅ TP3: <code>${escapeHtml(s.tp3Fmt)}</code> (+${escapeHtml(s.tp3Pips)})`,
-      `⚖️ Rekomendasi Lot: <code>${escapeHtml(s.pos ? s.pos.lot.toFixed(2) : '0.02')}</code>`
+      `⚖️ Rekomendasi Lot: <code>${escapeHtml(s.pos ? s.pos.lot.toFixed(2) : '0.01')}</code>`
     ].join('\n');
   }
 
@@ -3884,7 +3919,7 @@
       tp1Pips: s.tp1Pips,
       tp2Pips: s.tp2Pips,
       tp3Pips: s.tp3Pips,
-      lot: s.pos ? s.pos.lot : 0.02,
+      lot: s.pos ? s.pos.lot : 0.01,
       trigger: s.trigger || {
         jenis: s.orderType,
         level: s.entryFmt,
@@ -3894,6 +3929,7 @@
       taken: true,
       signalKey: signalJournalKey(s),
       score: Number(s.score) || null,
+      scoreGroup: scoreGroupLabel(s.score),
       expiresAt: Number(s.expiresAt) || (Date.now() + 60 * 60000),
       status: 'active',
       outcome: null,
@@ -4271,6 +4307,7 @@
               ${item.outcome === 'UNKNOWN' ? '<span class="text-[10px] text-amber-300">hasil tidak diketahui (data tidak lengkap)</span>' : ''}
               ${item.outcome === 'EXPIRED' ? '<span class="text-[10px] text-slate-400">kedaluwarsa</span>' : ''}
               ${Number.isFinite(Number(item.rMultiple)) && item.status === 'done' ? `<span class="text-[10px] font-mono ${Number(item.rMultiple) >= 0 ? 'text-emerald-400' : 'text-rose-400'}">${Number(item.rMultiple) >= 0 ? '+' : ''}${item.rMultiple}R</span>` : ''}
+              ${Number.isFinite(Number(item.score)) ? `<span class="text-[10px] font-mono text-slate-300">Skor ${Number(item.score).toFixed(1)} · ${escapeHtml(item.scoreGroup || scoreGroupLabel(item.score))}</span>` : ''}
             </div>
             <div class="text-[11px] font-mono text-slate-300 flex items-center justify-between flex-wrap gap-1">
               <span>${item.orderType} @ <strong class="text-sky-400">${item.entry}</strong></span>
@@ -4306,7 +4343,7 @@
       showToast('Belum ada data jurnal untuk di-export.', 'warn');
       return;
     }
-    const headers = ['Waktu', 'SignalId', 'Akun', 'Pair', 'Timeframe', 'MethodKey', 'Metode', 'Arah', 'Entry', 'SL', 'TP1', 'TP2', 'Lot', 'Diambil', 'Hasil', 'Pips', 'R'];
+    const headers = ['Waktu', 'SignalId', 'Akun', 'Pair', 'Timeframe', 'MethodKey', 'Metode', 'Arah', 'Skor', 'KelompokSkor', 'Entry', 'SL', 'TP1', 'TP2', 'Lot', 'Diambil', 'Hasil', 'Pips', 'R'];
     const rows = state.tradeLogs.map((r) => [
       `"${r.timeLabel}"`,
       `"${r.signalId || ''}"`,
@@ -4316,6 +4353,8 @@
       `"${r.methodKey || ''}"`,
       `"${r.methodLabel}"`,
       r.orderType,
+      r.score === null || r.score === undefined ? '' : r.score,
+      `"${r.scoreGroup || scoreGroupLabel(r.score)}"`,
       r.entry,
       r.sl,
       r.tp1,
@@ -4347,6 +4386,7 @@
   function changeChartPair(pair) {
     state.chart.pair = pair;
     saveState();
+    refreshTradingViewPanelIfOpen();
     renderTradingViewChart(pair, state.chart.interval || '15');
     scanChartStructure(false);
   }
@@ -4431,6 +4471,7 @@
   function focusChartTimeframe(intervalCode) {
     state.chart.interval = String(intervalCode);
     saveState();
+    refreshTradingViewPanelIfOpen();
     renderTradingViewChart(state.chart.pair || 'XAUUSD', intervalCode);
     const tf = CHART_INTERVAL_TO_TF[String(intervalCode)] || intervalCode;
     showToast(CHART_ENGINE_TFS.includes(tf)
@@ -4450,7 +4491,7 @@
     if (!sig || sig.isNoSetup) return null;
     // Gerbang skor: sinyal di bawah ambang TIDAK digambar/disimpan sebagai
     // sinyal valid, walau flag strictNoSetup mati (kasus SELL 6.0 tergambar).
-    const scoreGate = Math.max(7, Number(state.config && state.config.minScore) || 0);
+    const scoreGate = scoreGateValue();
     const sigScore = Number(sig.score);
     if (!Number.isFinite(sigScore) || sigScore < scoreGate) return null;
     const entry = parseSignalPrice(sig.entryFmt != null ? sig.entryFmt : sig.entry);
@@ -4460,6 +4501,7 @@
       timeframe: sig.timeframe,
       direction: sig.direction,
       score: Number(sig.score) || null,
+      scoreGroup: scoreGroupLabel(sig.score),
       entry,
       sl: parseSignalPrice(sig.slFmt != null ? sig.slFmt : sig.sl),
       tp1: parseSignalPrice(sig.tp1Fmt != null ? sig.tp1Fmt : sig.tp1),
@@ -4598,7 +4640,7 @@
     try {
       const saved = JSON.parse(localStorage.getItem(LAST_SIGNAL_CHART_KEY) || 'null');
       if (!saved || !saved.entry) return null;
-      const gate = Math.max(7, Number(state.config && state.config.minScore) || 0);
+      const gate = scoreGateValue();
       if (!(Number(saved.score) >= gate)) {
         localStorage.removeItem(LAST_SIGNAL_CHART_KEY);
         return null;
@@ -5134,10 +5176,93 @@
     syncLiamChartToolbar();
   }
 
-  function openTradingViewCompare() {
+  // Panel TradingView DI DALAM aplikasi, lazy: iframe embed resmi hanya
+  // dibuat saat tombol TV diklik, mengikuti pair+TF chart yang dibuka.
+  // Data/tampilan TradingView, terpisah dari engine kita.
+  let tvEmbedLoadTimer = null;
+  function tradingViewExternalUrl() {
     const pair = state.chart.pair || 'XAUUSD';
     const symbol = TV_SYMBOL_MAP[pair] || 'OANDA:XAUUSD';
-    global.open(`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`, '_blank');
+    return `https://www.tradingview.com/chart/?symbol=${encodeURIComponent(symbol)}`;
+  }
+  function tradingViewEmbedUrl() {
+    const pair = state.chart.pair || 'XAUUSD';
+    const symbol = TV_SYMBOL_MAP[pair] || 'OANDA:XAUUSD';
+    const tf = currentChartTf();
+    const intervalMap = { M1: '1', M3: '3', M5: '5', M10: '10', M15: '15',
+      M30: '30', H1: '60', H2: '120', H4: '240', H12: '720',
+      D1: 'D', W1: 'W', MN1: 'M', '1Y': 'M' };
+    const params = new URLSearchParams({
+      symbol, interval: intervalMap[tf] || '15',
+      hidesidetoolbar: '1', symboledit: '1', saveimage: '0',
+      toolbarbg: '131722', studies: '[]', theme: 'dark', style: '1',
+      timezone: 'Asia/Jakarta', withdateranges: '1', showpopupbutton: '0',
+      locale: 'id'
+    });
+    return `https://www.tradingview.com/widgetembed/?${params.toString()}`;
+  }
+  function loadTradingViewEmbed() {
+    const container = document.getElementById('tradingview-embed-container');
+    const fallback = document.getElementById('tradingview-embed-fallback');
+    const title = document.getElementById('tradingview-embed-title');
+    const external = document.getElementById('tradingview-external-link');
+    if (!container) return;
+    if (title) title.textContent =
+      `TradingView · ${state.chart.pair || 'XAUUSD'} ${currentChartTf()}`;
+    if (external) external.href = tradingViewExternalUrl();
+    if (fallback) fallback.classList.add('hidden');
+    container.innerHTML = '';
+    const iframe = document.createElement('iframe');
+    iframe.title = 'Chart TradingView';
+    iframe.className = 'w-full block border-0';
+    iframe.style.height = 'min(72vh,760px)';
+    iframe.setAttribute('allowfullscreen', '');
+    iframe.setAttribute('loading', 'lazy');
+    iframe.setAttribute('referrerpolicy', 'strict-origin-when-cross-origin');
+    let loaded = false;
+    iframe.addEventListener('load', () => {
+      loaded = true;
+      if (tvEmbedLoadTimer) { clearTimeout(tvEmbedLoadTimer); tvEmbedLoadTimer = null; }
+    });
+    iframe.addEventListener('error', () => {
+      if (fallback) fallback.classList.remove('hidden');
+    });
+    iframe.src = tradingViewEmbedUrl();
+    container.appendChild(iframe);
+    if (tvEmbedLoadTimer) clearTimeout(tvEmbedLoadTimer);
+    tvEmbedLoadTimer = setTimeout(() => {
+      // Embed mungkin diblokir jaringan/browser: tawarkan cadangan luar.
+      if (!loaded && fallback) fallback.classList.remove('hidden');
+    }, 12000);
+  }
+  function toggleTradingViewPanel() {
+    const panel = document.getElementById('tradingview-embed-panel');
+    if (!panel) return;
+    if (!panel.classList.contains('hidden')) { closeTradingViewPanel(); return; }
+    panel.classList.remove('hidden');
+    const mainWrap = document.getElementById('tv-chart-wrapper');
+    const multiWrap = document.getElementById('liam-multi-chart');
+    if (mainWrap) mainWrap.classList.add('hidden');
+    if (multiWrap) { multiWrap.classList.add('hidden'); multiWrap.classList.remove('grid'); }
+    loadTradingViewEmbed();
+    panel.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+  }
+  function closeTradingViewPanel() {
+    const panel = document.getElementById('tradingview-embed-panel');
+    const container = document.getElementById('tradingview-embed-container');
+    if (tvEmbedLoadTimer) { clearTimeout(tvEmbedLoadTimer); tvEmbedLoadTimer = null; }
+    if (container) container.innerHTML = ''; // unload iframe TV
+    if (panel) panel.classList.add('hidden');
+    renderMultiChart(); // kembalikan chart kita (1 panel / multi)
+    renderLiamChart(state.chart.pair || 'XAUUSD', state.chart.interval || '15');
+  }
+  function refreshTradingViewPanelIfOpen() {
+    const panel = document.getElementById('tradingview-embed-panel');
+    if (panel && !panel.classList.contains('hidden')) loadTradingViewEmbed();
+  }
+  // Cadangan saja: buka di luar bila embed diblokir.
+  function openTradingViewCompare() {
+    global.open(tradingViewExternalUrl(), '_blank');
   }
 
   function resetLiamChartView() {
@@ -5966,7 +6091,7 @@
       const result = await A.runBacktest({
         pair, timeframe: tf, candles, h1Candles: h1, h4Candles: h4,
         buildSignalSetup: global.LiamMethods.buildSignalSetup,
-        spreadPips: getSpreadPips(pair), minScore: 7
+        spreadPips: getSpreadPips(pair), minScore: scoreGateValue()
       }, (pct) => { if (bar) bar.value = pct; });
       lastBacktestResult = result;
       renderBacktestResult(result, main && main.source);
@@ -5989,7 +6114,7 @@
     const s = r.summary;
     const fmtDate = (ts) => new Date(ts + 7 * 3600000).toISOString().slice(0, 10);
     out.innerHTML =
-      `<div class="text-[11px] font-mono text-slate-300">${r.pair} ${r.timeframe} · ${r.candleCount} candle (${fmtDate(r.fromTs)} s.d. ${fmtDate(r.toTs)} WIB) · sumber ${escapeHtml(source || '-')} · spread ${r.spreadPips} pip</div>
+      `<div class="text-[11px] font-mono text-slate-300">${r.pair} ${r.timeframe} · ${r.candleCount} candle (${fmtDate(r.fromTs)} s.d. ${fmtDate(r.toTs)} WIB) · sumber ${escapeHtml(source || '-')} · spread ${r.spreadPips} pip · ambang skor ${r.minScore} · expiry entry ${r.entryExpiryBars} bar · umur trade maks ${r.tradeMaxBars} bar</div>
       <div class="grid grid-cols-3 gap-1.5 mt-2 text-center font-mono tabular-nums">
         <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">SINYAL / TERISI</span><strong>${r.signals} / ${r.filled}</strong></div>
         <div class="rounded-lg bg-slate-950/80 p-2"><span class="text-[9px] text-slate-400 block">WIN RATE</span><strong>${s.winRate === null ? '--' : s.winRate + '%'}</strong></div>
@@ -6013,10 +6138,10 @@
       showToast('Belum ada hasil backtest untuk di-export.', 'warn');
       return;
     }
-    const head = 'WaktuWIB,Pair,TF,Metode,Arah,Skor,Sesi,Entry,SL,TP1,TP2,TP3,Hasil,R';
+    const head = 'WaktuWIB,Pair,TF,Metode,Arah,Skor,KelompokSkor,Sesi,Entry,SL,TP1,TP2,TP3,Hasil,R';
     const rows = r.trades.map((t) => [
       new Date(t.ts + 7 * 3600000).toISOString().replace('T', ' ').slice(0, 16),
-      t.pair, t.timeframe, t.method, t.direction, t.score, t.session,
+      t.pair, t.timeframe, t.method, t.direction, t.score, `"${scoreGroupLabel(t.score)}"`, t.session,
       t.entry, t.sl, t.tp1, t.tp2, t.tp3, t.outcome, t.r
     ].join(','));
     const blob = new Blob([[head].concat(rows).join('\n')], { type: 'text/csv' });
@@ -6248,6 +6373,9 @@
     saveLiamChartTemplate,
     loadLiamChartTemplate,
     openTradingViewCompare,
+    toggleTradingViewPanel,
+    closeTradingViewPanel,
+    syncMinScoreFromInput,
     downloadChartPng,
     sendChartToTelegram,
     scanChartStructure,
