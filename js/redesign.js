@@ -271,7 +271,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=5.8.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=5.9.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
