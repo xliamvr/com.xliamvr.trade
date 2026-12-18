@@ -115,18 +115,26 @@
     document.addEventListener('visibilitychange', function () { last = 0; });
   }
 
-  /* ---------- Hero 3D prosedural (canvas, tanpa library berat) ---------- */
-  var PALETTES = {
-    olympus: { main: '#ffd75e', glow: 'rgba(255,190,40,', up: '#ffcf3f', down: '#b07fe8', ring: 'rgba(255,215,94,.8)' },
-    asgard: { main: '#c084fc', glow: 'rgba(168,85,247,', up: '#f59e0b', down: '#a855f7', ring: 'rgba(192,132,252,.55)' },
-    tartarus: { main: '#ffffff', glow: 'rgba(255,255,255,', up: '#ffffff', down: '#737373', ring: 'rgba(255,255,255,.5)' }
-  };
+  /* ---------- Hero 3D sungguhan (Three.js lokal, dimuat malas di Home) ---------- */
+  var SUBJECTS = [
+    { id: 'istana', label: 'Istana Olympus', svg: '<path d="M4 21V10l3-2V5h3v2h4V5h3v3l3 2v11z"/><path d="M10 21v-5a2 2 0 0 1 4 0v5"/>' },
+    { id: 'orang', label: 'Penjaga Olympus', svg: '<circle cx="12" cy="5" r="2.6"/><path d="M12 8v6M7 21l3-6M17 21l-3-6M6 11l6-1 6 1"/>' },
+    { id: 'mobil', label: 'Mobil Olympus', svg: '<path d="M4 16l2-6a2 2 0 0 1 2-1h8a2 2 0 0 1 2 1l2 6"/><path d="M3 16h18v3h-2M3 19h2"/><circle cx="7.5" cy="19" r="1.8"/><circle cx="16.5" cy="19" r="1.8"/>' }
+  ];
   function buildHero() {
     var beranda = $('tab-beranda');
     if (!beranda || $('rd-hero')) return;
+    var saved = 'istana';
+    try { saved = localStorage.getItem('rd-hero-subject') || 'istana'; } catch (_) {}
     var hero = document.createElement('div'); hero.id = 'rd-hero';
-    hero.innerHTML = '<canvas id="rd-hero-canvas" aria-label="Mata Olympus Forge berputar, geser untuk memutar"></canvas>' +
-      '<div class="rd-hero-cap"><div><div class="rd-hero-title">LIAMVTRADE</div><div class="rd-hero-sub">OLYMPUS FORGE · xliamvr</div></div>' +
+    hero.innerHTML = '<canvas id="rd-hero-canvas" aria-label="Model 3D Olympus Forge, geser untuk memutar"></canvas>' +
+      '<div id="rd-hero-picker" role="group" aria-label="Pilih karakter hero">' +
+      SUBJECTS.map(function (su) {
+        return '<button type="button" data-rd-subject="' + su.id + '" aria-label="' + su.label + '" title="' + su.label + '"' +
+          ' aria-pressed="' + (su.id === saved ? 'true' : 'false') + '">' +
+          '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">' + su.svg + '</svg></button>';
+      }).join('') + '</div>' +
+      '<div class="rd-hero-cap"><div><div class="rd-hero-title">LIAMVTRADE</div><div class="rd-hero-sub">OLYMPUS FORGE \u00b7 xliamvr</div></div>' +
       '<div class="rd-hero-sub" id="rd-hero-session"></div></div>';
     beranda.insertBefore(hero, beranda.firstChild);
     var summary = document.createElement('div');
@@ -143,142 +151,36 @@
     summary.querySelectorAll('[data-rd-goto]').forEach(function (b) {
       b.addEventListener('click', function () { if (window.switchMainTab) window.switchMainTab(b.getAttribute('data-rd-goto')); });
     });
-    var canvas = $('rd-hero-canvas'), ctx = null;
-    try { ctx = canvas.getContext('2d'); } catch (_) {}
-    if (!ctx) { // fallback logo transparan
-      canvas.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
-      return;
-    }
-    var yaw = 0, pitch = 0, vyaw = 0, dragging = false, lastX = 0, lastY = 0, raf = 0, last = 0;
-    canvas.addEventListener('pointerdown', function (e) { dragging = true; lastX = e.clientX; lastY = e.clientY; canvas.setPointerCapture(e.pointerId); });
-    canvas.addEventListener('pointermove', function (e) {
-      if (!dragging) return;
-      vyaw = (e.clientX - lastX) * .008; yaw += vyaw;
-      pitch = Math.max(-.6, Math.min(.6, pitch + (e.clientY - lastY) * .005));
-      lastX = e.clientX; lastY = e.clientY;
+    /* pemilih subjek: tersimpan, hero3d membangun ulang subjek aktif saja */
+    hero.querySelectorAll('#rd-hero-picker button').forEach(function (b) {
+      b.addEventListener('click', function () {
+        var name = b.getAttribute('data-rd-subject');
+        try { localStorage.setItem('rd-hero-subject', name); } catch (_) {}
+        hero.querySelectorAll('#rd-hero-picker button').forEach(function (x) {
+          x.setAttribute('aria-pressed', x === b ? 'true' : 'false');
+        });
+        if (window.__rdHero3d && window.__rdHero3d.setSubject) window.__rdHero3d.setSubject(name);
+      });
     });
-    ['pointerup', 'pointercancel'].forEach(function (ev) { canvas.addEventListener(ev, function () { dragging = false; }); });
-    function draw(ts) {
-      raf = requestAnimationFrame(draw);
-      if (document.hidden) return;
-      var pane = $('tab-beranda');
-      if (!pane || !pane.classList.contains('active')) return;
-      if (ts - last < 33) return; last = ts;
-      var dpr = Math.min(window.devicePixelRatio || 1, 2);
-      var w = canvas.clientWidth, h = canvas.clientHeight;
-      if (canvas.width !== w * dpr) { canvas.width = w * dpr; canvas.height = h * dpr; }
-      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
-      ctx.clearRect(0, 0, w, h);
-      var pal = PALETTES[currentTheme()];
-      var t = motionOff() ? 0 : ts / 1000;
-      if (!dragging && !motionOff()) { yaw += .0035 + vyaw; vyaw *= .94; pitch *= .995; }
-      var cx = w / 2, cy = h / 2 - 8 + Math.sin(t * 1.1) * 5;
-      var R = Math.min(w, h) * .30;
-      // glow berdenyut
-      var pulse = .30 + .10 * Math.sin(t * 1.6);
-      var g = ctx.createRadialGradient(cx, cy, 4, cx, cy, R * 2.1);
-      g.addColorStop(0, pal.glow + pulse + ')'); g.addColorStop(1, pal.glow + '0)');
-      ctx.fillStyle = g; ctx.fillRect(0, 0, w, h);
-      // cincin orbit 3D (elips miring, berputar)
-      for (var ring = 0; ring < 2; ring++) {
-        ctx.beginPath();
-        var rr = R * (1.45 + ring * .28), tilt = .38 + ring * .14;
-        for (var a = 0; a <= 64; a++) {
-          var th = a / 64 * Math.PI * 2 + yaw * (ring ? -.6 : 1);
-          var x = cx + Math.cos(th) * rr, y = cy + Math.sin(th) * rr * tilt + Math.sin(yaw) * 6;
-          if (a === 0) ctx.moveTo(x, y); else ctx.lineTo(x, y);
-        }
-        ctx.strokeStyle = pal.ring; ctx.lineWidth = 1.4; ctx.stroke();
-      }
-      // candle mengorbit naik
-      for (var i = 0; i < 9; i++) {
-        var th2 = yaw * 1.4 + i / 9 * Math.PI * 2;
-        var depth = (Math.sin(th2) + 1) / 2;
-        var ox = cx + Math.cos(th2) * R * 1.62;
-        var oy = cy + Math.sin(th2) * R * .58 - i * 2.2 + Math.sin(t * 1.4 + i) * 3;
-        var ch = (16 + (i % 4) * 9) * (.6 + depth * .65), cw = 7 + depth * 6;
-        ctx.globalAlpha = .35 + depth * .65;
-        ctx.strokeStyle = i % 2 ? pal.down : pal.up; ctx.lineWidth = 1.4;
-        ctx.beginPath(); ctx.moveTo(ox, oy - ch * .75); ctx.lineTo(ox, oy + ch * .75); ctx.stroke();
-        var cg = ctx.createLinearGradient(ox, oy - ch / 2, ox, oy + ch / 2);
-        cg.addColorStop(0, i % 2 ? pal.down : pal.up); cg.addColorStop(1, pal.glow + '.25)');
-        ctx.fillStyle = cg; ctx.shadowColor = i % 2 ? pal.down : pal.up; ctx.shadowBlur = 10 * depth;
-        ctx.fillRect(ox - cw / 2, oy - ch / 2, cw, ch); ctx.shadowBlur = 0;
-      }
-      ctx.globalAlpha = 1;
-      // bayangan melayang di bawah mata (kedalaman)
-      ctx.beginPath();
-      ctx.ellipse(cx, cy + R * 1.28, R * 1.25, R * .20, 0, 0, 6.29);
-      ctx.fillStyle = 'rgba(0,0,0,.30)'; ctx.fill();
-      // mata OLF: almond + iris mengikuti yaw/pitch
-      var ew = R * 1.55, eh = R * .82;
-      // lapisan ekstrusi belakang (offset mengikuti yaw = terasa tebal/3D)
-      for (var lay = 3; lay >= 1; lay--) {
-        var lox = -Math.sin(yaw) * lay * 5, loy = lay * 3.2;
-        ctx.beginPath();
-        ctx.moveTo(cx - ew + lox, cy + loy);
-        ctx.quadraticCurveTo(cx + lox, cy - eh * 1.5 + loy, cx + ew + lox, cy + loy);
-        ctx.quadraticCurveTo(cx + lox, cy + eh * 1.5 + loy, cx - ew + lox, cy + loy);
-        ctx.closePath();
-        ctx.strokeStyle = pal.glow + (0.16 + lay * 0.08) + ')'; ctx.lineWidth = 2.4; ctx.stroke();
-      }
-      ctx.beginPath();
-      ctx.moveTo(cx - ew, cy);
-      ctx.quadraticCurveTo(cx, cy - eh * 1.5, cx + ew, cy);
-      ctx.quadraticCurveTo(cx, cy + eh * 1.5, cx - ew, cy);
-      ctx.closePath();
-      var eg = ctx.createLinearGradient(cx, cy - eh, cx, cy + eh);
-      eg.addColorStop(0, pal.glow + '.42)'); eg.addColorStop(.5, pal.glow + '.14)'); eg.addColorStop(1, pal.glow + '.34)');
-      ctx.fillStyle = eg; ctx.fill();
-      ctx.strokeStyle = pal.main; ctx.lineWidth = 3.4;
-      ctx.shadowColor = pal.glow + '.9)'; ctx.shadowBlur = 22;
-      ctx.stroke(); ctx.shadowBlur = 0;
-      ctx.beginPath();
-      ctx.moveTo(cx - ew * .86, cy);
-      ctx.quadraticCurveTo(cx, cy - eh * 1.18, cx + ew * .86, cy);
-      ctx.quadraticCurveTo(cx, cy + eh * 1.18, cx - ew * .86, cy);
-      ctx.closePath(); ctx.strokeStyle = pal.ring; ctx.lineWidth = 1.4; ctx.stroke();
-      var ix = cx + Math.sin(yaw) * R * .34, iy = cy + pitch * R * .5;
-      var ig = ctx.createRadialGradient(ix, iy, 2, ix, iy, R * .52);
-      ig.addColorStop(0, pal.glow + '.95)'); ig.addColorStop(.55, pal.glow + '.45)'); ig.addColorStop(1, pal.glow + '0)');
-      ctx.fillStyle = ig;
-      ctx.beginPath(); ctx.arc(ix, iy, R * .52, 0, 6.29); ctx.fill();
-      [0.42, 0.34, 0.26].forEach(function (rr, ri) {
-        ctx.strokeStyle = ri === 1 ? pal.main : pal.ring; ctx.lineWidth = ri === 1 ? 2.6 : 1.4;
-        ctx.beginPath(); ctx.arc(ix, iy, R * rr, 0, 6.29); ctx.stroke();
-      });
-      for (var sp = 0; sp < 12; sp++) {
-        var sa = sp / 12 * Math.PI * 2 + yaw * .6;
-        ctx.strokeStyle = pal.ring; ctx.lineWidth = 1.1;
-        ctx.beginPath();
-        ctx.moveTo(ix + Math.cos(sa) * R * .13, iy + Math.sin(sa) * R * .13);
-        ctx.lineTo(ix + Math.cos(sa) * R * .32, iy + Math.sin(sa) * R * .32);
-        ctx.stroke();
-      }
-      ctx.fillStyle = pal.main; ctx.shadowColor = pal.glow + '.9)'; ctx.shadowBlur = 14;
-      ctx.beginPath(); ctx.arc(ix, iy, R * .11, 0, 6.29); ctx.fill(); ctx.shadowBlur = 0;
-      ctx.fillStyle = 'rgba(255,255,255,.9)';
-      ctx.beginPath(); ctx.arc(ix - R * .05, iy - R * .06, R * .035, 0, 6.29); ctx.fill();
-      // segmen cincin DEPAN (melintas di depan mata = parallax 3D)
-      ctx.beginPath();
-      for (var fa = 0; fa <= 40; fa++) {
-        var fth = fa / 40 * Math.PI + yaw;
-        var fx = cx + Math.cos(fth) * R * 1.45, fy = cy + Math.sin(fth) * R * 1.45 * .38 + Math.sin(yaw) * 6;
-        if (fa === 0) ctx.moveTo(fx, fy); else ctx.lineTo(fx, fy);
-      }
-      ctx.strokeStyle = pal.main; ctx.lineWidth = 2.2;
-      ctx.shadowColor = pal.glow + '.8)'; ctx.shadowBlur = 10; ctx.stroke(); ctx.shadowBlur = 0;
-      // bintang atas-bawah logo
-      [[cx, cy - eh * 1.85], [cx, cy + eh * 1.85]].forEach(function (p) {
-        ctx.beginPath();
-        ctx.moveTo(p[0], p[1] - 10); ctx.quadraticCurveTo(p[0], p[1], p[0] + 10, p[1]);
-        ctx.quadraticCurveTo(p[0], p[1], p[0], p[1] + 10); ctx.quadraticCurveTo(p[0], p[1], p[0] - 10, p[1]);
-        ctx.quadraticCurveTo(p[0], p[1], p[0], p[1] - 10);
-        ctx.fillStyle = pal.main; ctx.fill();
-      });
+    /* muat hero3d (dan Three.js di dalamnya) hanya saat Home benar-benar terlihat */
+    var loaded = false;
+    function loadHero3d() {
+      if (loaded) return; loaded = true;
+      var sc = document.createElement('script');
+      sc.src = './js/hero3d.js?v=5.1.0'; sc.async = true;
+      sc.onerror = function () {
+        var c = $('rd-hero-canvas');
+        if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
+        var pick = $('rd-hero-picker'); if (pick) pick.style.display = 'none';
+      };
+      document.head.appendChild(sc);
     }
-    raf = requestAnimationFrame(draw);
-    window.__rdHero = { getYaw: function () { return yaw; } };
+    if (window.IntersectionObserver) {
+      var io = new IntersectionObserver(function (en) {
+        if (en[0].isIntersecting) { loadHero3d(); io.disconnect(); }
+      }, { threshold: 0.05 });
+      io.observe(hero);
+    } else loadHero3d();
   }
   function refreshSummary() {
     if (!$('rd-summary')) return;
