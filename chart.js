@@ -31,6 +31,42 @@
       upText: '#26a69a', downText: '#ef5350',
       sessionAsia: 'rgba(255,193,7,0.08)', sessionLondon: 'rgba(41,98,255,0.10)',
       sessionNy: 'rgba(156,39,176,0.10)'
+    },
+    olympus: {
+      bg: '#fbf6e9', grid: 'rgba(138,92,0,0.10)', axisText: '#6b5320',
+      upFill: '#d9a441', upEdge: '#8a5c00', downFill: '#fffdf6', downEdge: '#5c4a1f',
+      wick: '#5c4a1f', zoneGray: 'rgba(138,92,0,0.14)', zoneBlue: 'rgba(217,164,65,0.32)',
+      risk: 'rgba(192,57,43,0.22)', reward: 'rgba(217,164,65,0.30)',
+      line: '#5c4a1f', lineRed: '#c0392b', lastPrice: '#8a5c00', label: '#5c4a1f',
+      draw: '#3d2f0e', selected: '#b45309', crosshair: 'rgba(138,92,0,0.55)',
+      legendBg: 'rgba(255,252,242,0.92)', title: '#8a5c00', watermark: 'rgba(138,92,0,0.10)',
+      upText: '#1e7d46', downText: '#c0392b',
+      sessionAsia: 'rgba(217,164,65,0.10)', sessionLondon: 'rgba(41,98,255,0.06)',
+      sessionNy: 'rgba(156,39,176,0.06)'
+    },
+    asgard: {
+      bg: '#120826', grid: 'rgba(167,139,250,0.12)', axisText: '#b7a6e8',
+      upFill: '#8b5cf6', upEdge: '#c4b5fd', downFill: '#2a1b4d', downEdge: '#8b7cc8',
+      wick: '#a78bfa', zoneGray: 'rgba(167,139,250,0.18)', zoneBlue: 'rgba(139,92,246,0.34)',
+      risk: 'rgba(239,83,80,0.26)', reward: 'rgba(139,92,246,0.32)',
+      line: '#e9e4ff', lineRed: '#fb7185', lastPrice: '#c4b5fd', label: '#e9e4ff',
+      draw: '#e9e4ff', selected: '#fbbf24', crosshair: 'rgba(196,181,253,0.55)',
+      legendBg: 'rgba(18,8,38,0.92)', title: '#c4b5fd', watermark: 'rgba(196,181,253,0.12)',
+      upText: '#34d399', downText: '#fb7185',
+      sessionAsia: 'rgba(251,191,36,0.08)', sessionLondon: 'rgba(96,165,250,0.10)',
+      sessionNy: 'rgba(192,132,252,0.12)'
+    },
+    tartarus: {
+      bg: '#000000', grid: 'rgba(255,255,255,0.10)', axisText: '#a3a3a3',
+      upFill: '#ffffff', upEdge: '#ffffff', downFill: '#000000', downEdge: '#d4d4d4',
+      wick: '#d4d4d4', zoneGray: 'rgba(255,255,255,0.14)', zoneBlue: 'rgba(255,255,255,0.22)',
+      risk: 'rgba(255,255,255,0.18)', reward: 'rgba(255,255,255,0.26)',
+      line: '#ffffff', lineRed: '#ffffff', lastPrice: '#ffffff', label: '#ffffff',
+      draw: '#ffffff', selected: '#ffffff', crosshair: 'rgba(255,255,255,0.55)',
+      legendBg: 'rgba(0,0,0,0.92)', title: '#ffffff', watermark: 'rgba(255,255,255,0.12)',
+      upText: '#ffffff', downText: '#a3a3a3',
+      sessionAsia: 'rgba(255,255,255,0.05)', sessionLondon: 'rgba(255,255,255,0.07)',
+      sessionNy: 'rgba(255,255,255,0.09)'
     }
   };
   var IND_COLORS = {
@@ -163,9 +199,16 @@
   }
   function palette(canvas, opts) {
     var st = chartState(canvas);
+    /* Palet mengikuti tema aplikasi (Olympus/Asgard/Tartarus) bila ada;
+       pilihan manual terang/gelap lama tetap dihormati sebagai fallback. */
+    var appTheme = opts && opts.appTheme;
+    if (appTheme === 'olympus' || appTheme === 'asgard' || appTheme === 'tartarus') {
+      st.theme = appTheme;
+      return PALETTES[appTheme];
+    }
     var theme = st.theme;
-    if (theme !== 'dark' && theme !== 'light') {
-      theme = opts && opts.appTheme === 'light' ? 'light' : 'dark';
+    if (!PALETTES[theme]) {
+      theme = appTheme === 'light' ? 'olympus' : 'asgard';
       st.theme = theme;
     }
     return PALETTES[theme];
@@ -2197,14 +2240,16 @@
   function setTheme(canvas, theme) {
     if (!canvas) return null;
     var st = chartState(canvas);
-    st.theme = theme === 'light' ? 'light' : 'dark';
+    st.theme = PALETTES[theme] ? theme : (theme === 'light' ? 'olympus' : 'asgard');
     saveJSON(THEME_KEY, st.theme);
     rerenderCanvas(canvas);
     return st.theme;
   }
   function toggleTheme(canvas) {
     var st = chartState(canvas);
-    return setTheme(canvas, st.theme === 'dark' ? 'light' : 'dark');
+    var order = ['olympus', 'asgard', 'tartarus'];
+    var i = order.indexOf(st.theme);
+    return setTheme(canvas, order[(i + 1) % order.length]);
   }
   function getState(canvas) {
     if (!canvas) return null;
@@ -2341,7 +2386,7 @@
     }
     if (tpl.params) { st.params = sanitizeParams(tpl.params); saveJSON(PARAM_KEY, st.params); }
     if (typeof tpl.magnet === 'boolean') { st.magnet = tpl.magnet; saveJSON(MAGNET_KEY, st.magnet); }
-    if (tpl.theme === 'dark' || tpl.theme === 'light') {
+    if (PALETTES[tpl.theme]) {
       st.theme = tpl.theme; saveJSON(THEME_KEY, st.theme);
     }
     rerenderCanvas(canvas);
