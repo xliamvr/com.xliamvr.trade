@@ -952,7 +952,11 @@
 
     const lastSync = Number(state.lastPriceSyncMs) || 0;
     const ageSec = lastSync > 0 ? Math.max(0, Math.round((Date.now() - lastSync) / 1000)) : 9999;
-    const isFresh = Boolean(state.feedVerifiedLive) && lastSync > 0 && ageSec <= 120;
+    const activePairForBadge = state.signal.pair || 'XAUUSD';
+    const quoteKind = (state.pairQuoteKind && state.pairQuoteKind[activePairForBadge]) || '';
+    const quoteTs = Number(state.pairQuoteTsMs && state.pairQuoteTsMs[activePairForBadge]) || 0;
+    const quoteAgeSec = quoteTs > 0 ? Math.max(0, Math.round((Date.now() - quoteTs) / 1000)) : null;
+    const isFresh = quoteKind === 'LIVE' && quoteAgeSec !== null && quoteAgeSec <= 120;
 
     if (sourceEl) {
       sourceEl.textContent = `Sumber: ${state.priceSourceLabel || 'Belum Ada Feed Live'}`;
@@ -976,8 +980,12 @@
       if (isFresh) {
         badgeEl.textContent = 'LIVE';
         badgeEl.className = 'px-1.5 py-0.5 rounded bg-emerald-500/20 border border-emerald-400/40 text-[9px] font-mono font-extrabold text-emerald-300';
+      } else if (quoteKind === 'REFERENCE') {
+        badgeEl.textContent = 'REFERENSI';
+        badgeEl.className = 'px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/40 text-[9px] font-mono font-extrabold text-sky-300';
       } else if (lastSync > 0) {
-        badgeEl.textContent = 'STALE / DELAYED';
+        badgeEl.textContent = quoteAgeSec !== null && quoteAgeSec > 120
+          ? `DELAYED ${Math.round(quoteAgeSec / 60)}m` : 'DELAYED';
         badgeEl.className = 'px-1.5 py-0.5 rounded bg-amber-500/20 border border-amber-400/40 text-[9px] font-mono font-extrabold text-amber-300';
       } else {
         badgeEl.textContent = 'NO LIVE FEED';
@@ -1023,7 +1031,8 @@
     if (pEur) pEur.textContent = eurPrice !== null ? eurPrice.toFixed(5) : '--';
 
     const quotaEl = document.getElementById('td-quota-badge');
-    if (quotaEl) quotaEl.textContent = `Kuota TD hari ini: ${state.tdQuotaUsed || 0} / 800`;
+    if (quotaEl) quotaEl.textContent =
+      `Kuota TD tercatat lokal: ${state.tdQuotaUsed || 0} / 800 · est. aplikasi ±52/jam + worker ±10,5/jam`;
 
     updateFeedIntegrityStrip();
   }
@@ -1047,12 +1056,17 @@
         state.prices.BTCUSDT = px;
         state.pairFresh = state.pairFresh || {};
         state.pairUpdatedAtMs = state.pairUpdatedAtMs || {};
-        state.pairFresh.BTCUSDT = true;
+        const qts = Number(d.E || d.T || Date.now());
+        state.pairFresh.BTCUSDT = Date.now() - qts <= 120000;
         state.pairUpdatedAtMs.BTCUSDT = Date.now();
+        state.pairQuoteTsMs = state.pairQuoteTsMs || {};
+        state.pairQuoteKind = state.pairQuoteKind || {};
+        state.pairQuoteTsMs.BTCUSDT = qts;
+        state.pairQuoteKind.BTCUSDT = Date.now() - qts <= 120000 ? 'LIVE' : 'DELAYED';
         if (state.signal.pair === 'BTCUSDT') {
-          state.feedVerifiedLive = true;
+          state.feedVerifiedLive = state.pairQuoteKind.BTCUSDT === 'LIVE';
           state.lastPriceSyncMs = Date.now();
-          state.priceSourceLabel = 'Binance WebSocket Live';
+          state.priceSourceLabel = 'Binance WebSocket';
         }
         const now = Date.now();
         if (now - btcWsLastRenderMs >= 1000) {
@@ -1094,12 +1108,17 @@
           state.prices[tick.pair] = Number(tick.price);
           state.pairFresh = state.pairFresh || {};
           state.pairUpdatedAtMs = state.pairUpdatedAtMs || {};
-          state.pairFresh[tick.pair] = true;
+          const tickKind = tick.quoteKind || 'DELAYED';
+          state.pairFresh[tick.pair] = tickKind === 'LIVE';
           state.pairUpdatedAtMs[tick.pair] = Number(tick.fetchedAtMs) || Date.now();
+          state.pairQuoteTsMs = state.pairQuoteTsMs || {};
+          state.pairQuoteKind = state.pairQuoteKind || {};
+          state.pairQuoteTsMs[tick.pair] = Number(tick.quoteTsMs) || 0;
+          state.pairQuoteKind[tick.pair] = tickKind;
           if (tick.pair === state.signal.pair) {
-            state.feedVerifiedLive = true;
+            state.feedVerifiedLive = tickKind === 'LIVE';
             state.lastPriceSyncMs = state.pairUpdatedAtMs[tick.pair];
-            state.priceSourceLabel = `${tick.source || 'Live'} Live`;
+            state.priceSourceLabel = tick.source || 'Sumber harga';
           }
           renderPriceDisplays();
           pushLivePriceToChart();
@@ -1114,10 +1133,12 @@
           const parsedFetchedAt = Number(live.fetchedAtMs || live.timestampMs || 0);
           state.pairFresh = live.pairFresh || state.pairFresh || {};
           state.pairUpdatedAtMs = live.pairUpdatedAtMs || state.pairUpdatedAtMs || {};
-          const activePairFresh = live.pairFresh
-            ? Boolean(live.pairFresh[state.signal.pair])
-            : Boolean(live.liveUpdated);
-          liveVerified = Boolean(activePairFresh && anyPriceInPayload);
+          state.pairQuoteTsMs = live.pairQuoteTsMs || state.pairQuoteTsMs || {};
+          state.pairQuoteKind = live.pairQuoteKind || state.pairQuoteKind || {};
+          const activeKind = state.pairQuoteKind[state.signal.pair] || '';
+          const activeQuoteAge = Number(state.pairQuoteTsMs[state.signal.pair]) > 0
+            ? Date.now() - Number(state.pairQuoteTsMs[state.signal.pair]) : Infinity;
+          liveVerified = Boolean(activeKind === 'LIVE' && activeQuoteAge <= 120000 && anyPriceInPayload);
           if (liveVerified) {
             fetchedAtMs = parsedFetchedAt > 0 ? parsedFetchedAt : Date.now();
             if (live.source) sourceTag = String(live.source);
@@ -1187,7 +1208,7 @@
       if (Array.isArray(res) && res.length > 0) return res;
     }
     if (typeof bucket.getCachedCandles === 'function') {
-      const cached = bucket.getCachedCandles(sym, tf, { allowStale: true });
+      const cached = bucket.getCachedCandles(sym, tf, { allowStale: true, instrumentScope: 'spot' });
       if (cached && Array.isArray(cached.candles) && cached.candles.length > 0) return cached.candles;
     }
     if (bucket.cache && typeof bucket.cache === 'object') {
@@ -1539,6 +1560,9 @@
         maxTpReached: 0,
         expiresAt: Number(sig.expiresAtMs) || (foundAt + 4 * 3600000),
         lastObservedAt: foundAt,
+        instrumentId: sig.instrumentId || (sig.pair === 'US100' ? '^NDX' : sig.pair),
+        instrumentLabel: sig.instrumentLabel ||
+          (sig.pair === 'US100' ? '^NDX · indeks Nasdaq (bukan CFD US100)' : sig.pair + ' spot'),
         source: 'worker-snapshot'
       });
       added += 1;
@@ -4625,12 +4649,13 @@
       showToast('Belum ada data jurnal untuk di-export.', 'warn');
       return;
     }
-    const headers = ['Waktu', 'SignalId', 'Akun', 'Pair', 'Timeframe', 'MethodKey', 'Metode', 'Arah', 'Skor', 'KelompokSkor', 'Entry', 'SL', 'TP1', 'TP2', 'Lot', 'Diambil', 'Hasil', 'Pips', 'R'];
+    const headers = ['Waktu', 'SignalId', 'Akun', 'Pair', 'Instrumen', 'Timeframe', 'MethodKey', 'Metode', 'Arah', 'Skor', 'KelompokSkor', 'Entry', 'SL', 'TP1', 'TP2', 'Lot', 'Diambil', 'Hasil', 'Pips', 'R'];
     const rows = state.tradeLogs.map((r) => [
       `"${r.timeLabel}"`,
       `"${r.signalId || ''}"`,
       `"${r.accountName}"`,
       r.pair,
+      `"${r.instrumentLabel || (r.pair === 'US100' ? '^NDX indeks Nasdaq' : r.pair + ' spot')}"`,
       r.timeframe,
       `"${r.methodKey || ''}"`,
       `"${r.methodLabel}"`,
@@ -5036,7 +5061,7 @@
     setLiamChartStatus(pair, tf, 'loading');
     try {
       const cached = global.LiamCandles && global.LiamCandles.getCachedCandles
-        ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true }) : null;
+        ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true, instrumentScope: 'chart' }) : null;
       if (cached && Array.isArray(cached.candles) && cached.candles.length >= 20) {
         global.LiamChart.render(canvas, cached.candles, {
           pair, timeframe: tf, decimals: spec.decimals, pipSize: spec.pipSize,
@@ -5051,7 +5076,7 @@
       if (global.LiamCandles && typeof global.LiamCandles.fetchCandles === 'function') {
         liamChartLastFetchMs = Date.now();
         bundle = await global.LiamCandles.fetchCandles(pair, tf, {
-          ttlMs: chartCandleTtlMs(pair, tf), preferFree: true,
+          ttlMs: chartCandleTtlMs(pair, tf), preferFree: true, instrumentScope: 'chart',
           apiKey: state.config.tdApiKey || undefined,
           limit: 150, timeoutMs: 8000, force: Boolean(forceFetch)
         });
@@ -5065,7 +5090,7 @@
     if (candles.length < 20) {
       try {
         const cached2 = global.LiamCandles && global.LiamCandles.getCachedCandles
-          ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true }) : null;
+          ? global.LiamCandles.getCachedCandles(pair, tf, { allowStale: true, instrumentScope: 'chart' }) : null;
         if (cached2 && Array.isArray(cached2.candles) && cached2.candles.length >= 20) {
           candles = cached2.candles;
           bundle = { ...(bundle || {}), source: 'cache', fetchedAt: cached2.fetchedAt || null,
@@ -5381,7 +5406,7 @@
       if (!canvas || !global.LiamChart || !global.LiamCandles) continue;
       try {
         const bundle = await global.LiamCandles.fetchCandles(pn.pair, pn.tf, {
-          apiKey: state.config.tdApiKey, limit: 100
+          apiKey: state.config.tdApiKey, limit: 100, preferFree: true, instrumentScope: 'chart'
         });
         if (seq !== multiChartSeq) return;
         const spec = getPairSpecSafe(pn.pair);
@@ -6462,17 +6487,17 @@
     out.innerHTML = skeletonState(3, 'Mengambil candle historis asli');
     if (bar) { bar.classList.remove('hidden'); bar.value = 2; }
     try {
-      const fetchOpts = { apiKey: state.config.tdApiKey, limit };
+      const fetchOpts = { apiKey: state.config.tdApiKey, limit, preferFree: true, instrumentScope: 'chart' };
       const main = await global.LiamCandles.fetchCandles(pair, tf, fetchOpts);
       const candles = (main && main.candles) || [];
       let h1 = tf === 'H1' ? candles : [];
       let h4 = tf === 'H4' ? candles : [];
       if (tf !== 'H1') {
-        const r1 = await global.LiamCandles.fetchCandles(pair, 'H1', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500) });
+        const r1 = await global.LiamCandles.fetchCandles(pair, 'H1', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500), preferFree: true, instrumentScope: 'chart' });
         h1 = (r1 && r1.candles) || [];
       }
       if (tf !== 'H4') {
-        const r4 = await global.LiamCandles.fetchCandles(pair, 'H4', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500) });
+        const r4 = await global.LiamCandles.fetchCandles(pair, 'H4', { apiKey: state.config.tdApiKey, limit: Math.min(limit, 500), preferFree: true, instrumentScope: 'chart' });
         h4 = (r4 && r4.candles) || [];
       }
       out.innerHTML = skeletonState(4, 'Menjalankan engine bar demi bar');
@@ -6598,14 +6623,15 @@
     const age = state.lastPriceSyncMs ? Math.round((Date.now() - state.lastPriceSyncMs) / 1000) : null;
     rows.push(['Feed harga', state.feedVerifiedLive ? 'live' : 'belum terverifikasi',
       `${state.priceSourceLabel || '-'}${age !== null ? ` · update ${age} dtk lalu` : ''}`]);
-    rows.push(['Kuota TwelveData', `${state.tdQuotaUsed || 0}/800 hari ini`, 'berbagi aplikasi + worker']);
+    rows.push(['Kuota TwelveData', `${state.tdQuotaUsed || 0}/800 tercatat lokal hari ini`,
+      'harga+candle aplikasi; worker terpisah · est. gabungan ±62,5 kredit/jam']);
     ['XAUUSD', 'US100', 'BTCUSDT', 'EURUSD'].forEach((p) => {
       let info = 'cache candle kosong';
       try {
-        const c = global.LiamCandles.getCachedCandles(p, 'M15', { allowStale: true });
+        const c = global.LiamCandles.getCachedCandles(p, 'M15', { allowStale: true, instrumentScope: 'spot' });
         if (c && c.candles && c.candles.length) {
           const lastTs = c.candles[c.candles.length - 1].ts;
-          info = `${c.candles.length} candle M15 · terakhir ${Math.max(0, Math.round((Date.now() - lastTs) / 60000))} mnt lalu · ${c.source || '-'}`;
+          info = `${c.candles.length} candle M15 · terakhir ${Math.max(0, Math.round((Date.now() - lastTs) / 60000))} mnt lalu · ${c.instrumentLabel || c.source || '-'}`;
         }
       } catch (_) {}
       rows.push([`Candle ${p}`, info, p === 'US100' ? 'indeks, bukan CFD broker' : '']);
