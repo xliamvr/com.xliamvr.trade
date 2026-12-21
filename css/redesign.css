@@ -788,3 +788,37 @@ main .flex-nowrap{flex-wrap:nowrap}
    WebView. Aturan ini memastikan tidak ada sisa pengunci scroll. */
 html,body{height:auto!important;min-height:100%}
 #rd-bg,#rd-existence,#app-cold-intro.intro-hidden{pointer-events:none!important}
+
+/* ===== Perbaikan tombol melar panjang semua tab (screenshot Chart) =====
+   Akar: aturan audit `main .flex>button{flex-shrink:1}` + min-width:0
+   + overflow-wrap:break-word memaksa tombol menyusut di bawah lebar
+   teksnya; teks membungkus per huruf ke bawah jadi pill vertikal
+   raksasa (toolbar chart 19 tombol dijejalkan selebar layar, bukan
+   geser horizontal). Tombol tidak boleh menyusut di bawah isinya;
+   yang menyusut input/select, baris membungkus bila sempit. */
+main .flex>button{flex-shrink:0}
+main button{overflow-wrap:normal}
+main .flex>button.flex-1,main .grid>button{flex-shrink:1;min-width:0}
+/* Toolbar chart + strip TF: ringkas horizontal geser, tombol utuh */
+#liam-chart-toolbar,#chart-tf-favorites{
+  flex-wrap:nowrap!important;align-items:center;overflow-x:auto;overflow-y:hidden;
+  max-height:52px}
+#liam-chart-toolbar>button,#chart-tf-favorites>button{
+  flex:none!important;height:38px;min-height:38px;max-height:38px;
+  white-space:nowrap;align-self:center;padding-top:0;padding-bottom:0}
+#liam-chart-toolbar>[data-chart-panel]{flex:none}
+#liam-chart-stage:not(:fullscreen) #liam-chart-toolbar{height:44px}
+/* Layar penuh: toolbar vertikal kiri tetap seperti semula */
+#liam-chart-stage:fullscreen #liam-chart-toolbar{
+  max-height:none;height:auto;align-items:stretch;overflow-y:auto}
+#liam-chart-stage:fullscreen #liam-chart-toolbar>button{
+  height:auto;max-height:none;white-space:normal}
+/* Header: ticker tidak menimpa Panduan; strip tidak tumpang tindih
+   konten di bawahnya (header chart buram penuh, bukan transparan) */
+#header-ticker-text{overflow:hidden;text-overflow:ellipsis}
+html[data-active-tab="chart"] header{
+  background:var(--lt-bg)!important;backdrop-filter:none}
+#app-header .header-actions{flex:none}
+#app-header .header-ticker-btn{flex:1 1 auto;min-width:0}
+.olf-select-trigger{max-width:100%;min-width:0}
+.olf-select-trigger>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
