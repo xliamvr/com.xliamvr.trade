@@ -187,6 +187,41 @@ export default {
       return jsonResponse({ ok: true, sent });
     }
 
+    if (url.pathname === "/telegram/test" && request.method === "POST") {
+      const denied = requireAdmin(request, env);
+      if (denied) return denied;
+      if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) {
+        return jsonResponse({
+          ok: false,
+          error: "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID belum dipasang di Worker"
+        }, 503);
+      }
+      try {
+        const res = await fetchWithTimeout(
+          `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
+          {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              chat_id: env.TELEGRAM_CHAT_ID,
+              text: "✅ LiamvTrade — tes Telegram dari worker berhasil. Sinyal berikutnya akan masuk ke sini."
+            })
+          }
+        );
+        const data = await res.json().catch(() => null);
+        if (!res.ok || !data?.ok) {
+          return jsonResponse({
+            ok: false,
+            error: "Telegram menolak pesan tes",
+            telegramStatus: res.status
+          }, 502);
+        }
+        return jsonResponse({ ok: true, sent: true });
+      } catch (_) {
+        return jsonResponse({ ok: false, error: "Gagal menghubungi Telegram" }, 502);
+      }
+    }
+
     if (url.pathname === "/scan") {
       const denied = requireAdmin(request, env);
       if (denied) return denied;
