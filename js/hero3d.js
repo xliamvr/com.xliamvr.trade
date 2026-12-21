@@ -36,7 +36,7 @@
     if (window.THREE) return Promise.resolve(window.THREE);
     return new Promise(function (resolve, reject) {
       var s = document.createElement('script');
-      s.src = './js/vendor/three.min.js?v=6.7.0';
+      s.src = './js/vendor/three.min.js?v=6.8.0';
       s.async = true;
       s.onload = function () { window.THREE ? resolve(window.THREE) : reject(new Error('THREE kosong')); };
       s.onerror = reject;
