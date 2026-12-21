@@ -378,6 +378,27 @@ function snapshotSignalStatusLabel(sig) {
   if (status === "MISSED") return "TERLEWAT";
   return status;
 }
+function snapshotStageLabel(stage) {
+  return stage === "ACTIVE" ? "AKTIF"
+    : stage === "ENTRY" ? "ENTRY TERISI"
+    : stage === "RUNNING" ? "RUNNING"
+    : /^TP[123]$/.test(stage) ? stage + " KENA"
+    : stage === "SL" ? "SL KENA"
+    : stage === "MISSED" ? "TERLEWAT"
+    : stage === "EXPIRED" ? "KEDALUWARSA" : stage;
+}
+function appendSnapshotStage(sig, stage, atMs) {
+  if (!sig || !stage) return sig;
+  const history = Array.isArray(sig.statusHistory) ? sig.statusHistory.slice() : [];
+  const at = Number.isFinite(Number(atMs)) ? Number(atMs) : Date.now();
+  if (!history.some((e) => e && e.stage === stage)) {
+    history.push({ stage, label: snapshotStageLabel(stage), atMs: at });
+  }
+  sig.statusHistory = history
+    .sort((a, b) => Number(a.atMs) - Number(b.atMs))
+    .slice(-12);
+  return sig;
+}
 function normalizeSnapshotSignal(rawSig, nowMs) {
   if (!rawSig || !rawSig.pair || !rawSig.timeframe) return null;
   const sig = { ...rawSig };
@@ -402,6 +423,15 @@ function normalizeSnapshotSignal(rawSig, nowMs) {
   }
   sig.status = String(sig.status).toUpperCase();
   if (sig.status === "ACTIVE" && sig.expiresAtMs <= nowMs) sig.status = "EXPIRED";
+  sig.statusHistory = Array.isArray(sig.statusHistory) ? sig.statusHistory : [];
+  if (!sig.statusHistory.length) {
+    appendSnapshotStage(sig, "ACTIVE", sig.foundAtMs);
+    if (sig.entered) appendSnapshotStage(sig, "ENTRY", sig.triggeredAtMs || sig.foundAtMs);
+    for (let n = 1; n <= sig.maxTpReached; n++) {
+      appendSnapshotStage(sig, "TP" + n, sig.updatedAtMs || sig.foundAtMs);
+    }
+    if (sig.outcome === "SL") appendSnapshotStage(sig, "SL", sig.closedAtMs || sig.updatedAtMs);
+  }
   sig.statusLabel = snapshotSignalStatusLabel(sig);
   return sig;
 }
@@ -423,10 +453,19 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
   const candles = (Array.isArray(rawCandles) ? rawCandles : [])
     .map((c) => ({ ts: Number(c && c.ts), high: Number(c && c.high),
       low: Number(c && c.low), close: Number(c && c.close) }))
-    .filter((c) => Number.isFinite(c.ts) && c.ts >= sig.foundAtMs &&
+    .filter((c) => Number.isFinite(c.ts) && c.ts + tfMs > sig.foundAtMs &&
       c.ts <= nowMs && Number.isFinite(c.high) && Number.isFinite(c.low) &&
       Number.isFinite(c.close))
-    .sort((a, b) => a.ts - b.ts);
+    .sort((a, b) => a.ts - b.ts)
+    .filter((c, i, arr) => i === 0 || c.ts !== arr[i - 1].ts);
+  // Celah candle: hanya nilai sampai sebelum celah; sesudahnya UNKNOWN,
+  // bukan EXPIRED_NO_FILL/TP/SL karangan.
+  let firstGapIndex = -1;
+  for (let gi = 1; gi < candles.length; gi++) {
+    if (candles[gi].ts - candles[gi - 1].ts > tfMs * 1.5) { firstGapIndex = gi; break; }
+  }
+  const hasCandleGap = firstGapIndex >= 0;
+  if (hasCandleGap) candles.length = firstGapIndex;
   if (!candles.length) {
     if (sig.status === "ACTIVE" && sig.expiresAtMs <= nowMs) sig.status = "EXPIRED";
     sig.statusLabel = snapshotSignalStatusLabel(sig);
@@ -450,6 +489,11 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
       sig.triggeredAtMs = sig.triggeredAtMs || candles[filledBar].ts;
     }
     sig.closedAtMs = candle ? Math.min(nowMs, candle.ts + tfMs) : nowMs;
+    if (filledBar >= 0) appendSnapshotStage(sig, "ENTRY", sig.triggeredAtMs || (candles[filledBar] && candles[filledBar].ts));
+    for (let n = 1; n <= maxTp; n++) appendSnapshotStage(sig, "TP" + n, sig.closedAtMs);
+    if (outcome === "SL" || outcome === "MISSED" || /^EXPIRED/.test(outcome)) {
+      appendSnapshotStage(sig, outcome === "SL" ? "SL" : outcome === "MISSED" ? "MISSED" : "EXPIRED", sig.closedAtMs);
+    }
     sig.exitPrice = Number.isFinite(Number(exitPrice)) ? Number(exitPrice) : null;
     sig.updatedAtMs = nowMs;
     sig.statusLabel = snapshotSignalStatusLabel(sig);
@@ -459,7 +503,7 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
   if (filledBar < 0) {
     const entryCandles = candles.filter((c) => c.ts < sig.expiresAtMs);
     const entryCoverageOk = entryCandles.length > 0 &&
-      entryCandles[0].ts <= sig.foundAtMs + tfMs;
+      entryCandles[0].ts <= sig.foundAtMs;
     if (!entryCoverageOk) {
       if (sig.entered || sig.maxTpReached > 0) {
         const deadline = (Number(sig.triggeredAtMs) || sig.foundAtMs) +
@@ -494,14 +538,32 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
         continue;
       }
       filledBar = i;
+      sig.triggeredAtMs = sig.triggeredAtMs || c.ts;
+      appendSnapshotStage(sig, "ENTRY", c.ts);
       if (touchSlSide(c, sl)) return finish("SL", "SL", c, sl);
-      if (touchTp(c, tps[0])) maxTp = Math.max(maxTp, 1);
+      while (maxTp < 3 && touchTp(c, tps[maxTp])) {
+        maxTp += 1;
+        appendSnapshotStage(sig, "TP" + maxTp, c.ts + tfMs);
+      }
+      if (maxTp >= 3) return finish("TP3", "TP3", c, tps[2]);
       break;
     }
     if (filledBar < 0) {
-      if (nowMs >= sig.expiresAtMs && entryCandles.length >= entryExpiryBars) {
+      const coveredToExpiry = entryCandles.length > 0 &&
+        entryCandles[entryCandles.length - 1].ts >= sig.expiresAtMs - tfMs;
+      if (nowMs >= sig.expiresAtMs && coveredToExpiry && !hasCandleGap) {
         return finish("EXPIRED", "EXPIRED_NO_FILL",
           entryCandles[entryLimit - 1], entryCandles[entryLimit - 1].close);
+      }
+      if (nowMs >= sig.expiresAtMs && hasCandleGap) {
+        sig.status = "EXPIRED";
+        sig.outcome = sig.outcome || "UNKNOWN";
+        sig.closedAtMs = sig.closedAtMs || sig.expiresAtMs;
+        sig.statusReason = "Hasil tidak terdeteksi: celah candle sesudah sinyal";
+        appendSnapshotStage(sig, "EXPIRED", sig.closedAtMs);
+        sig.updatedAtMs = nowMs;
+        sig.statusLabel = snapshotSignalStatusLabel(sig);
+        return sig;
       }
       sig.status = sig.expiresAtMs <= nowMs ? "EXPIRED" : "ACTIVE";
       sig.updatedAtMs = nowMs;
@@ -541,21 +603,30 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
         ? finish("TP" + maxTp, "TP" + maxTp + "+BE", c, protective)
         : finish("SL", "SL", c, sl);
     }
-    if (maxTp < 3 && touchTp(c, tps[maxTp])) {
+    while (maxTp < 3 && touchTp(c, tps[maxTp])) {
       maxTp += 1;
-      if (maxTp >= 3) return finish("TP3", "TP3", c, tps[2]);
+      appendSnapshotStage(sig, "TP" + maxTp, c.ts + tfMs);
     }
+    if (maxTp >= 3) return finish("TP3", "TP3", c, tps[2]);
   }
   sig.entered = true;
   sig.triggeredAtMs = sig.triggeredAtMs || (candles[filledBar] && candles[filledBar].ts) || sig.foundAtMs;
   sig.maxTpReached = maxTp;
   const tradeDeadline = sig.triggeredAtMs + tradeMaxBars * tfMs;
-  if (nowMs >= tradeDeadline && tradeCandles.length >= filledBar + tradeMaxBars) {
+  if (nowMs >= tradeDeadline && !hasCandleGap && tradeCandles.length && tradeCandles[tradeCandles.length - 1].ts >= tradeDeadline - tfMs) {
     const last = tradeCandles[tradeLimit - 1];
     return finish(maxTp >= 1 ? "TP" + maxTp : "EXPIRED",
       maxTp >= 1 ? "TP" + maxTp + "+EXPIRED" : "EXPIRED", last, last.close);
   }
-  sig.status = maxTp > 0 ? "TP" + maxTp : "RUNNING";
+  if (nowMs >= tradeDeadline && hasCandleGap) {
+    sig.status = maxTp > 0 ? "TP" + maxTp : "EXPIRED";
+    sig.outcome = sig.outcome || "UNKNOWN";
+    sig.closedAtMs = sig.closedAtMs || tradeDeadline;
+    sig.statusReason = "Hasil akhir tidak terdeteksi: celah candle sesudah entry";
+    appendSnapshotStage(sig, "EXPIRED", sig.closedAtMs);
+  } else {
+    sig.status = maxTp > 0 ? "TP" + maxTp : "RUNNING";
+  }
   sig.updatedAtMs = nowMs;
   sig.statusLabel = snapshotSignalStatusLabel(sig);
   return sig;
@@ -614,7 +685,8 @@ function snapshotSignalSummary(sig, pair, tf, foundAtMs) {
     triggeredAtMs: null,
     maxTpReached: 0,
     closedAtMs: null,
-    exitPrice: null
+    exitPrice: null,
+    statusHistory: [{ stage: "ACTIVE", label: "AKTIF", atMs: foundAtMs }]
   };
 }
 
@@ -622,6 +694,14 @@ async function saveBackgroundSnapshot(env, partial) {
   let prev = null;
   try { prev = await env.LIAM_KV.get(SNAPSHOT_KEY, "json"); } catch (_) {}
   const nowMs = partial.updatedAtMs || Date.now();
+  const prevHistoryByKey = {};
+  for (const rawSig of [
+    ...((prev && Array.isArray(prev.signalHistory)) ? prev.signalHistory : []),
+    ...((prev && Array.isArray(prev.activeSignals)) ? prev.activeSignals : [])
+  ]) {
+    const normalized = normalizeSnapshotSignal(rawSig, nowMs);
+    if (normalized) prevHistoryByKey[normalized.key] = normalized;
+  }
 
   const resultsByKey = {};
   for (const r of (prev && Array.isArray(prev.results) ? prev.results : [])) {
@@ -685,7 +765,10 @@ async function saveBackgroundSnapshot(env, partial) {
       entered: Boolean(older.entered || newer.entered),
       triggeredAtMs: older.triggeredAtMs || newer.triggeredAtMs || null,
       occurrenceCount: Math.max(Number(older.occurrenceCount) || 1,
-        Number(newer.occurrenceCount) || 1)
+        Number(newer.occurrenceCount) || 1),
+      statusHistory: [...(older.statusHistory || []), ...(newer.statusHistory || [])]
+        .filter((e, i, arr) => e && arr.findIndex((x) => x && x.stage === e.stage) === i)
+        .sort((a, b) => Number(a.atMs) - Number(b.atMs)).slice(-12)
     };
   };
   // Migrasi snapshot lama: activeSignals lama menjadi benih riwayat.
@@ -712,6 +795,7 @@ async function saveBackgroundSnapshot(env, partial) {
         sig.outcome = sig.outcome || "UNKNOWN";
         sig.closedAtMs = sig.closedAtMs || nowMs;
         sig.statusReason = "Setup tidak ditemukan lagi pada scan berikutnya";
+        appendSnapshotStage(sig, "EXPIRED", sig.closedAtMs);
         sig.updatedAtMs = nowMs;
         sig.statusLabel = snapshotSignalStatusLabel(sig);
       }
@@ -752,6 +836,22 @@ async function saveBackgroundSnapshot(env, partial) {
       expirationTtl: 8 * 86400
     });
   } catch (_) {}
+  // Transisi tahap untuk push: hanya sinyal yang sudah ada sebelumnya
+  // (sinyal baru sudah di-push saat ditemukan, jangan dobel).
+  const statusEvents = [];
+  for (const sig of signalHistory) {
+    const before = prevHistoryByKey[sig.key];
+    if (!before || Number(before.foundAtMs) !== Number(sig.foundAtMs)) continue;
+    if (!before.entered && sig.entered) statusEvents.push({ sig, stage: "ENTRY" });
+    for (let n = (Number(before.maxTpReached) || 0) + 1;
+      n <= (Number(sig.maxTpReached) || 0); n++) {
+      statusEvents.push({ sig, stage: "TP" + n });
+    }
+    if (before.outcome !== "SL" && sig.outcome === "SL") {
+      statusEvents.push({ sig, stage: "SL" });
+    }
+  }
+  snapshot._statusEvents = statusEvents;
   return snapshot;
 }
 
@@ -958,7 +1058,7 @@ async function runScanner(env, forceAll = false) {
           await sendTelegram(env, sig, cfg.lot);
           await sendPushToAll(env, {
             title: `Sinyal ${sig.direction} ${pair} ${tf}`,
-            body: `${spec.instrumentLabel} | Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP2 ${signalSummary.tp2Fmt} | Skor ${sig.score} (${scoreGroupLabel(sig.score)})`,
+            body: `${spec.instrumentLabel} | Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP1 ${signalSummary.tp1Fmt} | TP2 ${signalSummary.tp2Fmt} | TP3 ${signalSummary.tp3Fmt} | Skor ${sig.score} (${scoreGroupLabel(sig.score)})`,
             tag: `signal-${signalKey}`,
             key: signalKey,
             signalKey,
@@ -995,7 +1095,7 @@ async function runScanner(env, forceAll = false) {
       timestampMs: Number(e.timestampMs),
       affectedPairs: Array.isArray(e.affectedPairs) ? e.affectedPairs : []
     }));
-  await saveBackgroundSnapshot(env, {
+  const savedSnapshot = await saveBackgroundSnapshot(env, {
     updatedAtMs: nowMs,
     workerStatus: "scan",
     lastScanSummary: logs.slice(0, 12),
@@ -1006,6 +1106,30 @@ async function runScanner(env, forceAll = false) {
     signalCandles: snapSignalCandles,
     newsNearest
   });
+  for (const event of savedSnapshot._statusEvents || []) {
+    const sig = event.sig;
+    const dedupeKey = `signal_status_push:${sig.key}:${sig.foundAtMs}:${event.stage}`;
+    try {
+      if (await env.LIAM_KV.get(dedupeKey)) continue;
+      const stageLabel = snapshotStageLabel(event.stage);
+      await sendPushToAll(env, {
+        title: `${event.stage === "SL" ? "🛑" : "✅"} ${stageLabel} — ${sig.pair} ${sig.timeframe}`,
+        body: `${sig.orderType || sig.direction} @ Entry ${sig.entryFmt} | SL ${sig.slFmt} | TP1 ${sig.tp1Fmt} | TP2 ${sig.tp2Fmt} | TP3 ${sig.tp3Fmt} | Tahap ${stageLabel}`,
+        tag: `signal-${sig.key}-${event.stage}`,
+        key: sig.key,
+        signalKey: sig.key,
+        pair: sig.pair,
+        timeframe: sig.timeframe,
+        stage: event.stage,
+        url: `./index.html?signalKey=${encodeURIComponent(sig.key)}`,
+        data: { key: sig.key, signalKey: sig.key, pair: sig.pair,
+          timeframe: sig.timeframe, stage: event.stage,
+          url: `./index.html?signalKey=${encodeURIComponent(sig.key)}` }
+      });
+      await env.LIAM_KV.put(dedupeKey, "1", { expirationTtl: 7 * 86400 });
+      logs.push(`Push tahap ${stageLabel}: ${sig.pair} ${sig.timeframe}`);
+    } catch (_) {}
+  }
 
   return logs;
 }
