@@ -4,8 +4,8 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v6.2.0';
-const ASSET_VERSION = '6.2.0';
+const CACHE_NAME = 'liamvtrade-cache-v6.3.0';
+const ASSET_VERSION = '6.3.0';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 /* URL precache sama persis dengan yang dimuat index.html (?v=...),
    agar tidak ada campuran versi di cache. */
@@ -137,7 +137,8 @@ self.addEventListener('push', (event) => {
       key: signalKey,
       signalKey,
       pair: data.pair || (data.data && data.data.pair) || '',
-      timeframe: data.timeframe || (data.data && data.data.timeframe) || ''
+      timeframe: data.timeframe || (data.data && data.data.timeframe) || '',
+      stage: data.stage || (data.data && data.data.stage) || ''
     }
   };
   event.waitUntil(self.registration.showNotification(title, options));
