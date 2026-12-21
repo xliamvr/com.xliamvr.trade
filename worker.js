@@ -369,7 +369,8 @@ function normalizeSpreadPipsConfig(raw) {
   const out = {};
   for (const pair of ["XAUUSD", "US100", "BTCUSDT", "EURUSD"]) {
     const v = raw ? Number(raw[pair]) : NaN;
-    if (Number.isFinite(v) && v >= 0 && v <= 500) out[pair] = v;
+    const cap = { XAUUSD: 10, US100: 12, BTCUSDT: 60, EURUSD: 5 }[pair] || 500;
+    if (Number.isFinite(v) && v >= 0) out[pair] = Math.min(cap, v);
   }
   return out;
 }
@@ -1012,10 +1013,26 @@ async function runScanner(env, forceAll = false) {
       if (!tfDue(tf)) {
         continue;
       }
-      // Hemat kuota TwelveData 800/hari: pair TD hanya discan M15/H1/H4.
-      // M5 tetap jalan untuk US100 (Yahoo) dan BTC (Coinbase) yang gratis.
+      // Hemat kuota TwelveData 800/hari: pair TD discan M15/H1/H4.
+      // Pengecualian adil: XAUUSD M5 hanya jendela killzone (London 02-05 &
+      // NY 07-11 NY, ~108 call/hari) agar peluangnya tidak jauh di bawah BTC
+      // yang M5 24 jam. EURUSD M5 tetap dilewati demi kuota.
       if (spec.source === "twelvedata" && tf === "M5" && !forceAll) {
-        continue;
+        const inKillzone = nyCtx.isJudasWindow ||
+          nyCtx.sessionName === "New York AM Killzone";
+        if (!(pair === "XAUUSD" && inKillzone)) continue;
+      }
+      // US100 = indeks ^NDX Yahoo, hanya sesi reguler NY 09:30-16:00 hari
+      // kerja. Di luar itu candle basi/gap semalam membuat gerbang stale &
+      // PD tidak adil; nyatakan tutup, jangan pura-pura NO_TRADE.
+      if (pair === "US100" && !forceAll) {
+        const nyMin = nyCtx.nyHour * 60 + nyCtx.nyMinute;
+        const rth = !nyCtx.isWeekend && nyMin >= 570 && nyMin < 960;
+        if (!rth) {
+          snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "SKIP",
+            reason: "Bursa AS tutup (di luar 09:30-16:00 NY)", atMs: nowMs });
+          continue;
+        }
       }
 
       try {
@@ -1053,9 +1070,16 @@ async function runScanner(env, forceAll = false) {
         const signals = evaluateConfiguredMethods(pair, tf, candles, h1Candles, cfg, nowMs, highImpactEvents);
 
         if (signals.length === 0) {
-          logs.push(`${pair} ${tf}: NO_TRADE (Belum ada setup ICT/SMC valid)`);
+          const diag = signals.diag || {};
+          const topGate = Object.entries(diag.gateStats || {})
+            .sort((a, b) => b[1] - a[1])[0];
+          const diagText = diag.reasonCode && diag.reasonCode !== "NO_SETUP"
+            ? diag.reasonCode
+            : topGate ? `gerbang ${topGate[0]} x${topGate[1]}` : "tanpa kandidat";
+          logs.push(`${pair} ${tf}: NO_TRADE (${diagText}, spread ${diag.spreadPipsUsed ?? "-"} pip)`);
           snapResults.push({ pair, timeframe: tf, instrumentId: spec.instrumentId, instrumentLabel: spec.instrumentLabel, status: "NO_TRADE",
-            reason: "Belum ada setup ICT/SMC valid", atMs: nowMs });
+            reason: `Belum ada setup valid (${diagText})`, gateStats: diag.gateStats || {},
+            spreadPipsUsed: diag.spreadPipsUsed ?? null, atMs: nowMs });
         } else {
           const best = signals.slice().sort((a, b) => Number(b.score) - Number(a.score))[0];
           const valid = signals.filter((x) => x.score >= cfg.minScore);
@@ -1825,7 +1849,8 @@ async function fetchHighImpactEvents(env) {
       pipSize: 0.1,
       pipValuePerLot: 10,
       baseAtrM15: 3.2,
-      defaultSpreadPips: 2.5
+      defaultSpreadPips: 2.5,
+      maxSpreadPips: 10
     },
     US100: {
       symbol: "US100",
@@ -1834,7 +1859,8 @@ async function fetchHighImpactEvents(env) {
       pipSize: 1.0,
       pipValuePerLot: 1,
       baseAtrM15: 34.0,
-      defaultSpreadPips: 2.0
+      defaultSpreadPips: 2.0,
+      maxSpreadPips: 12
     },
     BTCUSDT: {
       symbol: "BTCUSDT",
@@ -1843,7 +1869,8 @@ async function fetchHighImpactEvents(env) {
       pipSize: 1.0,
       pipValuePerLot: 1,
       baseAtrM15: 180.0,
-      defaultSpreadPips: 15.0
+      defaultSpreadPips: 15.0,
+      maxSpreadPips: 60
     },
     EURUSD: {
       symbol: "EURUSD",
@@ -1852,7 +1879,8 @@ async function fetchHighImpactEvents(env) {
       pipSize: 0.0001,
       pipValuePerLot: 10,
       baseAtrM15: 0.0014,
-      defaultSpreadPips: 1.0
+      defaultSpreadPips: 1.0,
+      maxSpreadPips: 5
     }
   };
 
@@ -2678,6 +2706,10 @@ async function fetchHighImpactEvents(env) {
     };
   }
 
+  function gateHit(ctx, code) {
+    if (ctx && ctx.gateStats) ctx.gateStats[code] = (ctx.gateStats[code] || 0) + 1;
+  }
+
   function finalizeSetupWithGates(params) {
     const {
       pair, timeframe, methodKey, direction, entry, sl,
@@ -2695,7 +2727,7 @@ async function fetchHighImpactEvents(env) {
     // Plafon jarak SL: struktur terlalu jauh untuk TF ini -> bukan setup TF ini.
     const slDistAtr = atrNow > 0 ? Math.abs(entry - sl) / atrNow : 0;
     const slCeilingAtr = timeframe === "M5" ? 2.5 : timeframe === "M15" ? 2.2 : 2.5;
-    if (slDistAtr > slCeilingAtr) return null;
+    if (slDistAtr > slCeilingAtr) { gateHit(ctx, "SL_CEILING"); return null; }
 
     if (Number.isFinite(zoneMin) && Number.isFinite(zoneMax)) {
       const zLow0 = Math.min(zoneMin, zoneMax);
@@ -2707,7 +2739,7 @@ async function fetchHighImpactEvents(env) {
     const isReversalSweep = methodKey === "sweep" || methodKey === "judas" || methodKey === "silver_bullet";
     const htfAligned = Boolean(htfBias && htfBias.direction === direction);
     const htfOpposite = Boolean(htfBias && htfBias.direction && htfBias.direction !== direction);
-    if (htfOpposite && !isReversalSweep) return null;
+    if (htfOpposite && !isReversalSweep) { gateHit(ctx, "HTF_OPPOSITE"); return null; }
 
     // GERBANG PREMIUM/DISCOUNT: BUY hanya di discount, SELL hanya di premium
     // dealing range 60 candle tertutup; toleransi 5% di sekitar equilibrium.
@@ -2716,8 +2748,8 @@ async function fetchHighImpactEvents(env) {
     if (ctx && ctx.range60) {
       const { high, low } = ctx.range60;
       pdPct = Math.round(((entry - low) / (high - low)) * 100);
-      if (direction === "BUY" && pdPct > 55) return null;
-      if (direction === "SELL" && pdPct < 45) return null;
+      if (direction === "BUY" && pdPct > 55) { gateHit(ctx, "PD_GATE"); return null; }
+      if (direction === "SELL" && pdPct < 45) { gateHit(ctx, "PD_GATE"); return null; }
       pdPoints = (direction === "BUY" && pdPct <= 45) || (direction === "SELL" && pdPct >= 55) ? 0.8 : 0.3;
     }
 
@@ -2726,7 +2758,7 @@ async function fetchHighImpactEvents(env) {
       swingHigh, swingLow, atrNow, pair, spreadPrice, preferredTargets
     );
     const targets = tpBundle.targets;
-    if (!targets.length || targets[0].rr < MIN_RR_TP1) return null;
+    if (!targets.length || targets[0].rr < MIN_RR_TP1) { gateHit(ctx, "RR_TP"); return null; }
 
     // VALIDASI ENTRY vs HARGA LIVE: setup terlewat / invalid / terlalu jauh
     // tidak boleh VALID. Entry limit BUY harus belum ditembus ke bawah zona,
@@ -2745,7 +2777,7 @@ async function fetchHighImpactEvents(env) {
         if (Number.isFinite(zoneMax) && livePrice > Math.max(zoneMin, zoneMax) + tol) return null;
       }
       entryDistanceAtr = atrNow > 0 ? Math.abs(livePrice - entry) / atrNow : 0;
-      if (entryDistanceAtr > 1.5) return null;
+      if (entryDistanceAtr > 1.5) { gateHit(ctx, "ENTRY_DIST"); return null; }
     }
 
     // SKOR BOBOT KONFLUENSI (lihat dokumentasi header file).
@@ -3291,7 +3323,7 @@ async function fetchHighImpactEvents(env) {
     const atrNow = Math.max(spec.pipSize * 2, rawAtr);
     // Spread bisa diatur pengguna (broker masing-masing); bawaan estimasi lama.
     const spreadPipsUsed = Number.isFinite(Number(opts.spreadPips)) && Number(opts.spreadPips) >= 0
-      ? Math.min(500, Number(opts.spreadPips)) : spec.defaultSpreadPips;
+      ? Math.min(spec.maxSpreadPips || 500, Number(opts.spreadPips)) : spec.defaultSpreadPips;
     const spreadPrice = spreadPipsUsed * spec.pipSize;
 
     const swings = detectFractalSwings(candles, 3, 3);
@@ -3307,7 +3339,8 @@ async function fetchHighImpactEvents(env) {
       swings, shifts, fvgList, obList,
       liquidityLevels: liqInfo.levels, latestAsia: liqInfo.latestAsia,
       sweeps, htfBias, nyCtx,
-      range60: dealingRange(candles, 60)
+      gateStats: {},
+      range60: dealingRange(candles, { M5: 60, M15: 32, H1: 24, H4: 16 }[timeframe] || 32)
     };
 
     const detectors = {
@@ -3330,6 +3363,8 @@ async function fetchHighImpactEvents(env) {
     if (!validSetups.length) {
       const res = blockedResult(pair, timeframe, requestedMethod, "NO_SETUP", "NO_SETUP",
         `Belum ada setup ${METHOD_LABELS[requestedMethod]} yang memenuhi gerbang struktur, premium/discount, entry live & RR net >= 1:${MIN_RR_TP1} pada ${pair} ${timeframe}.`);
+      res.gateStats = ctx.gateStats;
+      res.spreadPipsUsed = spreadPipsUsed;
       res.htfBias = htfBias;
       res.swingHigh = swings.swingHighs.length ? swings.swingHighs[swings.swingHighs.length - 1].price : null;
       res.swingLow = swings.swingLows.length ? swings.swingLows[swings.swingLows.length - 1].price : null;
@@ -3423,7 +3458,11 @@ function evaluateConfiguredMethods(pair, timeframe, candles, h1Candles, cfg, now
   };
   if (cfg.methods.includes("auto")) {
     const res = core.buildSignalSetup({ ...baseInput, method: "auto" });
-    return res && res.valid ? [res] : [];
+    if (res && res.valid) return [res];
+    const empty = [];
+    empty.diag = res ? { reasonCode: res.reasonCode, gateStats: res.gateStats || {},
+      spreadPipsUsed: res.spreadPipsUsed } : null;
+    return empty;
   }
   const setups = [];
   for (const m of cfg.methods) {
