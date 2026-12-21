@@ -648,3 +648,37 @@ html:not([data-theme="olympus"]) .brand-card{background:rgba(0,0,0,.72)!importan
 html:not([data-theme="olympus"]) .brand-card .text-amber-300{color:#fcd34d!important}
 html:not([data-theme="olympus"]) .brand-card .text-slate-300{color:#e2e8f0!important}
 html:not([data-theme="olympus"]) .brand-card .text-slate-400{color:#cbd5e1!important}
+
+/* ===== Overflow horizontal HP/APK 360-430px =====
+   Penyebab: anak flex/grid (terutama input) punya min-width:auto,
+   sehingga baris input+tombol memaksa kartu lebih lebar dari viewport.
+   overflow-x:hidden di body hanya memotongnya (tombol Pakai ID hilang). */
+html,body{max-width:100%;overflow-x:clip}
+main,.tab-pane,.glass-card,header,footer,[id^="modal-"]>div{
+  min-width:0;max-width:100%}
+main .flex>*,main .grid>*,header .flex>*,[id^="modal-"] .flex>*,[id^="modal-"] .grid>*{
+  min-width:0}
+input,select,textarea{max-width:100%;min-width:0}
+img,canvas,svg,video,iframe{max-width:100%}
+pre,code{max-width:100%;overflow-wrap:anywhere}
+main button,main label,[id^="modal-"] button{
+  max-width:100%;overflow-wrap:break-word}
+main .grid>button,main .grid>label{white-space:normal;line-height:1.25}
+/* Baris input + tombol berderet: input menyusut, tombol tetap terbaca */
+main .flex>input.flex-1,main .flex>select.flex-1{flex:1 1 0;min-width:0}
+main .flex>button{flex-shrink:1}
+/* ID Sync: ID panjang satu baris penuh, Salin + Pakai ID Ini di bawahnya */
+div:has(>#cfg-sync-id){flex-wrap:wrap}
+#cfg-sync-id{flex:1 1 100%;width:100%;text-overflow:ellipsis}
+div:has(>#cfg-sync-id)>button{flex:1 1 0;white-space:nowrap}
+/* Broadcast & kode member: sama, jangan dorong kartu keluar layar */
+div:has(>#owner-broadcast-input),div:has(>#member-label-input){flex-wrap:wrap}
+#owner-broadcast-input,#member-label-input{flex:1 1 180px;min-width:0}
+div:has(>#owner-broadcast-input)>button,
+div:has(>#member-label-input)>button{flex:0 1 auto;white-space:nowrap}
+@media (max-width:430px){
+  main{padding-left:12px;padding-right:12px}
+  .glass-card{padding-left:14px;padding-right:14px}
+  html[data-active-tab="chart"] main{padding-left:6px;padding-right:6px}
+  html[data-active-tab="chart"] #tab-chart .glass-card{padding-left:10px;padding-right:10px}
+}
