@@ -4,8 +4,8 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v6.4.0';
-const ASSET_VERSION = '6.4.0';
+const CACHE_NAME = 'liamvtrade-cache-v6.5.0';
+const ASSET_VERSION = '6.5.0';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 /* URL precache sama persis dengan yang dimuat index.html (?v=...),
    agar tidak ada campuran versi di cache. */
