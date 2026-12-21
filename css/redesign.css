@@ -344,7 +344,9 @@ html[data-motion-tier="off"] #rd-wheel .rd-ring,html[data-motion-tier="off"] #rd
 html[data-theme] #rd-hero{background:none!important}
 #rd-hero canvas{
   display:block;width:100%;height:min(46vh,320px);min-height:250px;
-  touch-action:none;cursor:grab;background:transparent;
+  /* pan-y: geser vertikal = scroll halaman bawaan browser (jangan
+     touch-action:none, hero menelan scroll); horizontal tetap putar */
+  touch-action:pan-y;cursor:grab;background:transparent;
 }
 #rd-hero canvas:active{cursor:grabbing}
 #rd-hero .rd-hero-fallback{
@@ -653,7 +655,11 @@ html:not([data-theme="olympus"]) .brand-card .text-slate-400{color:#cbd5e1!impor
    Penyebab: anak flex/grid (terutama input) punya min-width:auto,
    sehingga baris input+tombol memaksa kartu lebih lebar dari viewport.
    overflow-x:hidden di body hanya memotongnya (tombol Pakai ID hilang). */
-html,body{max-width:100%;overflow-x:clip}
+/* JANGAN overflow-x:clip di html+body: di WebView APK itu membuat
+   viewport tidak bisa scroll vertikal (bug v6.4/v6.5). Horizontal
+   dijaga min-width:0 di bawah + overflow-x:hidden body saja. */
+html{max-width:100%;overflow-x:visible;overflow-y:visible}
+body{max-width:100%;overflow-x:hidden;overflow-y:visible}
 main,.tab-pane,.glass-card,header,footer,[id^="modal-"]>div{
   min-width:0;max-width:100%}
 main .flex>*,main .grid>*,header .flex>*,[id^="modal-"] .flex>*,[id^="modal-"] .grid>*{
@@ -776,3 +782,9 @@ main table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolli
 main .flex{flex-wrap:wrap}
 main .flex-nowrap{flex-wrap:nowrap}
 #liam-chart-toolbar{flex-wrap:nowrap}
+
+/* ===== Scroll vertikal HP/APK: jaring pengaman =====
+   Akar bug: overflow-x:clip html+body (v6.4) mematikan scroll viewport
+   WebView. Aturan ini memastikan tidak ada sisa pengunci scroll. */
+html,body{height:auto!important;min-height:100%}
+#rd-bg,#rd-existence,#app-cold-intro.intro-hidden{pointer-events:none!important}
