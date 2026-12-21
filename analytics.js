@@ -44,7 +44,7 @@
     var out = {};
     PAIRS.forEach(function (p) {
       var v = raw ? num(raw[p]) : null;
-      out[p] = v !== null && v >= 0 && v <= 500 ? v : DEFAULT_SPREAD_PIPS[p];
+      out[p] = v !== null && v >= 0 ? Math.min({XAUUSD:10,US100:12,BTCUSDT:60,EURUSD:5}[p]||500, v) : DEFAULT_SPREAD_PIPS[p];
     });
     return out;
   }
