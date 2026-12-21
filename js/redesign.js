@@ -271,7 +271,7 @@
     function loadHero3d() {
       if (loaded) return; loaded = true;
       var sc = document.createElement('script');
-      sc.src = './js/hero3d.js?v=6.4.0'; sc.async = true;
+      sc.src = './js/hero3d.js?v=6.5.0'; sc.async = true;
       sc.onerror = function () {
         var c = $('rd-hero-canvas');
         if (c) c.outerHTML = '<img class="rd-hero-fallback" src="./logo-liamvtrade.png" alt="Logo LiamvTrade" />';
@@ -629,10 +629,21 @@
   function collapsibleCards() {
     document.querySelectorAll('.tab-pane .glass-card').forEach(function (card) {
       if (card.dataset.rdCard || card.tagName === 'DETAILS') return;
-      var head = card.querySelector('h2,h3');
-      var title = head ? (head.textContent || '').trim() :
-        ((card.querySelector('.text-xs.font-extrabold,.text-sm.font-extrabold') || {}).textContent || '').trim();
+      /* Kartu dengan tombol Buka/Tutup sendiri tidak dilipat dobel:
+         Sinyal Worker, Riwayat Sinyal, kartu sinyal utama. */
+      if (card.id === 'worker-active-signals' || card.id === 'signal-history-menu' ||
+          card.id === 'main-sniper-card') return;
+      if (card.querySelector('[onclick*="toggleWorkerSignalsCard"],' +
+          '[onclick*="toggleSignalHistoryCard"]')) return;
+      var head = card.querySelector('h2,h3') ||
+        card.querySelector('.text-xs.font-extrabold,.text-sm.font-extrabold');
+      var title = head ? (head.textContent || '').trim() : '';
       if (!title || KEEP_OPEN.test(title)) return;
+      /* Kepala harus anak langsung kartu; tanpa itu kartu terlipat jadi
+         pill kosong misterius (semua anak tersembunyi). */
+      var headChild = head;
+      while (headChild && headChild.parentNode !== card) headChild = headChild.parentNode;
+      if (!headChild) return;
       card.dataset.rdCard = '1';
       var key = 'rd-card-' + slug(title);
       var saved = null;
@@ -649,9 +660,7 @@
       card.classList.add('rd-card');
       card.classList.toggle('rd-collapsed', !open);
       /* tandai anak kepala agar tetap terlihat saat dilipat */
-      var headChild = head;
-      while (headChild && headChild.parentNode !== card) headChild = headChild.parentNode;
-      if (headChild) headChild.classList.add('rd-card-head');
+      headChild.classList.add('rd-card-head');
       card.appendChild(btn);
       if (headChild) {
         headChild.style.cursor = 'pointer';
