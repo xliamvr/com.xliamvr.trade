@@ -381,10 +381,15 @@
           r: -1 - spreadPrice / risk, exitBar: i, filledBar: i, maxTp: 0,
           exitPrice: sl };
       }
-      if (touchTp(c, tps[0])) {
-        maxTp = 1;
-        realized += PARTIAL_WEIGHTS[0] * Math.abs(tps[0] - entry) / risk;
-        remaining -= PARTIAL_WEIGHTS[0];
+      while (maxTp < 3 && touchTp(c, tps[maxTp])) {
+        realized += PARTIAL_WEIGHTS[maxTp] * Math.abs(tps[maxTp] - entry) / risk;
+        remaining -= PARTIAL_WEIGHTS[maxTp];
+        maxTp += 1;
+      }
+      if (maxTp >= 3) {
+        return { filled: true, terminal: true, outcome: "TP3",
+          r: realized - spreadPrice / risk, exitBar: i, filledBar: i,
+          maxTp: 3, exitPrice: tps[2] };
       }
       break;
     }
@@ -413,9 +418,13 @@
           exitBar: j, filledBar: filledBar, maxTp: maxTp, exitPrice: slPrice };
       }
       if (hitTp) {
-        realized += PARTIAL_WEIGHTS[maxTp] * Math.abs(nextTp - entry) / risk;
-        remaining -= PARTIAL_WEIGHTS[maxTp];
-        maxTp += 1;
+        // Harga yang mencapai TP lebih jauh pasti melewati TP sebelumnya
+        // pada candle yang sama (SL/BE sudah dinilai dulu di atas).
+        while (maxTp < 3 && touchTp(bar, tps[maxTp])) {
+          realized += PARTIAL_WEIGHTS[maxTp] * Math.abs(tps[maxTp] - entry) / risk;
+          remaining -= PARTIAL_WEIGHTS[maxTp];
+          maxTp += 1;
+        }
         if (maxTp >= 3) {
           return { filled: true, terminal: true, outcome: "TP3",
             r: realized - spreadPrice / risk, exitBar: j,
