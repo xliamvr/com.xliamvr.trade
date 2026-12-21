@@ -2058,7 +2058,9 @@
       '<div class="flex items-center justify-between gap-2 flex-wrap">' +
         '<div class="text-xs font-extrabold text-cyan-300">SINYAL WORKER · AKTIF & TERAKHIR</div>' +
         '<span class="text-[10px] font-mono text-slate-400">' +
-          visibleList.length + '/' + list.length + ' tampil · scan latar belakang · ' +
+          (signalCardPrefs.workerCollapsed
+            ? list.length + ' sinyal tersimpan · ketuk Buka · '
+            : visibleList.length + '/' + list.length + ' tampil · scan latar belakang · ') +
           escapeHtml(backgroundSnapshot && backgroundSnapshot.updatedAtMs ? formatSnapshotAge(backgroundSnapshot.updatedAtMs, now) : 'riwayat lokal') + '</span>' +
         '<button type="button" onclick="toggleWorkerSignalsCard()" aria-expanded="' +
           (signalCardPrefs.workerCollapsed ? 'false' : 'true') +
