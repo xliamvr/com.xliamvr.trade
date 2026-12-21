@@ -682,3 +682,97 @@ div:has(>#member-label-input)>button{flex:0 1 auto;white-space:nowrap}
   html[data-active-tab="chart"] main{padding-left:6px;padding-right:6px}
   html[data-active-tab="chart"] #tab-chart .glass-card{padding-left:10px;padding-right:10px}
 }
+
+/* ===== Audit screenshot APK 360-430px: header, kartu lipat, hero, dock ===== */
+/* Tombol lipat berlabel: yang berputar hanya chevron, bukan teks Buka/Tutup */
+.rd-card:not(.rd-collapsed) .rd-card-toggle{transform:none}
+.rd-card-toggle svg{transition:transform .35s cubic-bezier(.22,1.3,.36,1)}
+.rd-card:not(.rd-collapsed) .rd-card-toggle svg{transform:rotate(180deg)}
+.rd-card-toggle{z-index:5;white-space:nowrap}
+/* Kepala kartu: judul dapat ruang, kontrol membungkus ke baris bawah,
+   tidak lagi membungkus per kata sempit (Cloud Scanner/AKTIF/Buka) */
+.rd-card-head:not(.grid){display:flex;flex-wrap:wrap;align-items:flex-start;gap:8px;min-width:0}
+.rd-card-head>*{min-width:0}
+.rd-card-head>div:first-child{flex:1 1 190px}
+.rd-card-head>label,.rd-card-head>button,.rd-card-head>span{flex:none;margin-left:auto}
+.rd-card .rd-card-head{padding-right:78px}
+.glass-card h2.gsap-scroll-title{font-size:clamp(19px,5.4vw,24px);line-height:1.2;overflow-wrap:break-word}
+.glass-card h3.gsap-scroll-title{font-size:clamp(17px,4.8vw,21px);line-height:1.2}
+/* Kartu kosong tidak boleh jadi pill putih misterius */
+.glass-card:empty{display:none!important}
+.rd-card.rd-collapsed{min-height:64px}
+.rd-card.rd-collapsed .rd-card-head{align-items:center}
+/* Judul pair sinyal: font UI tegas, bukan blackletter yang terlihat rusak */
+#sig-pair-tf{font-family:var(--font-ui);font-weight:900;letter-spacing:.01em;
+  font-size:clamp(19px,5.6vw,23px);color:var(--lt-text);text-shadow:none;white-space:nowrap}
+#sig-expiry-timer{white-space:nowrap;flex:none}
+#main-sniper-card .flex:has(>#sig-pair-tf){flex-wrap:wrap}
+/* Header HP: logo saja + ticker fleksibel + Panduan + 3 tema muat 360px.
+   Tombol Kesehatan disembunyikan di HP sempit; strip sumber di bawahnya
+   tetap bisa diketuk untuk membuka Kesehatan Sistem. */
+@media (max-width:430px){
+  #app-header{padding:8px 10px}
+  #app-header .header-main-row{gap:6px;flex-wrap:nowrap}
+  #app-header .header-brand{flex:none;gap:0}
+  #app-header .header-brand>div{display:none}
+  #app-header .header-logo{width:32px;height:32px}
+  #app-header .header-ticker-btn{flex:1 1 auto;min-width:0;justify-content:center;
+    padding:6px 8px;gap:5px}
+  #header-ticker-text{font-size:11px;overflow:visible;text-overflow:clip}
+  #header-feed-status-badge{flex:none}
+  #app-header .header-actions{gap:5px;flex:none}
+  #app-header .header-actions>button[aria-label="Kesehatan Sistem"]{display:none}
+  #app-header .header-actions>button[aria-label="Panduan"]{
+    min-width:0;height:34px;padding:0 9px;font-size:10px}
+  #rd-theme-picker{gap:3px}
+  #rd-theme-picker button{width:30px;height:30px}
+  #rd-theme-picker svg{width:15px;height:15px}
+  /* Strip sumber/sync: dua baris terbaca, tidak sempit/terpotong */
+  #app-header>button:has(>#header-feed-source){
+    flex-wrap:wrap;row-gap:1px;font-size:9.5px;line-height:1.45}
+  #header-feed-source{flex:1 1 100%;white-space:normal;overflow:visible;text-overflow:clip}
+  #header-feed-timestamp{margin-left:0}
+  #background-snapshot-strip{white-space:normal;overflow:visible;text-overflow:clip;
+    font-size:9.5px;line-height:1.45}
+}
+@media (max-width:380px){
+  #header-feed-status-badge{display:none}
+  #header-ticker-text{font-size:10.5px}
+}
+/* Hero: caption di bawah model (tidak menimpa/terpotong kiri),
+   tinggi proporsional, pemilih karakter ringkas */
+#rd-hero{margin:0}
+#rd-hero canvas,#rd-hero .rd-hero-fallback{
+  height:clamp(238px,40vh,304px);min-height:238px}
+#rd-hero .rd-hero-cap{position:static;display:flex;flex-wrap:wrap;gap:2px 12px;
+  justify-content:space-between;align-items:flex-end;padding:2px 4px 0}
+#rd-hero .rd-hero-title{font-size:clamp(21px,6.4vw,28px);white-space:nowrap}
+#rd-hero .rd-hero-sub{white-space:nowrap}
+#rd-hero-picker{top:0;right:0;gap:5px}
+#rd-hero-picker button{height:36px;padding:0 8px}
+@media (max-width:380px){
+  #rd-hero-picker button span{display:none}
+  #rd-hero-picker button{width:36px;padding:0;justify-content:center}
+}
+/* Chip ringkasan Home: sub-teks membungkus rapi, tidak menempel/terpotong */
+.rd-summary{grid-template-columns:repeat(2,minmax(0,1fr))}
+.rd-chip{min-width:0;padding:11px 12px}
+.rd-chip .v{font-size:clamp(16px,5vw,21px)}
+.rd-chip .s{white-space:normal;overflow:visible;text-overflow:clip;
+  line-height:1.45;word-spacing:.12em;overflow-wrap:break-word}
+/* Baris Mode Lengkap tidak terpotong kanan */
+#tab-beranda>div:has(>#btn-beranda-cockpit-toggle){
+  flex-wrap:wrap;gap:6px 10px}
+#btn-beranda-cockpit-toggle{margin-left:auto;white-space:nowrap;flex:none}
+/* Dock tidak menutupi konten terakhir; ruang scroll cukup */
+body{padding-bottom:calc(132px + env(safe-area-inset-bottom,0px))}
+main{padding-bottom:16px}
+html{scroll-padding-bottom:132px}
+/* Grid padat semua tab: tombol pair/status muat tanpa teks terpotong */
+main .grid-cols-5>button{padding-left:2px;padding-right:2px;font-size:10px;
+  white-space:normal;overflow-wrap:anywhere;line-height:1.2}
+main .grid-cols-4>button{min-width:0}
+main table{display:block;max-width:100%;overflow-x:auto;-webkit-overflow-scrolling:touch}
+main .flex{flex-wrap:wrap}
+main .flex-nowrap{flex-wrap:nowrap}
+#liam-chart-toolbar{flex-wrap:nowrap}
