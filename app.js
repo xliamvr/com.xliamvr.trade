@@ -508,10 +508,17 @@
 
   let modalReturnFocus = null;
   function syncModalScrollLock() {
-    const anyOpen = document.querySelector('[id^="modal-"]:not(.hidden), #news-detail-modal:not(.hidden), #custom-option-sheet:not(.hidden)');
+    // Hanya modal yang benar-benar terlihat yang boleh mengunci scroll;
+    // sisa lock dari sesi/modal lama tidak boleh membuat halaman macet.
+    const anyOpen = Array.from(document.querySelectorAll('[id^="modal-"], #news-detail-modal, #custom-option-sheet'))
+      .some((m) => !m.classList.contains('hidden') && getComputedStyle(m).display !== 'none');
     document.documentElement.style.overflow = anyOpen ? 'hidden' : '';
     document.body.style.overflow = anyOpen ? 'hidden' : '';
   }
+  // Bersihkan lock tertinggal saat aplikasi dibuka/kembali terlihat.
+  document.addEventListener('DOMContentLoaded', syncModalScrollLock);
+  window.addEventListener('pageshow', syncModalScrollLock);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) syncModalScrollLock(); });
   function openModal(id) {
     const m = document.getElementById(id);
     if (!m) return;
