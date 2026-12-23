@@ -104,7 +104,8 @@
     smc_ob: "SMC Order Block + FVG Confluence",
     sweep: "Liquidity Sweep + MSS",
     silver_bullet: "ICT Silver Bullet (Time-Window FVG)",
-    ote: "FIB OTE (0.62–0.79 / Entry 0.705)"
+    ote: "FIB OTE (0.62–0.79 / Entry 0.705)",
+    xliamvr_v6: "XLIAMVR V6 (Sweep Skor Konfluensi M5)"
   };
 
   function normalizePair(pair) {
@@ -129,6 +130,7 @@
     if (m === "liq_sweep" || m === "sweep") return "sweep";
     if (m === "sb" || m === "silver_bullet") return "silver_bullet";
     if (m === "fib_ote" || m === "ote") return "ote";
+    if (m === "xliamvr" || m === "xliamvr_v6" || m === "v6") return "xliamvr_v6";
     return METHOD_LABELS[m] ? m : "auto";
   }
 
@@ -1444,6 +1446,203 @@
     });
   }
 
+
+  // XLIAMVR V6 — khusus XAUUSD M5. Sweep swing (len 5, lookback 80) pada
+  // candle tertutup terakhir + skor konfluensi /9 (sweep 2; EMA20/50,
+  // close vs EMA200, RSI14, Stochastic 14-3-3, MACD 12-26-9, Bollinger
+  // 20-2, zona Fib range 50 bar masing-masing 1). Ambang skor >= 3.
+  // Entry market di close candle sweep, SL ekstrem sweep +- 0,5 ATR14,
+  // TP 1,5R — persis modul yang sama di cBot. Tanpa filter bias HTF dan
+  // tanpa gerbang premium/discount/RR-net metode lain: mengubahnya
+  // mengubah hasil backtest modul ini. Skor engine 0-10 dipetakan dari
+  // skor mentah: 3 -> 5,0 (lolos ambang bawaan), +0,5 per poin, maks 8,0.
+  // Butuh >= 211 candle tertutup (EMA200); pemanggil mengambil 260.
+  function detectXliamvrV6Setup(ctx) {
+    const { pair, timeframe, candles, atrNow, nyCtx } = ctx;
+    if (pair !== "XAUUSD" || timeframe !== "M5") { gateHit(ctx, "V6_ONLY_XAUUSD_M5"); return null; }
+    const i = candles.length - 1;
+    if (i < 210) { gateHit(ctx, "V6_INSUFFICIENT_CANDLES"); return null; }
+    if (!(atrNow > 0)) return null;
+    const closes = candles.map((c) => c.close);
+    const ema = (period) => {
+      const k = 2 / (period + 1);
+      let v = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      for (let j = period; j <= i; j += 1) v = closes[j] * k + v * (1 - k);
+      return v;
+    };
+    const emaSeries = (period) => {
+      const k = 2 / (period + 1);
+      const out = new Array(closes.length).fill(null);
+      let v = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
+      out[period - 1] = v;
+      for (let j = period; j < closes.length; j += 1) { v = closes[j] * k + v * (1 - k); out[j] = v; }
+      return out;
+    };
+    const ema20 = ema(20), ema50 = ema(50), ema200 = ema(200);
+    // RSI14 Wilder.
+    let gain = 0, loss = 0;
+    for (let j = 1; j <= 14; j += 1) {
+      const d = closes[j] - closes[j - 1];
+      if (d > 0) gain += d; else loss -= d;
+    }
+    gain /= 14; loss /= 14;
+    for (let j = 15; j <= i; j += 1) {
+      const d = closes[j] - closes[j - 1];
+      gain = (gain * 13 + Math.max(d, 0)) / 14;
+      loss = (loss * 13 + Math.max(-d, 0)) / 14;
+    }
+    const rsi = loss === 0 ? 100 : 100 - 100 / (1 + gain / loss);
+    // Stochastic 14-3-3: %K = SMA3 rawK, %D = SMA3 %K.
+    const rawK = (j) => {
+      let hi = -Infinity, lo = Infinity;
+      for (let k = j - 13; k <= j; k += 1) { hi = Math.max(hi, candles[k].high); lo = Math.min(lo, candles[k].low); }
+      return hi > lo ? ((closes[j] - lo) / (hi - lo)) * 100 : 50;
+    };
+    const smoothK = (j) => (rawK(j) + rawK(j - 1) + rawK(j - 2)) / 3;
+    const stochK = smoothK(i);
+    const stochD = (smoothK(i) + smoothK(i - 1) + smoothK(i - 2)) / 3;
+    // MACD 12-26-9 histogram.
+    const ema12s = emaSeries(12), ema26s = emaSeries(26);
+    const macdLine = closes.map((_, j) => (ema12s[j] !== null && ema26s[j] !== null ? ema12s[j] - ema26s[j] : null));
+    let macdSignal = null;
+    const kSig = 2 / 10;
+    for (let j = 25; j <= i; j += 1) {
+      macdSignal = macdSignal === null ? macdLine[j] : macdLine[j] * kSig + macdSignal * (1 - kSig);
+    }
+    const macdHist = macdLine[i] - macdSignal;
+    // Bollinger 20-2 (SMA +- 2 deviasi standar populasi).
+    const bbWindow = closes.slice(i - 19, i + 1);
+    const bbMid = bbWindow.reduce((a, b) => a + b, 0) / 20;
+    const bbSd = Math.sqrt(bbWindow.reduce((a, b) => a + (b - bbMid) * (b - bbMid), 0) / 20);
+    const bbTop = bbMid + 2 * bbSd, bbBottom = bbMid - 2 * bbSd;
+    // Swing terakhir len 5 lookback 80, ketat seperti cBot.
+    const swingPrice = (highSide) => {
+      for (let j = i - 5; j > Math.max(5, i - 80); j -= 1) {
+        const v = highSide ? candles[j].high : candles[j].low;
+        let ok = true;
+        for (let k = j - 5; k <= j + 5; k += 1) {
+          if (k === j) continue;
+          if (highSide ? candles[k].high >= v : candles[k].low <= v) { ok = false; break; }
+        }
+        if (ok) return v;
+      }
+      return null;
+    };
+    const swingHigh = swingPrice(true), swingLow = swingPrice(false);
+    const c = candles[i];
+    const sweepBuy = swingLow !== null && c.low < swingLow && c.close > swingLow;
+    const sweepSell = swingHigh !== null && c.high > swingHigh && c.close < swingHigh;
+    if (!sweepBuy && !sweepSell) { gateHit(ctx, "V6_NO_SWEEP"); return null; }
+    let fibHi = -Infinity, fibLo = Infinity;
+    for (let j = i - 49; j <= i; j += 1) { fibHi = Math.max(fibHi, candles[j].high); fibLo = Math.min(fibLo, candles[j].low); }
+    const rng = fibHi - fibLo;
+    const parts = {
+      buy: [
+        ["Sweep swing low, close kembali di atasnya", sweepBuy ? 2 : 0],
+        ["EMA20 di atas EMA50", ema20 > ema50 ? 1 : 0],
+        ["Close di atas EMA200", c.close > ema200 ? 1 : 0],
+        ["RSI14 50-70", rsi > 50 && rsi < 70 ? 1 : 0],
+        ["Stochastic %K < 20 dan naik melewati %D", stochK < 20 && stochK > stochD ? 1 : 0],
+        ["MACD histogram positif", macdHist > 0 ? 1 : 0],
+        ["Close di/di bawah Bollinger bawah", c.close <= bbBottom ? 1 : 0],
+        ["Zona Fib 0,5-0,618 range 50 bar", rng > 0 && c.close >= fibHi - 0.618 * rng && c.close <= fibHi - 0.5 * rng ? 1 : 0]
+      ],
+      sell: [
+        ["Sweep swing high, close kembali di bawahnya", sweepSell ? 2 : 0],
+        ["EMA20 di bawah EMA50", ema20 < ema50 ? 1 : 0],
+        ["Close di bawah EMA200", c.close < ema200 ? 1 : 0],
+        ["RSI14 30-50", rsi < 50 && rsi > 30 ? 1 : 0],
+        ["Stochastic %K > 80 dan turun melewati %D", stochK > 80 && stochK < stochD ? 1 : 0],
+        ["MACD histogram negatif", macdHist < 0 ? 1 : 0],
+        ["Close di/di atas Bollinger atas", c.close >= bbTop ? 1 : 0],
+        ["Zona Fib 0,236-0,382 range 50 bar", rng > 0 && c.close <= fibHi - 0.382 * rng && c.close >= fibHi - 0.236 * rng ? 1 : 0]
+      ]
+    };
+    const direction = sweepBuy ? "BUY" : "SELL";
+    const scored = parts[direction === "BUY" ? "buy" : "sell"];
+    const rawScore = scored.reduce((a, x) => a + x[1], 0);
+    if (rawScore < 3) { gateHit(ctx, "V6_SCORE_LT3"); return null; }
+    const entry = c.close;
+    const sl = direction === "BUY" ? c.low - 0.5 * atrNow : c.high + 0.5 * atrNow;
+    const dist = Math.abs(entry - sl);
+    if (!(dist > 0)) return null;
+    const tp = direction === "BUY" ? entry + 1.5 * dist : entry - 1.5 * dist;
+    const spreadPrice = Number.isFinite(ctx.spreadPrice) ? ctx.spreadPrice : 0;
+    const livePrice = Number.isFinite(ctx.livePrice) ? ctx.livePrice : null;
+    let entryDistanceAtr = null;
+    if (livePrice !== null && livePrice > 0) {
+      const tol = Math.max(atrNow * 0.1, spreadPrice);
+      if (direction === "BUY" && (livePrice <= sl + tol || livePrice >= tp - tol)) return null;
+      if (direction === "SELL" && (livePrice >= sl - tol || livePrice <= tp + tol)) return null;
+      entryDistanceAtr = Math.abs(livePrice - entry) / atrNow;
+      if (entryDistanceAtr > 1.5) { gateHit(ctx, "ENTRY_DIST"); return null; }
+    }
+    const score = Number((5 + (rawScore - 3) * 0.5).toFixed(1));
+    const rrNet = Number(((1.5 * dist - spreadPrice) / (dist + spreadPrice)).toFixed(2));
+    const bePrice = direction === "BUY" ? entry + spreadPrice : entry - spreadPrice;
+    const checklist = scored.filter((x) => x[1] > 0).map((x) => `✔ ${x[0]} (+${x[1]})`);
+    checklist.push(`✔ Skor konfluensi XLIAMVR V6 ${rawScore}/9 (ambang >= 3)`);
+    checklist.push(`◐ Entry market di close candle sweep; TP 1,5R, SL ekstrem sweep ${direction === "BUY" ? "-" : "+"} 0,5 ATR`);
+    checklist.push(`◐ Parsial 50% di TP1, lalu SL ke break-even+biaya ${formatPrice(pair, bePrice)}; jangan BE sebelum +0.75R`);
+    const sweptLevel = direction === "BUY" ? swingLow : swingHigh;
+    return {
+      valid: true,
+      status: "VALID",
+      pair,
+      tf: timeframe,
+      timeframe,
+      methodKey: "xliamvr_v6",
+      selectedMethodKey: "xliamvr_v6",
+      methodLabel: METHOD_LABELS.xliamvr_v6,
+      direction,
+      orderType: direction === "BUY" ? "BUY MARKET" : "SELL MARKET",
+      sessionName: nyCtx.sessionName,
+      trigger: `Sweep ${direction === "BUY" ? "swing low" : "swing high"} ${formatPrice(pair, sweptLevel)} skor ${rawScore}/9`,
+      invalidation: `Close M5 menembus SL ${formatPrice(pair, sl)}`,
+      checklist,
+      score,
+      scoreParts: scored.filter((x) => x[1] > 0).map((x) => ({ label: x[0], points: x[1] })),
+      rawScore,
+      entry,
+      entryFmt: formatPrice(pair, entry),
+      zoneLow: Math.min(entry, sweptLevel),
+      zoneHigh: Math.max(entry, sweptLevel),
+      zoneRangeFmt: `${formatPrice(pair, Math.min(entry, sweptLevel))} – ${formatPrice(pair, Math.max(entry, sweptLevel))}`,
+      sl,
+      slFmt: formatPrice(pair, sl),
+      slPips: toPips(pair, entry - sl),
+      tp1: tp,
+      tp1Fmt: formatPrice(pair, tp),
+      tp1Pips: toPips(pair, tp - entry),
+      tp1Label: "TP 1,5R XLIAMVR V6",
+      tp2: tp,
+      tp2Fmt: formatPrice(pair, tp),
+      tp2Pips: toPips(pair, tp - entry),
+      tp2Label: "TP 1,5R XLIAMVR V6",
+      tp3: tp,
+      tp3Fmt: formatPrice(pair, tp),
+      tp3Pips: toPips(pair, tp - entry),
+      tp3Label: "TP 1,5R XLIAMVR V6",
+      rrTp1: rrNet,
+      rrTp1Gross: 1.5,
+      pdPct: null,
+      entryDistanceAtr: entryDistanceAtr === null ? null : Number(entryDistanceAtr.toFixed(2)),
+      subType: "xliamvr_v6",
+      slDistAtr: Number((dist / atrNow).toFixed(2)),
+      partialTarget: null,
+      managementPlan: {
+        partialPct: 50,
+        partialAt: tp,
+        breakEvenPrice: bePrice,
+        breakEvenRule: "Setelah parsial/TP1 atau +1R; tidak sebelum +0.75R",
+        trailingRule: "TP tunggal 1,5R; tanpa runner"
+      },
+      isSingleTp: true,
+      singleTpReason: "XLIAMVR V6 TP tunggal 1,5R",
+      dedupKey: `v6:${direction === "BUY" ? "B" : "S"}${sweptLevel.toFixed(2)}`
+    };
+  }
+
   function closedCandlesOnly(candles, candleMs, nowMs) {
     // Anti-repaint: hanya candle yang periodenya sudah selesai.
     return candles.filter((c) => c.ts > 0 && c.ts + candleMs <= nowMs);
@@ -1555,10 +1754,13 @@
       judas: function () { return detectJudasSwingSetup(ctx); },
       smc_ob: function () { return detectSmcObSetup(ctx); },
       silver_bullet: function () { return detectSilverBulletSetup(ctx); },
-      ote: function () { return detectFibOteSetup(ctx); }
+      ote: function () { return detectFibOteSetup(ctx); },
+      xliamvr_v6: function () { return detectXliamvrV6Setup(ctx); }
     };
 
-    const keysToRun = requestedMethod === "auto" ? Object.keys(detectors) : [requestedMethod];
+    const keysToRun = requestedMethod === "auto"
+      ? Object.keys(detectors).filter((k) => k !== "xliamvr_v6")
+      : [requestedMethod];
     const validSetups = [];
     for (const k of keysToRun) {
       if (!detectors[k]) continue;

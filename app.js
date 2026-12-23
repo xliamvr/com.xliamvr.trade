@@ -4433,7 +4433,8 @@
       smc_ob: ['SMC Order Block + FVG Confluence', 'SMC OB'],
       sweep: ['Liquidity Sweep (Turtle Soup Stop-Hunt)', 'SWEEP'],
       silver_bullet: ['ICT Silver Bullet (Time-Window FVG)', 'SILVER BULLET'],
-      ote: ['FIB OTE (Optimal Trade Entry 0.62–0.79)', 'FIB OTE']
+      ote: ['FIB OTE (Optimal Trade Entry 0.62–0.79)', 'FIB OTE'],
+      xliamvr_v6: ['XLIAMVR V6 (Sweep Skor Konfluensi M5)', 'XLIAMVR V6']
     };
     const [mLabel, mTag] = methodLabels[methodKey] || methodLabels.auto;
 
@@ -4484,7 +4485,8 @@
       smc_ob: 'SMC OB',
       sweep: 'SWEEP',
       silver_bullet: 'SILVER BULLET',
-      ote: 'FIB OTE'
+      ote: 'FIB OTE',
+      xliamvr_v6: 'XLIAMVR V6'
     };
 
     const resolvedTf = String(rawSig.timeframe || rawSig.tf || tf).toUpperCase();

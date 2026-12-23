@@ -603,7 +603,10 @@
     const p = normalizePair(pair);
     const tf = normalizeTimeframe(timeframe);
     const force = Boolean(opts.force);
-    const limit = Number(opts.limit) || 150;
+    // XLIAMVR V6 (XAUUSD M5) butuh >= 211 candle tertutup untuk EMA200.
+    const limit = p === 'XAUUSD' && tf === 'M5'
+      ? Math.max(260, Number(opts.limit) || 150)
+      : Number(opts.limit) || 150;
 
     if (!force) {
       const cached = getCachedCandles(p, tf, { ttlMs: opts.ttlMs, allowStale: false, instrumentScope: opts.instrumentScope, allowNonSpot: opts.allowNonSpot });
