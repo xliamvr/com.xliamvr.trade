@@ -1185,8 +1185,9 @@ async function runScanner(env, forceAll = false) {
           timeframe: sig.timeframe, stage: event.stage,
           url: `./index.html?signalKey=${encodeURIComponent(sig.key)}` }
       });
+      await sendTelegramStage(env, sig, event.stage, stageLabel).catch(() => {});
       await env.LIAM_KV.put(dedupeKey, "1", { expirationTtl: 7 * 86400 });
-      logs.push(`Push tahap ${stageLabel}: ${sig.pair} ${sig.timeframe}`);
+      logs.push(`Push+Telegram tahap ${stageLabel}: ${sig.pair} ${sig.timeframe}`);
     } catch (_) {}
   }
 
@@ -3504,6 +3505,27 @@ function buildTelegramSignalText(s, lot) {
     confirm ? `<b>Konfirmasi</b>\n${confirm}` : "",
     `<i>Kalibrasi skor masih diuji dari jurnal.</i>`
   ].filter(Boolean).join("\n");
+}
+
+async function sendTelegramStage(env, sig, stage, stageLabel) {
+  if (!env.TELEGRAM_BOT_TOKEN || !env.TELEGRAM_CHAT_ID) return;
+  const table = [
+    tgRow("Entry", sig.entryFmt),
+    tgRow("SL", sig.slFmt),
+    tgRow("TP1", sig.tp1Fmt),
+    tgRow("TP2", sig.tp2Fmt),
+    tgRow("TP3", sig.tp3Fmt)
+  ].join("\n");
+  const text = [
+    `<b>${tgEsc(stageLabel)} \u2014 ${tgEsc(sig.pair)} ${tgEsc(sig.timeframe)}</b>`,
+    tgEsc(sig.orderType || sig.direction || ""),
+    `<pre>${tgEsc(table)}</pre>`
+  ].filter(Boolean).join("\n");
+  await fetchWithTimeout(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ chat_id: env.TELEGRAM_CHAT_ID, text, parse_mode: "HTML" })
+  });
 }
 
 async function sendTelegram(env, s, lot) {
