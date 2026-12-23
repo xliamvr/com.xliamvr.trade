@@ -2575,10 +2575,9 @@
           pushTitle: `⚡ Limit Terjemput — ${item.pair} (${item.timeframe})`,
           pushBody: `${item.orderType} @ ${item.entry} kini RUNNING (Live ${metrics.livePx ?? '--'}).`,
           tgHtml: [
-            `⚡ <b>LIMIT TERJEMPUT / POSISI RUNNING</b>`,
-            `Pair: <b>${escapeHtml(item.pair)}</b> (${escapeHtml(item.timeframe)}) • <b>${escapeHtml(item.orderType)}</b>`,
-            `Entry: <code>${escapeHtml(item.entry)}</code> | Live: <code>${escapeHtml(formatPriceSafe(item.pair, metrics.livePx))}</code>`,
-            `SL: <code>${escapeHtml(item.sl)}</code> | TP1: <code>${escapeHtml(item.tp1)}</code> | TP2: <code>${escapeHtml(item.tp2)}</code>`
+            `<b>${escapeHtml(item.pair)} ${escapeHtml(item.timeframe)} \u2014 RUNNING</b>`,
+            escapeHtml(item.orderType),
+            `<pre>${escapeHtml([`Entry ${item.entry}`, `Live  ${formatPriceSafe(item.pair, metrics.livePx)}`, `SL    ${item.sl}`, `TP1   ${item.tp1}`, `TP2   ${item.tp2}`].join('\n'))}</pre>`
           ].join('\n')
         });
       }
@@ -2592,7 +2591,7 @@
             cooldownMs: 30 * 60000,
             pushTitle: `✅ TP${n} KENA — ${item.pair} (${item.timeframe})`,
             pushBody: `${item.orderType} @ ${item.entry} | TP1 ${item.tp1} | TP2 ${item.tp2} | TP3 ${item.tp3} | Tahap TP${n} tercapai`,
-            tgHtml: `✅ <b>TP${n} KENA</b> — ${escapeHtml(item.pair)} (${escapeHtml(item.timeframe)})\nEntry: <code>${escapeHtml(item.entry)}</code> | TP1: <code>${escapeHtml(item.tp1)}</code> | TP2: <code>${escapeHtml(item.tp2)}</code> | TP3: <code>${escapeHtml(item.tp3)}</code>`
+            tgHtml: `<b>${escapeHtml(item.pair)} ${escapeHtml(item.timeframe)} \u2014 TP${n} KENA</b>\n<pre>${escapeHtml([`Entry ${item.entry}`, `TP1   ${item.tp1}`, `TP2   ${item.tp2}`, `TP3   ${item.tp3}`].join('\n'))}</pre>`
           });
         }
         item.notifiedTpStage = tpStage;
@@ -4407,13 +4406,10 @@
       return;
     }
     const msg = [
-      `⚡ <b>NEWS SNIPER AUTO-SIGNAL</b>`,
-      `📰 Event: <b>${escapeHtml(ns.event.title)}</b> (${escapeHtml(ns.event.timeWib)})`,
-      `🎯 Eksekusi: <b>${escapeHtml(ns.direction)} ${escapeHtml(ns.pair)}</b>`,
-      `📍 Entry: <code>${escapeHtml(ns.entryFmt)}</code>`,
-      `🛑 SL: <code>${escapeHtml(ns.slFmt)}</code>`,
-      `🎯 TP: <code>${escapeHtml(ns.tpFmt)}</code>`,
-      `📌 <i>${escapeHtml(ns.rationale)}</i>`
+      `<b>${escapeHtml(ns.pair)} \u2014 ${escapeHtml(ns.direction)} (News)</b>`,
+      `${escapeHtml(ns.event.title)} \u00b7 ${escapeHtml(ns.event.timeWib)}`,
+      `<pre>${escapeHtml([`Entry ${ns.entryFmt}`, `SL    ${ns.slFmt}`, `TP    ${ns.tpFmt}`].join('\n'))}</pre>`,
+      `<i>${escapeHtml(ns.rationale)}</i>`
     ].join('\n');
 
     enqueueNotificationJob({
@@ -4946,19 +4942,29 @@
   }
 
   function buildSignalTelegramHtml(s) {
-    return [
-      `🎯 <b>XLIAMVR SNIPER SIGNAL</b>`,
-      `📈 Pair: <b>${escapeHtml(s.pair)}</b> • Timeframe: <b>${escapeHtml(s.timeframe)}</b>`,
-      `🧭 Arah: <b>${escapeHtml(s.orderType)}</b> (${escapeHtml(s.methodShortTag)}) • Score: <code>${escapeHtml(Number(s.score).toFixed(1))}/10</code> (${escapeHtml(scoreGroupLabel(s.score))})`,
-      `ℹ️ ${escapeHtml(SCORE_CALIBRATION_NOTE)}`,
-      `📐 Zona POI: <code>${escapeHtml(s.zoneRangeFormatted)}</code>`,
-      `📍 Entry: <code>${escapeHtml(s.entryFmt)}</code>`,
-      `🛑 SL: <code>${escapeHtml(s.slFmt)}</code> (-${escapeHtml(s.slPips)} pips)`,
-      `✅ TP1: <code>${escapeHtml(s.tp1Fmt)}</code> (+${escapeHtml(s.tp1Pips)})`,
-      `✅ TP2: <code>${escapeHtml(s.tp2Fmt)}</code> (+${escapeHtml(s.tp2Pips)})`,
-      `✅ TP3: <code>${escapeHtml(s.tp3Fmt)}</code> (+${escapeHtml(s.tp3Pips)})`,
-      `⚖️ Rekomendasi Lot: <code>${escapeHtml(s.pos ? s.pos.lot.toFixed(2) : '0.01')}</code>`
+    const row = (label, value, note) =>
+      `${label.padEnd(6)}${String(value).padEnd(12)}${note || ''}`.trimEnd();
+    const rr = s.rrTp1 ?? s.rr ?? '--';
+    const table = [
+      row('Entry', s.entryFmt),
+      row('SL', s.slFmt, `-${s.slPips} pip`),
+      row('TP1', s.tp1Fmt, `+${s.tp1Pips} pip`),
+      row('TP2', s.tp2Fmt, `+${s.tp2Pips} pip`),
+      row('TP3', s.tp3Fmt, `+${s.tp3Pips} pip`),
+      row('RR', `1:${rr}`, `Skor ${Number(s.score).toFixed(1)} (${scoreGroupLabel(s.score)})`),
+      row('Lot', s.pos ? s.pos.lot.toFixed(2) : '0.01')
     ].join('\n');
+    const confirm = (Array.isArray(s.checklist) ? s.checklist : [])
+      .map((c) => `\u2022 ${escapeHtml(String(c).replace(/^[\u2714\u25d0]\s*/, ''))}`)
+      .join('\n');
+    return [
+      `<b>${escapeHtml(s.pair)} ${escapeHtml(s.timeframe)} \u2014 ${escapeHtml(s.orderType)}</b>`,
+      `${escapeHtml(s.methodShortTag)}${s.sessionName ? ' \u00b7 ' + escapeHtml(s.sessionName) : ''}`,
+      `<pre>${escapeHtml(table)}</pre>`,
+      s.zoneRangeFormatted ? `Zona POI: ${escapeHtml(s.zoneRangeFormatted)}` : '',
+      confirm ? `<b>Konfirmasi</b>\n${confirm}` : '',
+      `<i>${escapeHtml(SCORE_CALIBRATION_NOTE)}</i>`
+    ].filter(Boolean).join('\n');
   }
 
   async function takeSetupAndSendTelegram() {
