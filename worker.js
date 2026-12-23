@@ -3474,27 +3474,40 @@ function evaluateConfiguredMethods(pair, timeframe, candles, h1Candles, cfg, now
   return setups;
 }
 
-async function sendTelegram(env, s, lot) {
+function tgEsc(v) {
+  return String(v ?? "").replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+}
+function tgRow(label, value, note) {
+  return `${label.padEnd(6)}${String(value).padEnd(12)}${note || ""}`.trimEnd();
+}
+function buildTelegramSignalText(s, lot) {
   const methodTitle = s.methodKey === "auto"
-    ? `AUTO → ${s.selectedMethodKey.toUpperCase()}`
-    : s.selectedMethodKey.toUpperCase();
-
-  const text = [
-    `🎯 <b>XLIAMVR SNIPER SIGNAL (engine v4.0)</b>`,
-    `📈 Pair: <b>${s.pair}</b> • TF: <b>${s.tf}</b> • Sesi: <b>${s.sessionName}</b>`,
-    `🧭 Arah: <b>${s.orderType}</b> (${methodTitle})`,
-    `📊 Score: <b>${s.score}</b> (${scoreGroupLabel(s.score)}) • RR TP1: <b>1:${s.rrTp1}</b>`,
-    `ℹ️ Kalibrasi skor masih diuji dari jurnal; skor tinggi belum tentu paling yakin.`,
-    `📍 Entry: <code>${s.entryFmt}</code>`,
-    `🛑 SL: <code>${s.slFmt}</code> (-${s.slPips} pips)`,
-    `✅ TP1: <code>${s.tp1Fmt}</code> (+${s.tp1Pips} pips • ${s.tp1Label})`,
-    `✅ TP2: <code>${s.tp2Fmt}</code> (+${s.tp2Pips} pips)`,
-    `✅ TP3: <code>${s.tp3Fmt}</code> (+${s.tp3Pips} pips)`,
-    `⚡ Trigger: <code>${s.trigger}</code>`,
-    `📝 <b>Konfirmasi:</b>\n${s.checklist.join("\n")}`,
-    `⚖️ Lot: <b>${lot}</b>`
+    ? `AUTO \u2192 ${String(s.selectedMethodKey).toUpperCase()}`
+    : String(s.selectedMethodKey).toUpperCase();
+  const table = [
+    tgRow("Entry", s.entryFmt),
+    tgRow("SL", s.slFmt, `-${s.slPips} pip`),
+    tgRow("TP1", s.tp1Fmt, `+${s.tp1Pips} pip`),
+    tgRow("TP2", s.tp2Fmt, `+${s.tp2Pips} pip`),
+    tgRow("TP3", s.tp3Fmt, `+${s.tp3Pips} pip`),
+    tgRow("RR", `1:${s.rrTp1}`, `Skor ${s.score} (${scoreGroupLabel(s.score)})`),
+    tgRow("Lot", lot)
   ].join("\n");
+  const confirm = (s.checklist || [])
+    .map((c) => `\u2022 ${tgEsc(String(c).replace(/^[\u2714\u25d0]\s*/, ""))}`)
+    .join("\n");
+  return [
+    `<b>${tgEsc(s.pair)} ${tgEsc(s.tf)} \u2014 ${tgEsc(s.orderType)}</b>`,
+    `${tgEsc(methodTitle)} \u00b7 ${tgEsc(s.sessionName)}`,
+    `<pre>${tgEsc(table)}</pre>`,
+    s.tp1Label ? `TP1: ${tgEsc(s.tp1Label)}` : "",
+    confirm ? `<b>Konfirmasi</b>\n${confirm}` : "",
+    `<i>Kalibrasi skor masih diuji dari jurnal.</i>`
+  ].filter(Boolean).join("\n");
+}
 
+async function sendTelegram(env, s, lot) {
+  const text = buildTelegramSignalText(s, lot);
   await fetchWithTimeout(`https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
