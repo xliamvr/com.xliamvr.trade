@@ -196,6 +196,41 @@ export default {
           error: "TELEGRAM_BOT_TOKEN/TELEGRAM_CHAT_ID belum dipasang di Worker"
         }, 503);
       }
+      const body = await request.json().catch(() => ({}));
+      const example = ["entry", "tp", "sl"].includes(body?.example) ? body.example : null;
+      let text = "✅ LiamvTrade — tes Telegram dari worker berhasil. Sinyal berikutnya akan masuk ke sini.";
+      if (example) {
+        const sig = {
+          pair: "EURUSD", tf: "M15", timeframe: "M15", orderType: "BUY LIMIT",
+          methodKey: "auto", selectedMethodKey: "ote",
+          sessionName: "Off-Session / NY Close",
+          entryFmt: "1.06987", slFmt: "1.06887", slPips: "10",
+          tp1Fmt: "1.07181", tp1Pips: "19.4",
+          tp2Fmt: "1.07181", tp2Pips: "19.4",
+          tp3Fmt: "1.07181", tp3Pips: "19.4",
+          rrTp1: "1.68", score: 6.7,
+          tp1Label: "Swing High 1.07191",
+          checklist: [
+            "Leg impuls BUY (1.06956–1.07060) setelah MSS",
+            "Zona Fib OTE 0.62–0.79, entry 0.705",
+            "Parsial 50% di TP1, lalu SL ke BE"
+          ]
+        };
+        const label = "<b>TES CONTOH — JANGAN DIAMBIL</b>";
+        if (example === "entry") {
+          text = `${label}\n${buildTelegramSignalText(sig, "0.01")}`;
+        } else {
+          const stage = example === "tp" ? "TP1 KENA" : "SL KENA";
+          const table = [
+            tgRow("Entry", sig.entryFmt),
+            tgRow("SL", sig.slFmt),
+            tgRow("TP1", sig.tp1Fmt),
+            tgRow("TP2", sig.tp2Fmt),
+            tgRow("TP3", sig.tp3Fmt)
+          ].join("\n");
+          text = [label, `<b>${stage} — EURUSD M15</b>`, "BUY LIMIT", `<pre>${tgEsc(table)}</pre>`].join("\n");
+        }
+      }
       try {
         const res = await fetchWithTimeout(
           `https://api.telegram.org/bot${env.TELEGRAM_BOT_TOKEN}/sendMessage`,
@@ -204,7 +239,8 @@ export default {
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               chat_id: env.TELEGRAM_CHAT_ID,
-              text: "✅ LiamvTrade — tes Telegram dari worker berhasil. Sinyal berikutnya akan masuk ke sini."
+              text,
+              parse_mode: "HTML"
             })
           }
         );
@@ -216,7 +252,7 @@ export default {
             telegramStatus: res.status
           }, 502);
         }
-        return jsonResponse({ ok: true, sent: true });
+        return jsonResponse({ ok: true, sent: true, example });
       } catch (_) {
         return jsonResponse({ ok: false, error: "Gagal menghubungi Telegram" }, 502);
       }
