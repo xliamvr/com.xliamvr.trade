@@ -517,6 +517,12 @@ function normalizeSnapshotSignal(rawSig, nowMs) {
 function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
   const sig = normalizeSnapshotSignal(rawSig, nowMs);
   if (!sig || snapshotSignalIsTerminal(sig)) return sig;
+  // Nilai ulang dari nol: entered/maxTp lama (termasuk sisa bug candle
+  // berjalan) tidak boleh bertahan bila candle sesudah sinyal tidak
+  // membuktikannya lagi.
+  sig.entered = false;
+  sig.maxTpReached = 0;
+  sig.triggeredAtMs = null;
   const tfMs = (TF_MAP[sig.timeframe] || {}).candleMs || 900000;
   const entry = Number(sig.entry), sl = Number(sig.sl);
   const isBuy = String(sig.direction || "").toUpperCase() === "BUY";
@@ -527,7 +533,11 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
   const candles = (Array.isArray(rawCandles) ? rawCandles : [])
     .map((c) => ({ ts: Number(c && c.ts), high: Number(c && c.high),
       low: Number(c && c.low), close: Number(c && c.close) }))
-    .filter((c) => Number.isFinite(c.ts) && c.ts + tfMs > sig.foundAtMs &&
+    // Hanya candle yang MULAI sesudah sinyal lahir. Candle berjalan yang
+    // mulai sebelum sinyal tidak boleh dinilai dari high/low utuhnya:
+    // pergerakan sebelum foundAtMs bukan fill/TP sinyal ini (bug TP1/TP2
+    // tercatat di menit yang sama dengan sinyal, 2026-12-27).
+    .filter((c) => Number.isFinite(c.ts) && c.ts >= sig.foundAtMs &&
       c.ts <= nowMs && Number.isFinite(c.high) && Number.isFinite(c.low) &&
       Number.isFinite(c.close))
     .sort((a, b) => a.ts - b.ts)
@@ -576,8 +586,10 @@ function evaluateSnapshotSignal(rawSig, rawCandles, nowMs) {
 
   if (filledBar < 0) {
     const entryCandles = candles.filter((c) => c.ts < sig.expiresAtMs);
+    // Candle pertama yang bisa dinilai mulai paling lambat satu TF
+    // sesudah sinyal (batas candle berikutnya); lebih telat = celah data.
     const entryCoverageOk = entryCandles.length > 0 &&
-      entryCandles[0].ts <= sig.foundAtMs;
+      entryCandles[0].ts <= sig.foundAtMs + tfMs;
     if (!entryCoverageOk) {
       if (sig.entered || sig.maxTpReached > 0) {
         const deadline = (Number(sig.triggeredAtMs) || sig.foundAtMs) +
@@ -1144,7 +1156,7 @@ async function runScanner(env, forceAll = false) {
         for (const sig of signals) {
           if (sig.score < cfg.minScore) continue;
 
-          const dedupKey = `dedup:${pair}:${tf}:${sig.selectedMethodKey}:${sig.dedupKey || sig.entryFmt}`;
+          const dedupKey = `dedup:${pair}:${tf}:${sig.selectedMethodKey}:${sig.direction}:${sig.dedupKey || sig.entryFmt}`;
           const alreadySent = await env.LIAM_KV.get(dedupKey);
           if (alreadySent) {
             logs.push(`Duplikat diabaikan: ${pair} ${tf} ${sig.selectedMethodKey}`);
@@ -2207,7 +2219,7 @@ async function fetchHighImpactEvents(env) {
         const gapSize = c1.low - c3.high;
         let mitigated = false;
         for (let j = i + 1; j < candles.length; j += 1) {
-          if (candles[j].high >= c3.high - gapSize * 0.25) {
+          if (candles[j].high >= c1.low - gapSize * 0.25) {
             mitigated = true;
             break;
           }

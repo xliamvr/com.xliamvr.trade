@@ -373,7 +373,7 @@
         const gapSize = c1.low - c3.high;
         let mitigated = false;
         for (let j = i + 1; j < candles.length; j += 1) {
-          if (candles[j].high >= c3.high - gapSize * 0.25) {
+          if (candles[j].high >= c1.low - gapSize * 0.25) {
             mitigated = true;
             break;
           }

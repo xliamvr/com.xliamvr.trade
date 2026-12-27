@@ -4,8 +4,8 @@
  * Package ID: com.xliamvr.trade — All Rights Reserved.
  */
 
-const CACHE_NAME = 'liamvtrade-cache-v6.10.0';
-const ASSET_VERSION = '6.10.0';
+const CACHE_NAME = 'liamvtrade-cache-v6.10.1';
+const ASSET_VERSION = '6.10.1';
 const v = (path) => path + '?v=' + ASSET_VERSION;
 /* URL precache sama persis dengan yang dimuat index.html (?v=...),
    agar tidak ada campuran versi di cache. */
@@ -166,5 +166,25 @@ self.addEventListener('notificationclick', (event) => {
         return self.clients.openWindow(targetUrl);
       }
     })
+  );
+});
+
+// Subscription bisa dirotasi/dicabut browser: daftar ulang dan kirim ke
+// worker, kalau tidak push berhenti diam-diam (Telegram tetap masuk).
+self.addEventListener('pushsubscriptionchange', (event) => {
+  const key = 'BEQAWa6L8N2A0HkpelRPdXxwqwStW9TD3577Brlzfzw3Pn13dXckyzr3smJbO56w3LILLqYUtIbptyfQDc0VBFw';
+  const pad = '='.repeat((4 - (key.length % 4)) % 4);
+  const raw = atob((key + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  const appKey = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) appKey[i] = raw.charCodeAt(i);
+  event.waitUntil(
+    self.registration.pushManager
+      .subscribe({ userVisibleOnly: true, applicationServerKey: appKey })
+      .then((sub) => fetch('https://liamvtrade-scanner.ilhammaulananuralrasyid.workers.dev/push/subscribe', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ subscription: sub.toJSON() })
+      }))
+      .catch(() => {})
   );
 });

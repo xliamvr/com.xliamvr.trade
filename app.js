@@ -2485,7 +2485,9 @@
         high: Number(c.high ?? c.h), low: Number(c.low ?? c.l),
         close: Number(c.close ?? c.c)
       }))
-      .filter((c) => Number.isFinite(c.ts) && c.ts + tfMs > Number(item.timestamp) &&
+      // Hanya candle yang mulai sesudah sinyal lahir; high/low utuh
+      // candle berjalan memuat pergerakan sebelum sinyal (bug TP palsu).
+      .filter((c) => Number.isFinite(c.ts) && c.ts >= Number(item.timestamp) &&
         Number.isFinite(c.high) && Number.isFinite(c.low) && Number.isFinite(c.close))
       .sort((a, b) => a.ts - b.ts);
     const entryExpiryBars = Math.max(1,
@@ -7154,6 +7156,17 @@
         const sub = await reg.pushManager.getSubscription();
         if (sub) {
           el.innerHTML = (global.olfIcon ? global.olfIcon('check') : '') + ' Push HP aktif! Sinyal masuk walau aplikasi tertutup.';
+          // Daftarkan ulang ke worker tiap aplikasi dibuka: bila salinan
+          // subscription di KV worker terhapus/kedaluwarsa (410), push
+          // berhenti diam-diam walau langganan di HP masih ada.
+          if (!updatePushPermissionLabel.resynced) {
+            updatePushPermissionLabel.resynced = true;
+            fetch(`${snapshotWorkerBaseUrl()}/push/subscribe`, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ subscription: sub.toJSON() })
+            }).catch(() => {});
+          }
           return;
         }
       } catch (_) {}
